@@ -27,6 +27,17 @@ The page is `docs/booster.md`; the rules that protect the console are in `docs/v
   cannot start: the code blinked for ever, and in `vcsromStartupError`. A new start error gets
   the next number in `startup.h` and in `docs/booster.md`'s table.
 
+## A ROM the app serves
+
+Every ROM must be able to hand the console over (`docs/hand-over.md`):
+
+- [ ] It reads the go word once a frame, in VBLANK, after its sends (`HANDOVER_CHECK`).
+- [ ] The go word (`$FEF4`) is free in the bank its program checks from.
+- [ ] Its stack and its RAM stay off `$E0`-`$EF`.
+- [ ] Nothing at `$1FF0`: no reset code, no hotspot (not JANE, F0 or E0).
+- [ ] The routine's 16 bytes in one page (`HANDOVER_ROUTINE` refuses otherwise).
+- [ ] `handover_check.py stay` and `go` pass on it, for PAL and NTSC.
+
 ## Getting a build onto the board
 
 - The loop: deploy the DEV APP once (`make deploy`), then flash every new build with
