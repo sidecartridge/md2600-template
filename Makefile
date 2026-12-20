@@ -1,8 +1,8 @@
 # Everything this computer can check, with one exit code, and the tag.
 #
 #   make check   the host tests and the known bugs, the 2600 programs' checks
-#                for PAL and NTSC, both firmware builds and their lint, and
-#                the documents
+#                for PAL and NTSC, both firmware builds, their timed code in
+#                SRAM and their lint, and the documents
 #   make tag     the release check, then the tag of version.txt's version,
 #                pushed
 #   make deploy  the DEV APP's build (./build.sh <board> <type> with the DEV
@@ -24,9 +24,13 @@ DEVICE ?= sidecart.local
 DEV_UUID = 44444444-4444-4444-8444-444444444444
 UF2 = dist/$(DEV_UUID)-$(VERSION).uf2
 
-.PHONY: check host-tests target-checks firmware lint docs tag deploy upload launch
+.PHONY: check host-tests target-checks firmware sram-check lint docs tag deploy upload launch
 
-check: host-tests target-checks firmware lint docs
+# Code timed against the bus, which must run from SRAM: a flash fetch can
+# stall it for microseconds. Each name is checked in both builds' ELFs.
+SRAM_FUNCTIONS = captureFirstAddresses waitByte waitReleased run
+
+check: host-tests target-checks firmware sram-check lint docs
 	@echo "check: everything this computer can check passes"
 
 host-tests:
@@ -39,6 +43,15 @@ target-checks:
 firmware:
 	tools/dev/flash.sh release --build-only
 	tools/dev/flash.sh debug --build-only
+
+sram-check: firmware
+	@for type in release debug; do \
+	  elf=tools/dev/builds/$$type/rp.elf; \
+	  for fn in $(SRAM_FUNCTIONS); do \
+	    addr=$$(arm-none-eabi-nm $$elf | awk -v f="$$fn" '$$2 ~ /^[Tt]$$/ && ($$3 == f || index($$3, f ".") == 1) {print $$1; exit}'); \
+	    case "$$addr" in 2*) ;; *) echo "sram-check: $$fn is not in SRAM in $$elf ($${addr:-missing})"; exit 1 ;; esac; \
+	  done; \
+	done; echo "sram-check: $(SRAM_FUNCTIONS) in SRAM in both builds"
 
 lint: firmware
 	tools/dev/tidy.sh --build release

@@ -19,6 +19,8 @@
 #
 #   tools/dev/flash.sh debug
 #   tools/dev/flash.sh release --build-only
+#   VCSROM_BOOT_TRACE=1 tools/dev/flash.sh release   # the boot trace (+boottrace;
+#                                                    # 2: +boottrace2)
 #
 # Flashes through the Debug Probe (tools/dev/swd.py program: cores halted, PIO
 # and DMA stopped, a watchdog-style reset after). With --picotool it loads the
@@ -29,6 +31,9 @@
 # the build just flashed, its flash matches the ELF byte for byte, and it
 # carries the new build ID. On failure exits 1 and prints the console since
 # the last boot (tools/dev/console.py watch must be running for that).
+#
+# The boot trace (VCSROM_BOOT_TRACE=1 or 2, rp/src/CMakeLists.txt) builds in
+# its own folder, tools/dev/builds/<type>-boottrace[2].
 #
 # Environment: OPENOCD and PICO_OPENOCD_PATH (see swd.py), RELEASE_DATE
 # (default: the last commit's date, so a tree builds the same twice), and
@@ -42,7 +47,7 @@
 # DEBUG_MODE, RELEASE_VERSION and RELEASE_DATE in the environment, which
 # rp/src/CMakeLists.txt reads. Cut: the bringup firmware's and its stand-ins'
 # build options (BRINGUP_*), and the checks of a firmware linked or jumping
-# elsewhere.
+# elsewhere; but for the boot trace, as vcs-rom-emulator's VCSROM_BOOT_TRACE.
 
 set -euo pipefail
 
@@ -92,7 +97,12 @@ case "$TYPE" in
   debug)   debug=1; cmake_type=Debug ;;
 esac
 export DEBUG_MODE=$debug
+BOOT_TRACE="${VCSROM_BOOT_TRACE:-0}"
+case "$BOOT_TRACE" in 0|1|2) ;; *) echo "VCSROM_BOOT_TRACE must be 0, 1 or 2" >&2; exit 2 ;; esac
+export VCSROM_BOOT_TRACE=$BOOT_TRACE
 OUT="${FLASH_BUILDS_DIR:-$HERE/builds}/$TYPE"
+[ "$BOOT_TRACE" = 1 ] && OUT="$OUT-boottrace"
+[ "$BOOT_TRACE" = 2 ] && OUT="$OUT-boottrace2"
 mkdir -p "$OUT" "$ELF_DIR"
 echo "Building $TYPE (pico-sdk $(git -C "$REPO/pico-sdk" describe --tags 2> /dev/null || echo '?')) in ${OUT#$REPO/}"
 (

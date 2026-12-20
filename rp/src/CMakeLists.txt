@@ -3,15 +3,16 @@ cmake_minimum_required(VERSION 3.26)
 # The app's firmware for the SidecarTridge Multi-device for Atari 2600
 # (RP2350B), started by Booster: linked at 0x10000000 (the app slot), with a
 # boot stage 2 that starts the crystal at the image's entry, and the power-on
-# check first in main(). It touches no cartridge bus pin yet: a heartbeat for
-# the tools, the EMUL LED blinking, the build ID in flash and, in a debug
-# build, the debug console.
+# check first in main(), then the ROM served before anything else by the bus
+# engine (romemul.pio, romemul.c: two state machines and a DMA chain, no CPU
+# on a byte's path). Beside it: a heartbeat for the tools, the EMUL LED, the
+# bench's tests (benchtest.c), the build ID in flash and, in a debug build,
+# the debug console.
 #
 # From vcs-rom-emulator (github.com/sidecartridge/vcs-rom-emulator)
 # rp/src/CMakeLists.txt at commit e8574f6. Changed: the project is `rp`, as in
 # the Atari ST's templates; cut: every build option but DEBUG_MODE (the ROMs,
-# the screens, the schemes, the peripherals, the boot trace), the bus engine
-# and its PIO program. Added: the app's UUID (the Atari ST's templates'
+# the screens, the schemes, the peripherals). Added: the app's UUID (the Atari ST's templates'
 # APP_UUID_KEY), the power-on check and the boot stage 2 the way
 # rp2350-booster-bootloader's tools/dev/testapp/CMakeLists.txt builds them
 # (commit 02e77eb).
@@ -24,6 +25,18 @@ if(DEFINED ENV{DEBUG_MODE})
     set(_DEBUG $ENV{DEBUG_MODE})
 else()
     set(_DEBUG 0)
+endif()
+
+# VCSROM_BOOT_TRACE=1 or 2 (env): the boot's steps stamped and the crystal
+# sampled while it starts (boottrace.c, tools/dev/boottrace.py); 2 opens the
+# crystal's gate at once, with the SDK's boot stage 2 (+boottrace,
+# +boottrace2).
+set(_BOOT_TRACE 0)
+if(DEFINED ENV{VCSROM_BOOT_TRACE} AND NOT "$ENV{VCSROM_BOOT_TRACE}" STREQUAL "0")
+    set(_BOOT_TRACE "$ENV{VCSROM_BOOT_TRACE}")
+    if(NOT _BOOT_TRACE MATCHES "^[12]$")
+        message(FATAL_ERROR "VCSROM_BOOT_TRACE must be 1 or 2")
+    endif()
 endif()
 
 set(PICO_PLATFORM rp2350)
@@ -53,7 +66,16 @@ pico_sdk_init()
 add_executable(${PROJECT_NAME}
         main.c
         poweron.c
+        romemul.c
+        benchtest.c
+        startup.c
 )
+pico_generate_pio_header(${PROJECT_NAME} ${CMAKE_CURRENT_LIST_DIR}/romemul.pio)
+if(_BOOT_TRACE)
+    target_sources(${PROJECT_NAME} PRIVATE boottrace.c)
+    target_compile_definitions(${PROJECT_NAME} PRIVATE
+            VCSROM_BOOT_TRACE=${_BOOT_TRACE})
+endif()
 
 # The app's UUID: what Booster selects it by (the power-on check) and what its
 # descriptor names. APP_UUID_KEY from the environment (build.sh passes it), the
@@ -75,18 +97,27 @@ target_compile_definitions(${PROJECT_NAME} PRIVATE
 
 # The boot stage 2 starts the crystal at the image's entry and restores XIP
 # after a flash write (boot2_xosc.S, Booster's). crt0 runs it first when
-# PICO_EMBED_XIP_SETUP is 1.
-pico_define_boot_stage2(rp_boot2 ${CMAKE_CURRENT_LIST_DIR}/boot2_xosc.S)
-target_include_directories(rp_boot2 PRIVATE
-        $ENV{PICO_SDK_PATH}/src/rp2_common/boot_bootrom_headers/include)
-pico_set_boot_stage2(${PROJECT_NAME} rp_boot2)
-target_compile_definitions(${PROJECT_NAME} PRIVATE PICO_EMBED_XIP_SETUP=1)
+# PICO_EMBED_XIP_SETUP is 1. With the boot trace it also stamps the image's
+# entry; not with mode 2, which sets the crystal's startup count itself to
+# watch it start.
+if(NOT _BOOT_TRACE STREQUAL "2")
+    pico_define_boot_stage2(rp_boot2 ${CMAKE_CURRENT_LIST_DIR}/boot2_xosc.S)
+    target_include_directories(rp_boot2 PRIVATE
+            $ENV{PICO_SDK_PATH}/src/rp2_common/boot_bootrom_headers/include)
+    if(_BOOT_TRACE)
+        target_compile_definitions(rp_boot2 PRIVATE BRINGUP_BOOT_TRACE=1)
+    endif()
+    pico_set_boot_stage2(${PROJECT_NAME} rp_boot2)
+    target_compile_definitions(${PROJECT_NAME} PRIVATE PICO_EMBED_XIP_SETUP=1)
+endif()
 
 target_include_directories(${PROJECT_NAME} PRIVATE ${CMAKE_CURRENT_LIST_DIR})
 
 target_link_libraries(${PROJECT_NAME} PRIVATE
         pico_stdlib
         hardware_watchdog
+        hardware_pio
+        hardware_dma
 )
 
 pico_add_extra_outputs(${PROJECT_NAME})
@@ -128,6 +159,7 @@ set(BUILD_ID_DIR ${CMAKE_CURRENT_BINARY_DIR}/generated/build_id)
 add_custom_target(build_id
     COMMAND ${CMAKE_COMMAND} -DREPO_DIR=${CMAKE_CURRENT_LIST_DIR}/../..
             -DOUT_DIR=${BUILD_ID_DIR} -DDEBUG_BUILD=${_DEBUG}
+            -DBOOT_TRACE_BUILD=${_BOOT_TRACE}
             -P ${CMAKE_CURRENT_LIST_DIR}/../../cmake/build_id.cmake
     BYPRODUCTS ${BUILD_ID_DIR}/build_id.h ${BUILD_ID_DIR}/build_id.c
     COMMENT "Checking the build ID")

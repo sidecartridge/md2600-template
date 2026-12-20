@@ -41,6 +41,8 @@ The console is a PAL Atari 2600 over 40 years old, with no reset but its power s
   holds the probe before using them.
 - **With the console running, read the board only with commands that do not halt the cores**
   ([which ones](../tools/dev/README.md#which-commands-halt-the-cores)).
+- **Read the EMUL LED first**: on and steady, the app started; blinking a code, it could not
+  ([the codes](booster.md#the-start-on-the-emul-led)).
 - **One physical action at a time** (a power cycle, moving the board, BOOTSEL, a cable), then
   look at the result before the next.
 

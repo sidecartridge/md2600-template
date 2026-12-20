@@ -21,6 +21,12 @@ The page is `docs/booster.md`; the rules that protect the console are in `docs/v
 - **A watchdog scratch register but Booster's flag** (scratch 1), and no read of the slot past the
   app's own image.
 
+## The start on the EMUL LED
+
+- `startup_ok()` once the app serves: the EMUL LED on, steady. `startup_fail(code)` when it
+  cannot start: the code blinked for ever, and in `vcsromStartupError`. A new start error gets
+  the next number in `startup.h` and in `docs/booster.md`'s table.
+
 ## Getting a build onto the board
 
 - The loop: deploy the DEV APP once (`make deploy`), then flash every new build with

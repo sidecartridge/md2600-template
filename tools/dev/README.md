@@ -20,7 +20,7 @@ changed or "unchanged".
 | `tools_harness.py`, `boot_harness.py` | vcs-rom-emulator `tools/dev/` | `e8574f6` | the app's name and the boot banner |
 | `stackdepth.py`, `tidy.sh`, `gdb/vcsrom.gdb` | vcs-rom-emulator `tools/dev/` | `e8574f6` | unchanged |
 | `measure_builds.sh` | vcs-rom-emulator `tools/dev/` | `e8574f6` | measures `rp.elf` |
-| `emu_check.py` | vcs-rom-emulator `tools/dev/` | `154da13` | unchanged |
+| `emu_check.py`, `boottrace.py` | vcs-rom-emulator `tools/dev/` | `154da13` | unchanged |
 | `handover_check.py` | vcs-rom-emulator `tools/dev/` | `e8574f6` | unchanged |
 | `docs_check.py` | vcs-rom-emulator `tools/dev/` | `e8574f6` | this repository's address and its own `ALLOWED`; the documents taken whole from a sibling checked for planning names and links only; `CLAUDE.md` not checked for planning names |
 | `flash.sh` | rp2350-booster-bootloader `tools/dev/` | `30b38b0` | builds `rp/src`, with vcs-rom-emulator's MinSizeRel for release and its environment |
@@ -34,10 +34,10 @@ changed or "unchanged".
 | `../../.clang-format`, `../../.clang-tidy`, `../../.clangd` | vcs-rom-emulator | `e8574f6` | unchanged |
 | `../../.github/workflows/build.yml` | rp2350-booster-bootloader | `9076077` | builds with `flash.sh` |
 
-The firmware keeps the names these tools read (`vcsromHeartbeat`, `vcsromMainUs`, and later
-the bus engine's `vcsrom*` variables), so the tools stay as their source wrote them. `swd.py`'s
-`state`, `bench`, `trigger`, `handover` and `margin` read the bus engine's variables: they work
-once the firmware serves a ROM.
+The firmware keeps the names these tools read (`vcsromHeartbeat`, `vcsromMainUs`,
+`vcsromLive`, `vcsromReadyUs`, the first addresses and the marks), so the tools stay as their
+source wrote them. `swd.py`'s `trigger` and `handover` need the bank switching and the hand-over,
+which come later.
 
 ## Wiring
 
@@ -74,7 +74,12 @@ console) and what it runs before using the probe or the UART.
 - The ELF keeps its symbol table, so the tools find addresses by symbol. Symbols never reach the
   `.uf2`.
 - `vcsromHeartbeat`, incremented by the main loop, tells over SWD that the firmware runs;
-  `vcsromMainUs` is when `main()` began, in the timer's microseconds.
+  `vcsromMainUs` is when `main()` began, in the timer's microseconds; `vcsromLive` and
+  `vcsromReadyUs` whether and when the bus engine started; `vcsromFirstAddr[]`,
+  `vcsromFrameMarks`, `vcsromFailMarks`, `vcsromFrameRate` what the console did;
+  `vcsromBenchRequest`/`vcsromBench` and `vcsromPioClkdiv` drive the bench and the margin sweep.
+- `VCSROM_BOOT_TRACE=1` or `2` builds in its own folder with `+boottrace` or `+boottrace2`: the
+  boot's steps stamped and the crystal sampled, read by `boottrace.py ELF` with no halt.
 
 ## Rules
 
@@ -134,7 +139,17 @@ python3 tools/dev/swd.py bootsel                # reset into BOOTSEL, for picoto
 python3 tools/dev/swd.py resume                 # release both cores after a debugger left them halted
 python3 tools/dev/swd.py gdb --ex bt --ex vcs-state   # GDB commands in batch
 python3 tools/dev/swd.py gdb                    # an interactive GDB session
+python3 tools/dev/swd.py state --elf ELF        # served, since when, the first addresses, the marks
+python3 tools/dev/swd.py bench --not-in-console # the bus engine's loopback test (board OUT of the console)
+python3 tools/dev/swd.py margin                 # the live margin sweep, console running
+python3 tools/dev/boottrace.py ELF              # a +boottrace build's steps and the crystal
 ```
+
+`bench` drives A0-A11 and CE itself and reads D0-D7 back: **only with the board out of the
+console**, plugged in even switched off it would fight the 6507's address lines;
+`--not-in-console` is required. `state` says whether the engine serves and since when, the
+first addresses the console read after serving (`$FFFC`, `$FFFD` first: the ROM was in time),
+and the ROM's frame and fail marks.
 
 `program` takes several ELFs and writes them in one run: this app's, linked at `0x10000000`,
 and Booster's, at `0x10800000`. Commands that need symbols use the cached ELF whose build ID the
@@ -202,6 +217,7 @@ ROM (`stay` and `go`); `emu_check.py` is what it runs Gopher2600 with.
 tools/dev/tidy.sh [--build debug|release] [FILE ...]   # clang-tidy, after flash.sh --build-only
 tools/dev/measure_builds.sh [OUT_DIR]                  # sizes, heap room, stack-usage builds
 python3 tools/dev/stackdepth.py OUT_DIR/release roots main
+make sram-check                                        # the timed code (SRAM_FUNCTIONS) in SRAM in both builds
 python3 tools/dev/docs_check.py [--self-test]          # the documents are true to the tree
 tools/release_check.sh [TAG]                           # before a tag: nothing names the planning backlog
 python3 tools/uf2_check.py APP.uf2                     # whether Booster takes the UF2 into the app slot

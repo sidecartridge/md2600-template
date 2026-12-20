@@ -70,7 +70,6 @@ ALLOWED: dict[str, str] = {
     "~/go/bin/gopher2600": "the emulator, built on the host",
     "release/vX.Y.Z": "the release branches' pattern",
     "dist/": "build output (build.sh)",
-    "__uninitialized_ram": "pico-sdk's placement macro, not used here yet",
     "vX.Y.Z": "the release branches' pattern",
     # The local backlog: ignored, never committed (CLAUDE.md says where it is).
     "docs/epics/": "ignored: the local backlog",
