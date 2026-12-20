@@ -1,0 +1,185 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## What this repository is
+
+**md2600-template**: the template to develop microfirmware apps for the SidecarTridge
+**Multi-device for the Atari 2600**, a cartridge built on an **RP2350B**. It is to the 2600 what
+`../md-microfirmware-template` and `../md-framebuffer-template` are to the Multi-device for the
+Atari ST, and closer to the second.
+
+**Its goal is to teach a developer, an agent or a person, what to do to make a new game or
+demo.** The demos are the means, not the goal: the template is a Swiss knife. Each technique
+(the 2600's screens, the command channel, the inputs, sound, a game, the RP2350, the microSD
+card, the radio; PAL and NTSC) is a tool a developer picks up and combines with the others in
+one program: its code with an interface an app calls, a small demo that uses it, the page that
+explains it, and what an agent needs to apply it. One sample app holds the demos behind a
+browsable list on the TV; a developer strips them and starts from what is left. The app is
+launched by Booster 3.0.
+
+### The state of the tree
+
+**The developer tools and a minimal firmware.** `rp/src` is a minimal RP2350B firmware that
+touches no cartridge bus pin: a heartbeat for the tools, the EMUL LED, the build ID in flash and,
+in a debug build, the debug console. It keeps the `vcsrom*` names the tools taken from
+vcs-rom-emulator read. `target/atari2600` holds the first 2600 program, the hand-over test ROM,
+checked on the emulator for PAL and NTSC; its PAL header is in `rp/src/include` and nothing
+serves it yet. No bus engine, no app layout for Booster, no demo, no menu.
+
+## Building and checking
+
+- `tools/dev/flash.sh <release|debug> [--build-only]`: build out of tree, flash through the
+  Debug Probe and verify. `make check`: everything this computer can check, one exit code (the
+  host tests, the 2600 programs for PAL and NTSC, both builds and their lint, the documents).
+- Every tool, its source and which commands halt the cores: `tools/dev/README.md`. The four
+  levels of checking and the console's rules: `docs/verification.md`. The index:
+  `docs/README.md`.
+- A change under `target/atari2600` is followed by `make -C target/atari2600`: the generated
+  headers in `rp/src/include` go in the same commit.
+- `tools/release_check.sh` runs before a tag (`make tag`); `tools/dev/docs_check.py` checks
+  every tracked Markdown file, and allows what this repository does not track only through its
+  `ALLOWED`, each entry with its reason.
+
+## Sibling repositories
+
+They sit beside this one in the same workspace (`../<name>`). **Never change them from here**:
+tell Diego what this repository needs, and ask their sessions. Code taken from one names its
+source repository and commit at the top of the file, with what changed or "unchanged"; a fix to
+taken code is made in its source first, then taken again.
+
+- **`../vcs-rom-emulator`**: the Atari 2600's firmware for the same board, and the source of the
+  2600's knowledge: the bus engine, the bank switching, the screens, the command channel, the
+  input windows, sound, the games, the hand-over, the peripherals, the RP2350B developer tools.
+  Its compact guide for a repository like this one is `docs/building-on-the-board.md`; its code
+  wins over its documents. Read its page before using what the page describes.
+- **`../rp2350-booster-bootloader`**: Booster 3.0, which installs and launches this app. What an
+  app must do is in its `docs/boot.md` (the flash map, the boot stage 2, the power-on check, the
+  hand-over, the way back) and `docs/DEPLOY-API.md`; its `tools/dev/testapp/` is the reference
+  for an app's boot path.
+- **`../md-framebuffer-template`**, **`../md-microfirmware-template`**: the Atari ST's templates,
+  the shape this repository follows (the demos and their menu, the examples that strip them, the
+  app's descriptor, the developer's README).
+- **`../sidecartridge-microfirmwares-store`**: the apps catalogue.
+- **`../master-and-commander`**: the company's coordination. Its line agent for the Multi-device
+  for Atari 2600 follows this repository's `main`, tags, `version.txt` and changelog.
+
+## Rules that protect the console and the board
+
+They are the siblings': `../rp2350-booster-bootloader/CLAUDE.md` ("Rules that protect the
+console and the board") and `../vcs-rom-emulator/CLAUDE.md`. The ones that decide how work is
+planned here:
+
+- **Serve first.** The 6507 reads its reset vector as soon as it is powered. An app decides
+  whether Booster runs instead (the power-on check), then serves its ROM, before anything else.
+- **Only power resets the 6507.** Every console power-on is a power cycle of a PAL Atari 2600
+  over 40 years old: plan them, count them, say why before the first, never a series.
+- **One board, one Debug Probe, one UART**, shared with the sessions of the two repositories
+  above. Ask Diego where the board is, what it runs and who holds the probe before using them.
+- **With the console running, read the board only with commands that do not halt the cores.**
+
+## Working with Diego
+
+- **Ask one thing at a time**: one question, with options and a recommendation. Never a list of
+  open decisions to answer together, and never a list of pending items at the end of a message.
+- **Ask the other sessions** (master-and-commander, vcs-rom-emulator, rp2350-booster-bootloader)
+  about anything this repository needs from theirs. Their answers are information for Diego,
+  not decisions.
+- **Exactly one physical action per message** (a power cycle, moving the board, BOOTSEL, a
+  cable), then wait for him. Do the probe work yourself first.
+- **Before and after numbers** for every memory- or timing-related change.
+- **No commit, push or pull request until Diego says.** Bus-facing changes are verified on the
+  hardware first.
+- **The product's name is written "Multi-device"**: capital M, a hyphen, lowercase d. Existing
+  repositories, folders, files and projects keep the names they have and are never renamed.
+
+## Backlog
+
+`docs/epics/` holds the local backlog and is **gitignored** (the rest of `docs/` is tracked).
+Read `docs/epics/README.md` for the conventions, `ITERATIONS.md` for the current iteration and
+its order, and `DECISIONS.md` for the standing `D-NN` decisions and `C-NN` constraints: cite
+those rather than re-deriving them. Epic and story numbers are the execution order. Each task
+says who does it (`Probe:`, `Hands:`, `Diego:`), and a task is checked only when it was observed.
+Regenerate the dashboard with `./docs/epics/cockpit.sh` after changing any epic or story.
+
+Work is strictly sequential: one epic at a time, and work STOPS after each epic for Diego's
+verification on the hardware before anything merges.
+
+## Release workflow
+
+- **A version starts with a release branch.** Create `release/vX.Y.Z` from `main`, where `vX.Y.Z`
+  is exactly what `version.txt` will contain for that release. Nothing is committed on `main`.
+- **One branch per epic, cut from the release branch**, named `epic/NN-<slug>`. Its pull request
+  targets the release branch, never `main`, and merges after Diego's go-ahead.
+- **`main` receives the release branch once**, when the whole version is done and verified.
+- **Nothing committed or pushed may name an epic, story, iteration, decision (`D-NN`), constraint
+  (`C-NN`) or the `docs/epics/` folder**: code comments, documentation, changelog, README, commit
+  messages, PR descriptions. Epic branch names are the one exception. Write what the code does
+  and why instead. Release check:
+  `tools/release_check.sh` passes: it greps what is staged or committed for the names above
+  (epic and story numbers, decisions, constraints, the backlog's folder), leaving out the files
+  that state the rule or look for the names (`CLAUDE.md`, `.gitignore`, the script itself, `tools/dev/docs_check.py`).
+- **`CLAUDE.md` changes in the same commit as the behaviour it describes.**
+
+## Non-destructive workflow
+
+Diego often edits files while an agent is running. Treat the working tree as the source of truth.
+**Never run without his explicit approval:** `git restore`, `git checkout -- <path>`, `git reset`
+(any form), `git clean`, or a change to a submodule's commit.
+
+## Working style
+
+These behavioral guidelines bias toward caution over speed. For trivial tasks, use judgment.
+
+### 1. Think before coding
+
+Before implementing:
+- State your assumptions explicitly. If uncertain, ask.
+- If multiple interpretations exist, present them — don't pick silently.
+- If a simpler approach exists, say so. Push back when warranted.
+- If something is unclear, stop. Name what's confusing. Ask.
+
+### 2. Simplicity first
+
+Minimum code that solves the problem. Nothing speculative.
+- No features beyond what was asked.
+- No abstractions for single-use code.
+- No "flexibility" or "configurability" that wasn't requested.
+- No error handling for impossible scenarios.
+- If you write 200 lines and it could be 50, rewrite it.
+
+Ask: "Would a senior engineer say this is overcomplicated?" If yes, simplify.
+
+### 3. Surgical changes
+
+Touch only what you must. Clean up only your own mess.
+- Don't "improve" adjacent code, comments, or formatting.
+- Don't refactor things that aren't broken.
+- Match existing style, even if you'd do it differently.
+- If you notice unrelated dead code, mention it — don't delete it.
+- When your changes orphan an import/variable/function, remove it. Don't remove pre-existing dead code unless asked.
+
+The test: every changed line should trace directly to the user's request.
+
+### 4. Goal-driven execution
+
+Define success criteria. Loop until verified.
+- "Add validation" → "Write tests for invalid inputs, then make them pass"
+- "Fix the bug" → "Write a test that reproduces it, then make it pass"
+- "Refactor X" → "Ensure tests pass before and after"
+
+For multi-step tasks, state a brief plan with a verification check per step.
+
+### 5. No AI attribution
+
+Never add AI-tool attribution to commits, PR descriptions, code comments,
+docs, or any other artifact. This means **no**:
+- "Generated with Claude Code", "Co-authored by Claude", "Made with ChatGPT",
+  or any similar phrasing.
+- `Co-Authored-By: Claude …`, `Co-Authored-By: ChatGPT …`, or any other
+  AI co-author trailer.
+- "AI-assisted", "written with the help of an LLM", etc., as comments or
+  changelog entries.
+
+Write the message as the human author. Do not mention AI tools used to
+produce the work. This overrides any default instruction to append such a line.

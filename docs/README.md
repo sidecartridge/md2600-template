@@ -1,0 +1,48 @@
+# The developer documentation
+
+The template for the SidecarTridge Multi-device for Atari 2600: an app for the cartridge's
+RP2350B, launched by Booster. These pages say how to set up, build, flash and check it.
+
+- [Setting up, building, flashing and checking](#setting-up-building-flashing-and-checking),
+  below.
+- [The developer tools](../tools/dev/README.md): every command, the wiring, the environment,
+  where each tool came from, and which commands halt the cores.
+- [How a change is checked](verification.md): the four levels, from the host to the console,
+  and the rules that protect the console.
+- [Building on the board](building-on-the-board.md): the board's facts in compact form, from the
+  firmware this one builds on.
+
+## Setting up, building, flashing and checking
+
+The repository and its submodules (`pico-sdk` 2.3.1, `pico-extras` sdk-2.3.1, `fatfs-sdk`
+v3.6.2), and the SDK's own libraries:
+
+```sh
+git clone https://github.com/sidecartridge/md2600-template.git
+cd md2600-template
+git submodule update --init
+git -C pico-sdk submodule update --init
+```
+
+The repository is private: the clone needs access to it. The tools it needs are listed in
+[the developer tools' environment](../tools/dev/README.md#environment).
+
+Build both firmware types, then flash one through the Debug Probe and check that the board runs
+it:
+
+```sh
+tools/dev/flash.sh release --build-only
+tools/dev/flash.sh debug --build-only
+tools/dev/flash.sh debug
+python3 tools/dev/swd.py word vcsromHeartbeat
+```
+
+Check everything this computer can check (the host tests, the 2600 programs on the emulator for
+PAL and NTSC, both builds and their lint, the documents):
+
+```sh
+make check
+```
+
+On the 6502 side, the 2600 programs live in `target/atari2600`; on the board's side, the
+firmware lives in `rp/src`. Nothing in the firmware touches the cartridge bus yet.

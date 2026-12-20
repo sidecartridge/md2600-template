@@ -1,0 +1,208 @@
+# Developer tools
+
+Host-side tools for working on this firmware with the hardware attached: the SidecarTridge
+Multi-device for Atari 2600 (an RP2350B), with a Raspberry Pi Debug Probe wired to its SWD pins
+and its debug UART. They build, flash and check the board, read its state while it runs, and
+drive GDB, so a change is judged on the hardware in one command. The Python tools use the
+standard library only.
+
+## Where these tools come from
+
+Taken from the two firmwares for the same board, so a fix travels with a plain diff: made in the
+source first, then taken again. Each file names its source and commit at its top, with what was
+changed or "unchanged".
+
+| File | Source | Commit | Changed here |
+| --- | --- | --- | --- |
+| `swd.py` | vcs-rom-emulator `tools/dev/` | `e8574f6` | the app is `rp`; Booster known at its flash origin; `bootsel` added from rp2350-booster-bootloader at `417a118` |
+| `console.py` | vcs-rom-emulator `tools/dev/` | `154da13` | the boot banner |
+| `harnesslib.py` | vcs-rom-emulator `tools/dev/` | `e8574f6` | the boot banner |
+| `tools_harness.py`, `boot_harness.py` | vcs-rom-emulator `tools/dev/` | `e8574f6` | the app's name and the boot banner |
+| `stackdepth.py`, `tidy.sh`, `gdb/vcsrom.gdb` | vcs-rom-emulator `tools/dev/` | `e8574f6` | unchanged |
+| `measure_builds.sh` | vcs-rom-emulator `tools/dev/` | `e8574f6` | measures `rp.elf` |
+| `emu_check.py` | vcs-rom-emulator `tools/dev/` | `154da13` | unchanged |
+| `handover_check.py` | vcs-rom-emulator `tools/dev/` | `e8574f6` | unchanged |
+| `docs_check.py` | vcs-rom-emulator `tools/dev/` | `e8574f6` | this repository's address and its own `ALLOWED`; the documents taken whole from a sibling checked for planning names and links only; `CLAUDE.md` not checked for planning names |
+| `flash.sh` | rp2350-booster-bootloader `tools/dev/` | `30b38b0` | builds `rp/src`, with vcs-rom-emulator's MinSizeRel for release and its environment |
+| `../../cmake/build_id.cmake` | vcs-rom-emulator `cmake/` | `e8574f6` | only the `+debug` suffix |
+| `../release_check.sh` | md-testrom `tools/` | `e7e0210` | the planning names this repository's `CLAUDE.md` lists |
+| `../../tests/host/` (`Makefile`, `test.h`) | rp2350-booster-bootloader `tests/host/` | `417a118` | the firmware is `rp/src`; the Python tests' rule from md-console |
+| `../../target/atari2600/` (`Makefile`, `firmware.py`, `src/handrom.asm`, `src/handover.inc`) | vcs-rom-emulator `target/atari2600/` | `e8574f6` | the Makefile holds the hand-over test ROM only |
+| `../../.clang-format`, `../../.clang-tidy`, `../../.clangd` | vcs-rom-emulator | `e8574f6` | unchanged |
+| `../../.github/workflows/build.yml` | rp2350-booster-bootloader | `9076077` | builds with `flash.sh` |
+
+The firmware keeps the names these tools read (`vcsromHeartbeat`, `vcsromMainUs`, and later
+the bus engine's `vcsrom*` variables), so the tools stay as their source wrote them. `swd.py`'s
+`state`, `bench`, `trigger`, `handover` and `margin` read the bus engine's variables: they work
+once the firmware serves a ROM.
+
+## Wiring
+
+| Debug Probe | Board |
+| --- | --- |
+| D (SWD): SC, SD, GND | SWCLK, SWDIO, GND |
+| U (UART): RX | GPIO 2 (UART0 TX) |
+| U (UART): TX | GPIO 3 (UART0 RX) |
+
+The board is shared with other work: ask who holds it, where it is (on the bench or in the
+console) and what it runs before using the probe or the UART.
+
+## Environment
+
+- The Arm GNU Toolchain on `PATH` (`arm-none-eabi-gcc` 14.2.Rel1 and its `-size`, `-nm`,
+  `-objcopy`, `-objdump`, `-addr2line`), CMake 3.26 or later, git.
+- OpenOCD with RP2350 support (Raspberry Pi's fork): `$OPENOCD`, `openocd` on `PATH`, or
+  `../pico/openocd/src/openocd`; `$PICO_OPENOCD_PATH` points at its `tcl` scripts.
+- GDB for `postmortem` and `gdb`: `$ARM_GDB_PATH/bin/arm-none-eabi-gdb`, else
+  `arm-none-eabi-gdb` on `PATH`.
+- Python 3.10 or later as `python3`.
+- `picotool` for `flash.sh --picotool`; `clang-tidy` (or Homebrew's `llvm`) for `tidy.sh`.
+- For the 2600 programs: Docker and the Atari 2600 toolkit's `vcs2600`, and Gopher2600
+  (`$GOPHER2600`, `gopher2600` on `PATH`, or `~/go/bin/gopher2600`); a host C compiler, `cc`.
+
+## Firmware support these tools rely on
+
+- Every build carries its build ID in flash as the `release_build_id` string
+  (`cmake/build_id.cmake`): `<sha7>`, or `<sha7>-dirty.<diff7>` when `rp/` or `cmake/` have
+  uncommitted or untracked changes, and `+debug` for a debug build.
+- Debug builds run the console at 921,600 baud and print a banner at every boot:
+  `SidecarTridge Multi-device 2600 template. <version> (<date>). DEBUG mode. Build <build id>.`
+  Release builds have no console.
+- The ELF keeps its symbol table, so the tools find addresses by symbol. Symbols never reach the
+  `.uf2`.
+- `vcsromHeartbeat`, incremented by the main loop, tells over SWD that the firmware runs;
+  `vcsromMainUs` is when `main()` began, in the timer's microseconds.
+
+## Rules
+
+Every tool follows these; follow them too when driving the probe by hand.
+
+- **Reset through the watchdog**, never with OpenOCD's `reset`: it restarts both cores together
+  and leaves PIO and DMA stopped, as a power-on does.
+- **No OpenOCD work area** except while writing flash: its default, 64 KB at `0x20010000`, can
+  land on SRAM the firmware uses.
+- **Quiesce before a flash write**: halting the cores does not stop PIO and DMA, which serve the
+  cartridge bus once the firmware does. Flash with `swd.py program` (or `flash.sh`), never with
+  OpenOCD's `program`.
+- **One owner per probe and per UART.** Only one program can use the probe: close any other
+  debug session first. Only `console.py watch` reads the UART; everything else reads its log.
+- **Never read the flash over SWD while the firmware writes it.** `swd.py` reads the flash only
+  with core 0 halted outside a flash operation.
+- **With the console running, read the board only with commands that do not halt the cores**
+  (the table below).
+
+## Build, flash and verify: `flash.sh`
+
+```bash
+tools/dev/flash.sh debug                 # build, flash through the probe, verify
+tools/dev/flash.sh release --build-only  # build only
+tools/dev/flash.sh release --picotool    # load with picotool: the board in BOOTSEL first
+```
+
+Builds out of tree, incrementally, in `tools/dev/builds/<type>`: release is MinSizeRel without
+a console, debug is CMake Debug with the console. It builds against the `pico-sdk` submodule as
+it is checked out and only warns when a submodule is not at its pinned tag. The ELF is kept as
+`tools/dev/builds/elf/rp-<type>-<build id>.elf` for the commands that need symbols, and
+`tools/dev/builds/<type>/compile_commands.json` serves `tidy.sh` and the editor (`.clangd`).
+
+Then it flashes through the Debug Probe (`swd.py program`), or with `--picotool`, and checks over
+SWD, without the firmware's help: the RP runs the build just flashed, the flash matches the ELF
+byte for byte, and it carries the new build ID. On failure it exits 1 and prints the console
+since the last boot. The firmware has no USB, so picotool cannot reboot it into BOOTSEL:
+`swd.py bootsel` puts it there through the probe.
+
+## The running board: `swd.py`
+
+```bash
+python3 tools/dev/swd.py board                  # package, what runs, its build ID, the cores
+python3 tools/dev/swd.py running ELF [--timeout S]   # wait until the RP runs that build
+python3 tools/dev/swd.py verify ELF             # the flash against the ELF, byte for byte
+python3 tools/dev/swd.py build-id [ELF ...]     # the build ID in flash (no ELF: the cached ones)
+python3 tools/dev/swd.py word vcsromHeartbeat   # one word, by symbol or address
+python3 tools/dev/swd.py word SYM --elf ELF     # the symbol from ELF: no flash read, no halt
+python3 tools/dev/swd.py read 0x20000000 4096 out.bin
+python3 tools/dev/swd.py clock                  # clk_sys, core voltage, flash interface
+python3 tools/dev/swd.py pio                    # the running state machines
+python3 tools/dev/swd.py crash                  # why the RP last reset
+python3 tools/dev/swd.py heap                   # newlib's heap
+python3 tools/dev/swd.py postmortem             # halt, backtraces and state, resume
+python3 tools/dev/swd.py reset                  # watchdog-style reset
+python3 tools/dev/swd.py bootsel                # reset into BOOTSEL, for picotool
+python3 tools/dev/swd.py resume                 # release both cores after a debugger left them halted
+python3 tools/dev/swd.py gdb --ex bt --ex vcs-state   # GDB commands in batch
+python3 tools/dev/swd.py gdb                    # an interactive GDB session
+```
+
+`program` takes several ELFs and writes them in one run: this app's, linked at `0x10000000`,
+and Booster's, at `0x10800000`. Commands that need symbols use the cached ELF whose build ID the
+RP carries, unless `--elf` is given; **always pass `--elf` once several builds are cached**.
+
+### Which commands halt the cores
+
+Every read of the flash halts core 0, waits until no flash operation is under way, reads and
+resumes it. A command reads the flash to find the running build's ELF unless `--elf` names it,
+once for each cached ELF it tries. **The ELF given is trusted**: nothing checks that `--elf`
+names the running build.
+
+| Command | Halts |
+| --- | --- |
+| `word SYMBOL --elf ELF` for a symbol in SRAM; `word ADDRESS` in SRAM or a register; `read` of SRAM | nothing |
+| `state`, `crash`, `heap` with `--elf ELF`; `running ELF`, `pio`, `clock`, `resume`; `console.py` | nothing |
+| `word SYMBOL` without `--elf`; `state`, `crash`, `heap` without `--elf`; `board`; `build-id` | core 0, once for each cached ELF tried |
+| `word` or `read` of a flash address (`release_build_id` included) | core 0, for the read |
+| `verify` | core 0, for the whole comparison |
+| `postmortem`, `gdb` | core 0 to find the ELF (unless `--elf`), then both cores while they read or GDB holds them |
+| `program`, `reset`, `bootsel` | the whole chip |
+| `tools_harness.py`, `boot_harness.py` | both reset the RP: on the bench only |
+
+## Debug console: `console.py`
+
+```bash
+python3 tools/dev/console.py watch          # leave running in a terminal
+python3 tools/dev/console.py since-boot     # everything since the last banner
+python3 tools/dev/console.py tail 100
+python3 tools/dev/console.py grep 'heartbeat' --since-boot
+python3 tools/dev/console.py wait 'Multi-device 2600 template' --timeout 10
+```
+
+`watch` captures the console to `tools/dev/logs/console.log`, a timestamp on every line, finds
+the Debug Probe by its USB name (`--port` to choose another device), and reopens it when it
+returns.
+
+## Harnesses
+
+```bash
+python3 tools/dev/tools_harness.py [--flash debug] [--no-console]
+python3 tools/dev/boot_harness.py --boots 20 [--flash release] [--no-console]
+```
+
+`tools_harness.py` runs every `swd.py` command against the running build and checks each.
+`boot_harness.py` resets the RP N times and checks each boot (running, heartbeat moving, the
+banner in a debug build). Both write a JSON report to `tools/dev/logs/`. Warm resets only, on
+the bench.
+
+## The 2600 programs on the emulator
+
+```bash
+make -C target/atari2600 check            # PAL
+make -C target/atari2600 TV=NTSC check    # NTSC
+```
+
+Each 2600 program is assembled with DASM through `vcs2600`, written as the header the firmware
+compiles (`rp/src/include/`, PAL), and run on Gopher2600 with no window: a pass or a fail, and
+the builds that must fail fail for their own reason. `handover_check.py` runs the hand-over test
+ROM (`stay` and `go`); `emu_check.py` is what it runs Gopher2600 with.
+
+## Lint, measurements and the documents
+
+```bash
+tools/dev/tidy.sh [--build debug|release] [FILE ...]   # clang-tidy, after flash.sh --build-only
+tools/dev/measure_builds.sh [OUT_DIR]                  # sizes, heap room, stack-usage builds
+python3 tools/dev/stackdepth.py OUT_DIR/release roots main
+python3 tools/dev/docs_check.py [--self-test]          # the documents are true to the tree
+tools/release_check.sh [TAG]                           # before a tag: nothing names the planning backlog
+```
+
+`tidy.sh` checks every `.c` file under `rp/src` that the build compiles with the repository's
+`.clang-tidy`; it exits non-zero when anything is found. `make check` at the root runs every
+check this computer can run.

@@ -1,0 +1,6 @@
+-std=gnu11
+-Ishim
+-isystem
+../../rp/src/include
+-isystem
+../../rp/src
