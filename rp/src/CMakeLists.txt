@@ -1,15 +1,20 @@
 cmake_minimum_required(VERSION 3.26)
 
 # The app's firmware for the SidecarTridge Multi-device for Atari 2600
-# (RP2350B). For now a minimal firmware that touches no cartridge bus pin:
-# a heartbeat for the tools, the EMUL LED blinking, the build ID in flash and,
-# in a debug build, the debug console.
+# (RP2350B), started by Booster: linked at 0x10000000 (the app slot), with a
+# boot stage 2 that starts the crystal at the image's entry, and the power-on
+# check first in main(). It touches no cartridge bus pin yet: a heartbeat for
+# the tools, the EMUL LED blinking, the build ID in flash and, in a debug
+# build, the debug console.
 #
 # From vcs-rom-emulator (github.com/sidecartridge/vcs-rom-emulator)
 # rp/src/CMakeLists.txt at commit e8574f6. Changed: the project is `rp`, as in
 # the Atari ST's templates; cut: every build option but DEBUG_MODE (the ROMs,
 # the screens, the schemes, the peripherals, the boot trace), the bus engine
-# and its PIO program.
+# and its PIO program. Added: the app's UUID (the Atari ST's templates'
+# APP_UUID_KEY), the power-on check and the boot stage 2 the way
+# rp2350-booster-bootloader's tools/dev/testapp/CMakeLists.txt builds them
+# (commit 02e77eb).
 
 # compile_commands.json for clang-tidy (tools/dev/tidy.sh) and the editor.
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
@@ -47,12 +52,41 @@ pico_sdk_init()
 
 add_executable(${PROJECT_NAME}
         main.c
+        poweron.c
 )
+
+# The app's UUID: what Booster selects it by (the power-on check) and what its
+# descriptor names. APP_UUID_KEY from the environment (build.sh passes it), the
+# developer API's DEV APP by default, as the Atari ST's templates do.
+if(DEFINED ENV{APP_UUID_KEY} AND NOT "$ENV{APP_UUID_KEY}" STREQUAL "")
+    set(APP_UUID_KEY $ENV{APP_UUID_KEY})
+else()
+    set(APP_UUID_KEY 44444444-4444-4444-8444-444444444444)
+endif()
+if(NOT APP_UUID_KEY MATCHES "^[0-9a-f]+-[0-9a-f]+-[0-9a-f]+-[0-9a-f]+-[0-9a-f]+$")
+    message(FATAL_ERROR "APP_UUID_KEY is not a lower-case UUID: ${APP_UUID_KEY}")
+endif()
+string(LENGTH "${APP_UUID_KEY}" _UUID_LENGTH)
+if(NOT _UUID_LENGTH EQUAL 36)
+    message(FATAL_ERROR "APP_UUID_KEY is not 36 characters: ${APP_UUID_KEY}")
+endif()
+target_compile_definitions(${PROJECT_NAME} PRIVATE
+        CURRENT_APP_UUID_KEY="${APP_UUID_KEY}")
+
+# The boot stage 2 starts the crystal at the image's entry and restores XIP
+# after a flash write (boot2_xosc.S, Booster's). crt0 runs it first when
+# PICO_EMBED_XIP_SETUP is 1.
+pico_define_boot_stage2(rp_boot2 ${CMAKE_CURRENT_LIST_DIR}/boot2_xosc.S)
+target_include_directories(rp_boot2 PRIVATE
+        $ENV{PICO_SDK_PATH}/src/rp2_common/boot_bootrom_headers/include)
+pico_set_boot_stage2(${PROJECT_NAME} rp_boot2)
+target_compile_definitions(${PROJECT_NAME} PRIVATE PICO_EMBED_XIP_SETUP=1)
 
 target_include_directories(${PROJECT_NAME} PRIVATE ${CMAKE_CURRENT_LIST_DIR})
 
 target_link_libraries(${PROJECT_NAME} PRIVATE
         pico_stdlib
+        hardware_watchdog
 )
 
 pico_add_extra_outputs(${PROJECT_NAME})
@@ -108,3 +142,4 @@ set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -ffunction-sections -fdata-sections")
 message(STATUS "PICO_BOARD: ${PICO_BOARD}")
 message(STATUS "RELEASE_VERSION: ${RELEASE_VERSION} (${RELEASE_DATE})")
 message(STATUS "DEBUG_MODE: ${_DEBUG}")
+message(STATUS "APP_UUID_KEY: ${APP_UUID_KEY}")

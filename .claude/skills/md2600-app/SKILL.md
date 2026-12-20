@@ -1,0 +1,32 @@
+---
+name: md2600-app
+description: >-
+  Use when writing or changing this template's app for the SidecarTridge Multi-device for
+  Atari 2600 (RP2350B): what main() must do first, what an app must never do before it serves,
+  and how a build gets onto the board under Booster. Triggers on "add a demo", "change main()",
+  "start the app", "deploy to the board", "build the UF2".
+---
+
+# The app under Booster
+
+The page is `docs/booster.md`; the rules that protect the console are in `docs/verification.md`.
+
+## Before the app serves, never
+
+- **Anything before the power-on check.** `poweronCheck(CURRENT_APP_UUID_KEY)` is the first call
+  in `main()`; any answer but `POWERON_RUN_APP` goes to `poweronJumpToBooster()`.
+- **A flash write.** A sector takes 64 ms; the 6507 reads its reset vector about 14 ms after the
+  board serves.
+- **Large static RAM in crt0's work.** Put it on the heap or in `__uninitialized_ram`.
+- **A watchdog scratch register but Booster's flag** (scratch 1), and no read of the slot past the
+  app's own image.
+
+## Getting a build onto the board
+
+- The loop: deploy the DEV APP once (`make deploy`), then flash every new build with
+  `tools/dev/flash.sh debug`: it runs as the selected app, with no Booster in between.
+- With the probe before any deploy: `tools/dev/flash.sh debug`, then launch the DEV APP from
+  Booster's Apps page.
+- Over Wi-Fi: `./build.sh sidecartridge_vcs_16mb_rp2350b release
+  44444444-4444-4444-8444-444444444444`, then `make deploy`.
+- Ask where the board is, what it runs and who holds the probe before either.
