@@ -26,6 +26,9 @@ changed or "unchanged".
 | `flash.sh` | rp2350-booster-bootloader `tools/dev/` | `30b38b0` | builds `rp/src`, with vcs-rom-emulator's MinSizeRel for release and its environment |
 | `../../cmake/build_id.cmake` | vcs-rom-emulator `cmake/` | `e8574f6` | only the `+debug` suffix |
 | `../release_check.sh` | md-testrom `tools/` | `e7e0210` | the planning names this repository's `CLAUDE.md` lists |
+| `../uf2_check.py` | written here, from rp2350-booster-bootloader's account of its copy into the app slot | | |
+| `../../build.sh`, `../../desc/app.json` | md-framebuffer-template | `35c7ef0` | the shape: its arguments, `dist/`, the MD5, the descriptor's placeholders |
+| `make deploy` (`../../Makefile`) | rp2350-booster-bootloader `docs/DEPLOY-API.md` | `8918a56` | the DEV APP's build in `dist/` |
 | `../../tests/host/` (`Makefile`, `test.h`) | rp2350-booster-bootloader `tests/host/` | `417a118` | the firmware is `rp/src`; the Python tests' rule from md-console |
 | `../../target/atari2600/` (`Makefile`, `firmware.py`, `src/handrom.asm`, `src/handover.inc`) | vcs-rom-emulator `target/atari2600/` | `e8574f6` | the Makefile holds the hand-over test ROM only |
 | `../../.clang-format`, `../../.clang-tidy`, `../../.clangd` | vcs-rom-emulator | `e8574f6` | unchanged |
@@ -201,8 +204,22 @@ tools/dev/measure_builds.sh [OUT_DIR]                  # sizes, heap room, stack
 python3 tools/dev/stackdepth.py OUT_DIR/release roots main
 python3 tools/dev/docs_check.py [--self-test]          # the documents are true to the tree
 tools/release_check.sh [TAG]                           # before a tag: nothing names the planning backlog
+python3 tools/uf2_check.py APP.uf2                     # whether Booster takes the UF2 into the app slot
 ```
 
 `tidy.sh` checks every `.c` file under `rp/src` that the build compiles with the repository's
 `.clang-tidy`; it exits non-zero when anything is found. `make check` at the root runs every
 check this computer can run.
+
+## What Booster installs: `build.sh` and `make deploy`
+
+```bash
+./build.sh sidecartridge_vcs_16mb_rp2350b release 44444444-4444-4444-8444-444444444444
+make deploy [DEVICE=<address>]                         # upload to Booster's developer API, launch
+```
+
+`build.sh <board> <release|debug> <app_uuid>` assembles the 2600 programs, builds the firmware
+from an empty `build/<type>` with that UUID, checks the UF2 (`tools/uf2_check.py`) and leaves
+`dist/<app_uuid>-<version>.uf2` with its descriptor `dist/<app_uuid>.json`; it stops when a
+submodule is not at its pinned tag. `make deploy` uploads the DEV APP's build to Booster's
+developer API and launches it ([the app under Booster](../../docs/booster.md)).

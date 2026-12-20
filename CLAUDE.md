@@ -20,12 +20,14 @@ launched by Booster 3.0.
 
 ### The state of the tree
 
-**The developer tools and a minimal firmware.** `rp/src` is a minimal RP2350B firmware that
-touches no cartridge bus pin: a heartbeat for the tools, the EMUL LED, the build ID in flash and,
-in a debug build, the debug console. It keeps the `vcsrom*` names the tools taken from
+**The developer tools and an app Booster starts.** `rp/src` is the app's firmware: linked at
+`0x10000000` with Booster's boot stage 2, the power-on check first in `main()`, the way back to
+Booster asked over SWD; it touches no cartridge bus pin yet: a heartbeat for the tools, the EMUL
+LED, the build ID in flash and, in a debug build, the debug console. `./build.sh` makes the UF2 and
+the descriptor in `dist/`; `make deploy` sends the DEV APP's build to Booster over Wi-Fi. It keeps the `vcsrom*` names the tools taken from
 vcs-rom-emulator read. `target/atari2600` holds the first 2600 program, the hand-over test ROM,
 checked on the emulator for PAL and NTSC; its PAL header is in `rp/src/include` and nothing
-serves it yet. No bus engine, no app layout for Booster, no demo, no menu.
+serves it yet. No bus engine, no demo, no menu.
 
 ## Building and checking
 
@@ -35,6 +37,10 @@ serves it yet. No bus engine, no app layout for Booster, no demo, no menu.
 - Every tool, its source and which commands halt the cores: `tools/dev/README.md`. The four
   levels of checking and the console's rules: `docs/verification.md`. The index:
   `docs/README.md`.
+- **An app under Booster** (`docs/booster.md`, the `md2600-app` skill): `poweronCheck()` first in
+  `main()`, before anything; no flash write and no large static RAM in crt0's work before the app
+  serves; no watchdog scratch register but Booster's flag; the UUID from `APP_UUID_KEY`, the DEV
+  APP's by default.
 - A change under `target/atari2600` is followed by `make -C target/atari2600`: the generated
   headers in `rp/src/include` go in the same commit.
 - `tools/release_check.sh` runs before a tag (`make tag`); `tools/dev/docs_check.py` checks

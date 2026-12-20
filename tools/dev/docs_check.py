@@ -69,6 +69,8 @@ ALLOWED: dict[str, str] = {
     "../pico/openocd/src/openocd": "OpenOCD, built beside the repository",
     "~/go/bin/gopher2600": "the emulator, built on the host",
     "release/vX.Y.Z": "the release branches' pattern",
+    "dist/": "build output (build.sh)",
+    "__uninitialized_ram": "pico-sdk's placement macro, not used here yet",
     "vX.Y.Z": "the release branches' pattern",
     # The local backlog: ignored, never committed (CLAUDE.md says where it is).
     "docs/epics/": "ignored: the local backlog",
@@ -87,6 +89,7 @@ ALLOWED: dict[str, str] = {
     "docs/boot.md": "Booster's page, named in CLAUDE.md",
     "docs/DEPLOY-API.md": "Booster's page, named in CLAUDE.md",
     "tools/dev/testapp/": "Booster's test app, named in CLAUDE.md",
+    "tools/dev/testserver.py": "Booster's test server, named in docs/booster.md",
 }
 
 # Documents taken whole from a sibling repository, as its source names: their

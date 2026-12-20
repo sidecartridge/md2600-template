@@ -9,6 +9,8 @@ RP2350B, launched by Booster. These pages say how to set up, build, flash and ch
   where each tool came from, and which commands halt the cores.
 - [How a change is checked](verification.md): the four levels, from the host to the console,
   and the rules that protect the console.
+- [The app under Booster](booster.md): the power-on check, the way back, the UF2, the
+  descriptor and the deploy: how the app starts and how a build gets onto the board.
 - [Building on the board](building-on-the-board.md): the board's facts in compact form, from the
   firmware this one builds on.
 
@@ -45,4 +47,6 @@ make check
 ```
 
 On the 6502 side, the 2600 programs live in `target/atari2600`; on the board's side, the
-firmware lives in `rp/src`. Nothing in the firmware touches the cartridge bus yet.
+firmware lives in `rp/src`. Nothing in the firmware touches the cartridge bus yet. What Booster
+installs is built with `./build.sh` and sent with `make deploy` ([the app under
+Booster](booster.md)).
