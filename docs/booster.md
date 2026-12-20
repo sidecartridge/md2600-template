@@ -70,7 +70,8 @@ what Booster selects the app by, and what its descriptor names.
   [Developer deploy API](https://github.com/sidecartridge/rp2350-booster-bootloader/blob/8918a56/docs/DEPLOY-API.md).
 - **For a catalogue**: `./build.sh <board> <release|debug> <app_uuid>` leaves
   `dist/<app_uuid>-<version>.uf2` and `dist/<app_uuid>.json`, the descriptor from `desc/app.json`
-  with its UUID, version, binary address (`APP_BINARY_URL`) and MD5 filled in.
+  with its UUID, version, binary address (`APP_BINARY_URL`) and MD5 filled in. Its fields, and
+  how to make your app's: [the descriptor](../desc/README.md).
 
 ## What it costs
 
