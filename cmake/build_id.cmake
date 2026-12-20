@@ -14,17 +14,19 @@
 #                              characters
 #   nogit                      not a git checkout
 #
-# Then +debug for a debug build, so the builds of one tree cannot be taken for
-# each other on the device.
+# Then +boottrace or +boottrace2 for a build with the boot trace, and +debug
+# for a debug build, so the builds of one tree cannot be taken for each other
+# on the device.
 #
 # Inputs: -DREPO_DIR=<repository root> -DOUT_DIR=<folder for the two files>
 #         -DDEBUG_BUILD=<0|1>
+#         -DBOOT_TRACE_BUILD=<0|1|2> (+boottrace, +boottrace2: the boot's
+#                                    steps stamped, the crystal sampled)
 #
 # From vcs-rom-emulator (github.com/sidecartridge/vcs-rom-emulator)
 # cmake/build_id.cmake at commit e8574f6 (itself from sidecartos's, from
 # md-microfirmware-template). Cut: the suffixes of the build options this
-# firmware does not have (its screens, schemes, ROM files, peripherals and
-# boot trace).
+# firmware does not have (its screens, schemes, ROM files and peripherals).
 
 if(DEFINED ENV{RELEASE_BUILD_ID} AND NOT "$ENV{RELEASE_BUILD_ID}" STREQUAL "")
   set(BUILD_ID "$ENV{RELEASE_BUILD_ID}")
@@ -69,8 +71,14 @@ else()
   endif()
 endif()
 
-# Longest shape is 21 characters (<sha7>-dirty.<diff7>), 27 with +debug.
+# Longest shape is 21 characters (<sha7>-dirty.<diff7>), 38 with
+# +boottrace2+debug.
 string(SUBSTRING "${BUILD_ID}" 0 21 BUILD_ID)
+if(BOOT_TRACE_BUILD STREQUAL "1")
+  set(BUILD_ID "${BUILD_ID}+boottrace")
+elseif(BOOT_TRACE_BUILD STREQUAL "2")
+  set(BUILD_ID "${BUILD_ID}+boottrace2")
+endif()
 if(DEBUG_BUILD)
   set(BUILD_ID "${BUILD_ID}+debug")
 endif()

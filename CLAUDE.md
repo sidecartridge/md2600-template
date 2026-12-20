@@ -20,14 +20,15 @@ launched by Booster 3.0.
 
 ### The state of the tree
 
-**The developer tools and an app Booster starts.** `rp/src` is the app's firmware: linked at
-`0x10000000` with Booster's boot stage 2, the power-on check first in `main()`, the way back to
-Booster asked over SWD; it touches no cartridge bus pin yet: a heartbeat for the tools, the EMUL
-LED, the build ID in flash and, in a debug build, the debug console. `./build.sh` makes the UF2 and
-the descriptor in `dist/`; `make deploy` sends the DEV APP's build to Booster over Wi-Fi. It keeps the `vcsrom*` names the tools taken from
-vcs-rom-emulator read. `target/atari2600` holds the first 2600 program, the hand-over test ROM,
-checked on the emulator for PAL and NTSC; its PAL header is in `rp/src/include` and nothing
-serves it yet. No bus engine, no demo, no menu.
+**The developer tools and an app Booster starts, serving a ROM.** `rp/src` is the app's firmware:
+linked at `0x10000000` with Booster's boot stage 2, the power-on check first in `main()`, then the
+hand-over test ROM (a green screen) served by the bus engine taken from vcs-rom-emulator, with its
+bench and boot trace; the way back to Booster asked over SWD; a heartbeat for the tools, the build
+ID in flash and, in a debug build, the debug console. `./build.sh` makes the UF2 and the descriptor
+in `dist/`; `make deploy` sends the DEV APP's build to Booster over Wi-Fi. It keeps the `vcsrom*`
+names the tools taken from vcs-rom-emulator read. `target/atari2600` holds the first 2600 program,
+the hand-over test ROM, checked on the emulator for PAL and NTSC; its PAL header is in
+`rp/src/include`. No demo, no menu.
 
 ## Building and checking
 
@@ -37,6 +38,15 @@ serves it yet. No bus engine, no demo, no menu.
 - Every tool, its source and which commands halt the cores: `tools/dev/README.md`. The four
   levels of checking and the console's rules: `docs/verification.md`. The index:
   `docs/README.md`.
+- **Serve first** (`docs/serving.md`): the 6507 reads its reset vector ~15 ms after the board
+  serves, cold, and only a power cycle brings it back: after the power-on check, nothing but the
+  ROM's copy comes before `romemul_start()`. The ROM sits in `__uninitialized_ram`; timed code in
+  SRAM, its names in the `Makefile`'s `SRAM_FUNCTIONS`. A console test follows the `console-test`
+  skill.
+- **The start on the EMUL LED** (`docs/booster.md`, `rp/src/include/startup.h`): on, steady,
+  once the app started and serves (`startup_ok()`); a start that fails blinks its error code
+  for ever (`startup_fail(code)`, also in `vcsromStartupError`). Nothing else in the critical path
+  drives the LEDs.
 - **An app under Booster** (`docs/booster.md`, the `md2600-app` skill): `poweronCheck()` first in
   `main()`, before anything; no flash write and no large static RAM in crt0's work before the app
   serves; no watchdog scratch register but Booster's flag; the UUID from `APP_UUID_KEY`, the DEV

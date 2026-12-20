@@ -51,6 +51,24 @@ what Booster selects the app by, and what its descriptor names.
   RP2350 Arm-S blocks that start at `0x10000000` and run on with no gap, 8 MB at most:
   `tools/uf2_check.py` checks a UF2 the same way.
 
+## The start on the EMUL LED
+
+Every app made from this template shows its start on the board's EMUL (green) LED, so a start can
+be told apart with no probe and no console (`rp/src/include/startup.h`):
+
+- **On, steady**: the app started and serves its ROM (`startup_ok()`, once serving).
+- **An error code**: the app could not start. It blinks the code's number of short blinks
+  (200 ms on, 200 ms off), pauses 1.5 s, and again, for ever (`startup_fail(code)`). The code is
+  also in `vcsromStartupError` over SWD (`swd.py word vcsromStartupError --elf ELF`).
+
+| Blinks | Code | What happened |
+| --- | --- | --- |
+| 1 | `STARTUP_NO_BOOSTER` | The power-on check said Booster runs instead, but no Booster is in flash: nothing is served |
+| 2 | `STARTUP_NO_ENGINE` | The bus engine did not start: nothing is served |
+
+Nothing else in the critical path drives the LEDs; driving them as part of an app is a sample of
+its own. A new error an app can meet at its start gets the next number here.
+
 ## Getting a build onto the board
 
 - **The development loop**: deploy the DEV APP once (`make deploy`, below, or launch it from
