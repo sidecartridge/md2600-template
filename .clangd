@@ -1,0 +1,3 @@
+# From vcs-rom-emulator (github.com/sidecartridge/vcs-rom-emulator), .clangd at commit e8574f6, unchanged.
+CompileFlags:
+  CompilationDatabase: tools/dev/builds/debug
