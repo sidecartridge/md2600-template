@@ -22,13 +22,14 @@ launched by Booster 3.0.
 
 **The developer tools and an app Booster starts, serving a ROM.** `rp/src` is the app's firmware:
 linked at `0x10000000` with Booster's boot stage 2, the power-on check first in `main()`, then the
-hand-over test ROM (a green screen) served by the bus engine taken from vcs-rom-emulator, with its
-bench and boot trace; the way back to Booster asked over SWD; a heartbeat for the tools, the build
-ID in flash and, in a debug build, the debug console. `./build.sh` makes the UF2 and the descriptor
-in `dist/`; `make deploy` sends the DEV APP's build to Booster over Wi-Fi. It keeps the `vcsrom*`
-names the tools taken from vcs-rom-emulator read. `target/atari2600` holds the first 2600 program,
-the hand-over test ROM, checked on the emulator for PAL and NTSC; its PAL header is in
-`rp/src/include`. No demo, no menu.
+hand-over test ROM (green, or blue by the kept word) served by the bus engine taken from vcs-rom-
+emulator, with its bench and boot trace; the hand-over before every reboot with a console running
+(to Booster, or into the app with a kept word choosing what it serves), asked over SWD; a heartbeat
+for the tools, the build ID in flash and, in a debug build, the debug console. `./build.sh` makes
+the UF2 and the descriptor in `dist/`; `make deploy` sends the DEV APP's build to Booster over Wi-
+Fi. It keeps the `vcsrom*` names the tools taken from vcs-rom-emulator read. `target/atari2600`
+holds the first 2600 program, the hand-over test ROM, checked on the emulator for PAL and NTSC; its
+PAL header is in `rp/src/include`. No demo, no menu.
 
 ## Building and checking
 
@@ -43,6 +44,9 @@ the hand-over test ROM, checked on the emulator for PAL and NTSC; its PAL header
   ROM's copy comes before `romemul_start()`. The ROM sits in `__uninitialized_ram`; timed code in
   SRAM, its names in the `Makefile`'s `SRAM_FUNCTIONS`. A console test follows the `console-test`
   skill.
+- **With a console running, never a reboot without the hand-over** (`docs/hand-over.md`): the
+  go word, the trigger, then the flag or the kept word, and the reboot at once. A ROM the app
+  serves keeps the hand-over's rules (the `md2600-app` skill's checklist).
 - **The start on the EMUL LED** (`docs/booster.md`, `rp/src/include/startup.h`): on, steady,
   once the app started and serves (`startup_ok()`); a start that fails blinks its error code
   for ever (`startup_fail(code)`, also in `vcsromStartupError`). Nothing else in the critical path
@@ -127,6 +131,13 @@ verification on the hardware before anything merges.
   is exactly what `version.txt` will contain for that release. Nothing is committed on `main`.
 - **One branch per epic, cut from the release branch**, named `epic/NN-<slug>`. Its pull request
   targets the release branch, never `main`, and merges after Diego's go-ahead.
+- **Close an epic before the next one starts, and start the next one on its own branch.** Before
+  any file of the next epic is touched: the previous epic's pull request is merged; every task of
+  its stories is checked and its epic and stories say `done`, with the commit, the pull request
+  and the merge commit in their notes; `./docs/epics/cockpit.sh` has been run; the clean clone of
+  the release branch has passed `make check`. Then update the local release branch to the remote
+  one and cut `epic/NN-<slug>` from it, and check with `git branch --show-current` that the work
+  is on that branch. Never edit on `release/vX.Y.Z` or `main`, even for a moment.
 - **`main` receives the release branch once**, when the whole version is done and verified.
 - **Nothing committed or pushed may name an epic, story, iteration, decision (`D-NN`), constraint
   (`C-NN`) or the `docs/epics/` folder**: code comments, documentation, changelog, README, commit

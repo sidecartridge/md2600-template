@@ -21,7 +21,7 @@ changed or "unchanged".
 | `stackdepth.py`, `tidy.sh`, `gdb/vcsrom.gdb` | vcs-rom-emulator `tools/dev/` | `e8574f6` | unchanged |
 | `measure_builds.sh` | vcs-rom-emulator `tools/dev/` | `e8574f6` | measures `rp.elf` |
 | `emu_check.py`, `boottrace.py` | vcs-rom-emulator `tools/dev/` | `154da13` | unchanged |
-| `handover_check.py` | vcs-rom-emulator `tools/dev/` | `e8574f6` | unchanged |
+| `handover_check.py` | vcs-rom-emulator `tools/dev/` | `e8574f6` | unchanged (`agree` in `make check` with `rp/src/include/handover.h`) |
 | `docs_check.py` | vcs-rom-emulator `tools/dev/` | `e8574f6` | this repository's address and its own `ALLOWED`; the documents taken whole from a sibling checked for planning names and links only; `CLAUDE.md` not checked for planning names |
 | `flash.sh` | rp2350-booster-bootloader `tools/dev/` | `30b38b0` | builds `rp/src`, with vcs-rom-emulator's MinSizeRel for release and its environment |
 | `../../cmake/build_id.cmake` | vcs-rom-emulator `cmake/` | `e8574f6` | only the `+debug` suffix |
@@ -143,6 +143,8 @@ python3 tools/dev/swd.py state --elf ELF        # served, since when, the first 
 python3 tools/dev/swd.py bench --not-in-console # the bus engine's loopback test (board OUT of the console)
 python3 tools/dev/swd.py margin                 # the live margin sweep, console running
 python3 tools/dev/boottrace.py ELF              # a +boottrace build's steps and the crystal
+python3 tools/dev/swd.py handover --ask --elf ELF   # hand the console over and reboot into vcsromNextChoice
+python3 tools/dev/swd.py handover --not-in-console --pulse-ns 400   # the board reads the trigger itself (bench)
 ```
 
 `bench` drives A0-A11 and CE itself and reads D0-D7 back: **only with the board out of the

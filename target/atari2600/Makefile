@@ -11,8 +11,9 @@
 # From vcs-rom-emulator (github.com/sidecartridge/vcs-rom-emulator)
 # target/atari2600/Makefile at commit e8574f6. Cut: every ROM but the
 # hand-over test ROM, with its rules and checks; the documents' check, which
-# runs from the root's `make check`. The hand-over's agreement with the
-# board's header (handover_check.py agree) comes with that header.
+# runs from the root's `make check`. Added: the check that the byte the
+# firmware patches for the screen's colour is still the operand of
+# `lda #COL_SCREEN` (rp/src/main.c's SCREEN_COLOUR_OFFSET).
 
 # A recipe that fails deletes its target: a ROM assembled before a later step
 # of its recipe failed would otherwise be taken as up to date by the next
@@ -73,6 +74,12 @@ $(BDIR)/handrom-%.bin: src/handrom.asm src/handover.inc | $(BDIR)
 		|| { cat $(BDIR)/handrom-$*.log; exit 1; }
 
 check: all
+	python3 ../../tools/dev/handover_check.py agree $(BDIR)/handrom.sym
+	! python3 ../../tools/dev/handover_check.py agree $(BDIR)/handrom-go.sym \
+		> $(BDIR)/check-handrom-go-agree.txt
+	grep -q 'the ROM is built with "go"' $(BDIR)/check-handrom-go-agree.txt
+	grep -qE '^[[:space:]]+[0-9]+[[:space:]]+f04d[[:space:]]+a9 [0-9a-f]{2}[[:space:]]+lda[[:space:]]+#COL_SCREEN' $(BDIR)/handrom.lst \
+		|| { echo "handrom: lda #COL_SCREEN is no longer at \$$F04D (rp/src/main.c's SCREEN_COLOUR_OFFSET)"; exit 1; }
 	python3 ../../tools/dev/handover_check.py --tv $(TV) stay $(BDIR)/handrom.bin
 	python3 ../../tools/dev/handover_check.py --tv $(TV) stay \
 		$(BDIR)/handrom-notgo.bin

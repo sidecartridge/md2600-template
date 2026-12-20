@@ -11,6 +11,8 @@ RP2350B, launched by Booster. These pages say how to set up, build, flash and ch
   and the rules that protect the console.
 - [Serving a ROM](serving.md): the bus engine, serve first, what it costs on the bench and in
   the console.
+- [The hand-over](hand-over.md): changing image with the console running: back to Booster, or
+  into the app itself with another program to serve.
 - [The app under Booster](booster.md): the power-on check, the way back, the UF2, the
   descriptor and the deploy: how the app starts and how a build gets onto the board.
 - [Building on the board](building-on-the-board.md): the board's facts in compact form, from the

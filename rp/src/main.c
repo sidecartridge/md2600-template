@@ -32,6 +32,8 @@
 #include "hardware/watchdog.h"
 #include "include/benchtest.h"
 #include "include/hand_firmware.h"
+#include "include/handover.h"
+#include "include/keptword.h"
 #include "include/poweron.h"
 #include "include/romemul.h"
 #include "include/startup.h"
@@ -54,6 +56,19 @@
 #define SERVED_ROM hand_rom
 #define SERVED_ROM_SIZE HAND_ROM_SIZE
 static_assert(SERVED_ROM_SIZE == ROMEMUL_ROM_SIZE, "the ROM must be 4 KB");
+
+// What the app serves, chosen at each start by the kept word: the ROM in one
+// of its colours, the byte the board patches before serving. The operand of
+// handrom's `lda #COL_SCREEN` at $F04D (target/atari2600/build/pal/
+// handrom.lst; `make check` checks the byte is still there). PAL's palette.
+#define SCREEN_COLOUR_OFFSET 0x04EU
+#define SCREEN_COLOUR_OPCODE_OFFSET 0x04DU
+#define LDA_IMMEDIATE 0xA9U
+static const uint8_t screenColours[] = {
+    0x56,  // green: the ROM as it is built
+    0xB6,  // blue
+};
+#define CHOICES (sizeof(screenColours) / sizeof(screenColours[0]))
 
 // How often a debug build prints its heartbeat on the console.
 #define HEARTBEAT_PRINT_MS 1000
@@ -91,9 +106,49 @@ volatile uint32_t vcsromPoweronReason = 0;
 volatile uint32_t vcsromPoweronUs = 0;
 
 // The way back to Booster, asked over SWD: write 1 (`swd.py word
-// vcsromBackToBooster --set 1`) and the main loop sets Booster's flag and
-// reboots through the watchdog.
+// vcsromBackToBooster --set 1`) and the main loop hands the running console
+// over (when one runs the ROM), sets Booster's flag and reboots through the
+// watchdog.
 volatile uint32_t vcsromBackToBooster = 0;
+
+// The choice this start serves (the kept word's, or 0), and the next one: the
+// main loop hands the console over and reboots into the app with
+// vcsromNextChoice kept when SWD writes 1 to vcsromHandoverAsk (`swd.py
+// handover --ask`).
+volatile uint32_t vcsromChoice = 0;
+volatile uint32_t vcsromNextChoice = 0;
+
+// The kept word, in SRAM crt0 does not zero (keptword.h).
+static volatile KeptWord __uninitialized_ram(keptWord);
+
+// The hand-over (handover.h), asked over SWD. The board writes the go word,
+// watches for the trigger and, once the 6507 read it, reboots: into the app
+// itself with a choice kept, or into Booster with its flag. With no trigger
+// in HANDOVER_WAIT_US the go word goes back to what it was and nothing
+// changes. The way back to Booster with no console running the ROM (no frame
+// mark for CONSOLE_FRESH_US) reboots at once.
+//
+// The record is in SRAM a watchdog reboot keeps, with a mark: at a power-on
+// it is noise, and main() zeroes it. The outcomes are numbered as Booster's;
+// tools/dev/swd.py handover reads it.
+#define HANDOVER_WAIT_US 100000U  // five frames: the trigger comes within two
+#define CONSOLE_FRESH_US 100000U  // five frames with no mark: no console
+#define HANDOVER_RECORD_MARK 0x48414E44U  // "HAND"
+enum {
+  HANDOVER_PENDING = 0,    // asked, not decided yet
+  HANDOVER_TRIGGERED = 1,  // the 6507 read the trigger: the board rebooted
+  HANDOVER_TIMEOUT = 3,    // no trigger in time: nothing changed
+};
+typedef struct {
+  uint32_t mark;       // HANDOVER_RECORD_MARK once main() has seen it
+  uint32_t asked;      // hand-overs asked since power-on
+  uint32_t triggered;  // of them, with the trigger read
+  uint32_t timeouts;   // of them, with no trigger in time
+  uint32_t outcome;    // the last one's (HANDOVER_*)
+  uint32_t triggerUs;  // the last one's: the go word's write to the trigger
+} VcsromHandover;
+volatile uint32_t vcsromHandoverAsk = 0;
+volatile VcsromHandover __uninitialized_ram(vcsromHandover);
 
 // The cold-boot race, read over SWD: the first FIRST_ADDRS addresses (A0-A11)
 // the console put on the bus with CE high after the engine started, and the
@@ -141,6 +196,37 @@ static void __no_inline_not_in_flash_func(captureFirstAddresses)(
   }
 }
 
+// Hand the console over, then reboot: into Booster (toBooster), or into the
+// app with `choice` kept. Returns only when no trigger came: then nothing
+// changed.
+static void handOverAndReboot(bool toBooster, uint32_t choice) {
+  vcsromHandover.asked++;
+  vcsromHandover.outcome = HANDOVER_PENDING;
+  const RomemulEntry stay = romSram[HANDOVER_GO_OFFSET];
+  // The test ROM reads nothing near the trigger's page: the go word may be
+  // written at any moment.
+  handover_go(romSram);
+  const uint32_t armed = time_us_32();
+  const bool seen = handover_waitTrigger(HANDOVER_WAIT_US);
+  vcsromHandover.triggerUs = time_us_32() - armed;
+  if (!seen) {
+    romSram[HANDOVER_GO_OFFSET] = stay;
+    vcsromHandover.timeouts++;
+    vcsromHandover.outcome = HANDOVER_TIMEOUT;
+    return;
+  }
+  vcsromHandover.triggered++;
+  vcsromHandover.outcome = HANDOVER_TRIGGERED;
+  // At once: every microsecond before the reboot is taken from the wait.
+  if (toBooster) {
+    poweronSetFlag();
+  } else {
+    keptword_set(&keptWord, choice);
+  }
+  watchdog_reboot(0, 0, 0);
+  while (true) tight_loop_contents();
+}
+
 int main(void) {
   vcsromMainUs = time_us_32();
 
@@ -155,7 +241,12 @@ int main(void) {
   }
 
   // Serve first: the 6507 reads its reset vector as soon as it is powered.
+  // The program chosen by the kept word, then the copy, then the engine.
+  vcsromChoice = keptword_take(&keptWord, CHOICES, 0);
   memcpy(romSram, SERVED_ROM, ROMEMUL_ROM_SIZE);
+  if (romSram[SCREEN_COLOUR_OPCODE_OFFSET] == LDA_IMMEDIATE) {
+    romSram[SCREEN_COLOUR_OFFSET] = screenColours[vcsromChoice];
+  }
 #if defined(VCSROM_BOOT_TRACE) && (VCSROM_BOOT_TRACE != 0)
   boottrace_copied();
 #endif
@@ -164,6 +255,11 @@ int main(void) {
 
   if (!vcsromLive) startup_fail(STARTUP_NO_ENGINE);
   captureFirstAddresses(FIRST_ADDRS_WAIT_US);
+  // The hand-over's record: kept across the board's own reboot, not across a
+  // power-on.
+  if (vcsromHandover.mark != HANDOVER_RECORD_MARK) {
+    vcsromHandover = (VcsromHandover){.mark = HANDOVER_RECORD_MARK};
+  }
   // Started: the EMUL LED on, steady (startup.h).
   startup_ok();
   const int frameWatch = romemul_watchStart(FRAME_MARK_ADDR);
@@ -180,6 +276,8 @@ int main(void) {
   DPRINTF("app %s, power-on check %lu after %lu us\n", CURRENT_APP_UUID_KEY,
           (unsigned long)vcsromPoweronReason,
           (unsigned long)(vcsromPoweronUs - vcsromMainUs));
+  DPRINTF("choice %lu (colour $%02X)\n", (unsigned long)vcsromChoice,
+          (unsigned)screenColours[vcsromChoice]);
   DPRINTF("ROM %s at %p, %lu us after the timer started\n",
           vcsromLive ? "served" : "NOT served (engine did not start)",
           (void*)romSram, (unsigned long)vcsromReadyUs);
@@ -200,16 +298,30 @@ int main(void) {
 #endif
   uint32_t framesAtLastRate = 0;
   uint32_t clkdivApplied = CLKDIV_ONE;
+  uint32_t lastMarkUs = time_us_32() - CONSOLE_FRESH_US;
   while (true) {
     vcsromHeartbeat++;
     bench_poll(romSram);
-    vcsromFrameMarks += frameWatch >= 0 ? romemul_watchTake(frameWatch) : 0;
+    const uint32_t marks =
+        frameWatch >= 0 ? romemul_watchTake(frameWatch) : 0;
+    vcsromFrameMarks += marks;
     if (failWatch >= 0) vcsromFailMarks += romemul_watchTake(failWatch);
+    if (marks != 0U) lastMarkUs = time_us_32();
     if (vcsromBackToBooster != 0) {
+      vcsromBackToBooster = 0;
       DPRINTF("back to Booster\n");
-      poweronSetFlag();
-      watchdog_reboot(0, 0, 0);
-      while (true) tight_loop_contents();
+      if (time_us_32() - lastMarkUs < CONSOLE_FRESH_US) {
+        handOverAndReboot(true, 0);  // returns when no trigger came
+      } else {
+        poweronSetFlag();
+        watchdog_reboot(0, 0, 0);
+        while (true) tight_loop_contents();
+      }
+    }
+    if (vcsromHandoverAsk != 0) {
+      vcsromHandoverAsk = 0;
+      DPRINTF("hand-over into choice %lu\n", (unsigned long)vcsromNextChoice);
+      handOverAndReboot(false, vcsromNextChoice);
     }
     if (vcsromPioClkdiv != clkdivApplied) {
       clkdivApplied = vcsromPioClkdiv;
