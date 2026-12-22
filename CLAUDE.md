@@ -63,6 +63,10 @@ PAL and NTSC headers are in `rp/src/include`. No demo, no menu.
   APP's by default.
 - A change under `target/atari2600` is followed by `make -C target/atari2600`: the generated
   headers in `rp/src/include` go in the same commit.
+- **How much to check.** While working, run only the checks for what changed, once. Run
+  `make check` once, before asking for the go-ahead. Don't repeat a check that passed, or a
+  measurement, unless what it covers has changed. The bus engine, the boot path, the linker and
+  flash writes get as much checking as they need.
 - `tools/release_check.sh` runs before a tag (`make tag`); `tools/dev/docs_check.py` checks
   every tracked Markdown file, and allows what this repository does not track only through its
   `ALLOWED`, each entry with its reason.
