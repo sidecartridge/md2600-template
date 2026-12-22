@@ -18,7 +18,7 @@
 # the other standard's VBLANK timer, which must fail on its line count.
 # Changed: the
 # NTSC build writes its own headers too (hand_ntsc_firmware.h), so one image
-# holds both sets.
+# holds both sets; the toolkit's image is pinned to a version, not `latest`.
 
 # A recipe that fails deletes its target: a ROM assembled before a later step
 # of its recipe failed would otherwise be taken as up to date by the next
@@ -27,6 +27,9 @@
 
 TV ?= PAL
 VCS2600 ?= vcs2600
+# The toolkit's image every ROM is assembled with: a known DASM, not whatever
+# `latest` points at.
+export VCS2600_IMAGE_TAG ?= 1.0.0
 export VCS2600_NO_TTY := 1
 export VCS2600_QUIET := 1
 
