@@ -7,8 +7,8 @@ RP2350B, launched by Booster. These pages say how to set up, build, flash and ch
   below.
 - [The developer tools](../tools/dev/README.md): every command, the wiring, the environment,
   where each tool came from, and which commands halt the cores.
-- [How a change is checked](verification.md): the four levels, from the host to the console,
-  and the rules that protect the console.
+- [How a change is checked](verification.md): on this computer while it is developed, on the
+  board and the console before a release, and the rules that protect the console.
 - [Serving a ROM](serving.md): the bus engine, serve first, what it costs on the bench and in
   the console.
 - [The hand-over](hand-over.md): changing image with the console running: back to Booster, or
@@ -23,7 +23,7 @@ RP2350B, launched by Booster. These pages say how to set up, build, flash and ch
 ## Setting up, building, flashing and checking
 
 The repository and its submodules (`pico-sdk` 2.3.1, `pico-extras` sdk-2.3.1, `fatfs-sdk`
-v3.6.2), and the SDK's own libraries:
+v3.6.2, `emu/emumd2600` v1.0.0), and the SDK's own libraries:
 
 ```sh
 git clone https://github.com/sidecartridge/md2600-template.git
@@ -45,10 +45,12 @@ tools/dev/flash.sh debug
 python3 tools/dev/swd.py word vcsromHeartbeat
 ```
 
-Check everything this computer can check (the host tests, the 2600 programs on the emulator for
-PAL and NTSC, both builds and their lint, the documents):
+Check everything this computer can check (the host tests, the 2600 programs on Gopher2600 and the
+app on emuMD2600 for PAL and NTSC, both builds and their lint, the documents). The first line
+builds emuMD2600's Stella, once for the computer, in some minutes:
 
 ```sh
+emu/emumd2600/tools/mdfw stella
 make check
 ```
 

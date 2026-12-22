@@ -68,10 +68,15 @@ Measured on this firmware on 2026-12-20, in a PAL console:
 1. **The emulator**: `make check` runs `handover_check.py` for PAL and NTSC: the ROM stays, goes,
    comes back through its reset vector, and three broken builds fail for their own reason; the
    board's header agrees with the ROM's include.
-2. **The host**: `tests/host/test_keptword.c` (the kept word's mark, range and default).
-3. **The bench**, the board out of the console: `swd.py handover --not-in-console --pulse-ns 400
+2. **The host**: `tests/host/test_handover.c` runs the wait for the trigger on simulated pins (the
+   trigger seen once it has held, an address passed over, another address, no trigger);
+   `tests/host/test_keptword.c` (the kept word's mark, range and default).
+3. **emuMD2600**: `make emu-check` asks the app for it in a PAL and an NTSC console: the reboot into
+   the app serves the kept word's colour, and the way back jumps to Booster. `handover.c` is not
+   run there: a stand-in sees the trigger, and its times are not the board's.
+4. **The bench**, the board out of the console: `swd.py handover --not-in-console --pulse-ns 400
    --ask` makes the board read the trigger's address itself; the kept word must come through the
    reboot.
-4. **The console**: one power-on, then `swd.py handover --ask` for each change, read with no halt:
+5. **The console**: one power-on, then `swd.py handover --ask` for each change, read with no halt:
    the outcome, the time from the go word to the trigger, the gap with no ROM; the TV changes with
    no power cycle.

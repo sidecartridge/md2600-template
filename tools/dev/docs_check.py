@@ -81,6 +81,7 @@ ALLOWED: dict[str, str] = {
     "../vcs-rom-emulator/CLAUDE.md": "a sibling repository",
     "../rp2350-booster-bootloader": "a sibling repository",
     "../rp2350-booster-bootloader/CLAUDE.md": "a sibling repository",
+    "../emuMD2600": "a sibling repository",
     "../md-framebuffer-template": "a sibling repository",
     "../md-microfirmware-template": "a sibling repository",
     "../sidecartridge-microfirmwares-store": "a sibling repository",

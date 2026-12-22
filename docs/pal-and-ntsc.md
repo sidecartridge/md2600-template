@@ -93,10 +93,10 @@ and its times are measured again before a release.
    flash, a wrong magic, `TV_STANDARD` NTSC, PAL, empty and unknown, random entries after the last
    key) and `tests/host/test_tvfigures.py` (the
    board's line counts against the ROM's).
-3. **emuMD2600** ([v1.0.0](https://github.com/sidecartridge/emuMD2600/tree/v1.0.0)), whose own
-   test builds this app's C with Booster's reader and runs it in Stella: with `TV_STANDARD` PAL,
-   then NTSC, `vcsromTvStandard` 0 then 1, every frame 312 then 262 lines, and the picture that of
-   each ROM run alone. It shows no timing: the bus engine is its model.
+3. **emuMD2600**: `make emu-check` runs the app in a console of each standard: the standard served
+   is the setting's, also when it is not the console's, and PAL when it is absent, empty or unknown;
+   the lines and the picture are those of the ROM run alone. A build that always serves PAL must
+   fail. It shows no timing.
 4. **The bench**, the board out of the console, with the earlier settings reader: the release build
    serves the PAL ROM when the setting is absent (`vcsromTvStandard` 0, the served 4 KB read back
    over SWD equals `hand_rom`); a temporary build forcing NTSC serves `hand_ntsc_rom`.

@@ -21,4 +21,7 @@ The first version of the template for the SidecarTridge Multi-device for Atari 2
 - **PAL and NTSC in one image**: both builds of every ROM linked, and the console's standard read
   from Booster's `TV_STANDARD` setting before serving (PAL when absent); each standard's figures
   as data; the emulator checks both, and a frame timer from the other standard fails its check.
-  NTSC is checked on the emulator and the bench only.
+  NTSC is checked on the emulators and the bench only.
+- **The app checked with no board**: its own C runs as the cartridge of a console in emuMD2600
+  (`make emu-check`, in `make check`), for PAL and NTSC: what it serves, the settings, the
+  hand-over and the ways it refuses to start. The board and the console are for before a release.

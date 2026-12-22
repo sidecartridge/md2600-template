@@ -1,33 +1,41 @@
 # How a change is checked
 
-A change is checked at four levels, each showing what the others cannot: on the host, on the
-emulator, on the bench and in the console. Every sample of this template is checked the same
-way. How to build, flash and read the board is in [the developer tools](../tools/dev/README.md).
+A change is checked on this computer while it is developed: on the host, on Gopher2600 and on
+emuMD2600, all in `make check`. The board and the console are for what those cannot show, before a
+release. Every sample of this template is checked the same way. How to build, flash and read the
+board is in [the developer tools](../tools/dev/README.md).
 
 ## The levels
 
 | Level | What runs | What a pass shows | What it cannot show |
 | --- | --- | --- | --- |
 | The host | The firmware's pure logic compiled for this computer, under the address and undefined-behaviour sanitizers, and the tools' Python tests (`make -C tests/host test known-bugs`) | The logic: every case handled, no write past a buffer | Anything on the RP: timing, PIO, DMA, the cores |
-| The emulator | Every 2600 program on Gopher2600, for PAL and NTSC, and the builds that must fail (`make -C target/atari2600 check`, then with `TV=NTSC`) | The 2600 program: its frames, its checks, its timing, on both standards | The board, and the 6507's real bus |
+| Gopher2600 | Every 2600 program, for PAL and NTSC, and the builds that must fail (`make -C target/atari2600 check`, then with `TV=NTSC`) | The 2600 program: its frames, its checks, its timing, on both standards | The app, the board, and the 6507's real bus |
+| emuMD2600 | The app's own C, its `main()` included, as the cartridge of a console in Stella, for PAL and NTSC, and a build that must fail (`make emu-check`) | The app and its ROM together: what it serves, the buttons, the settings, the hand-over and its reboot, the picture | Timing: the firmware takes no time there, and the 6507 waits for the board, so an app that serves too late passes. The ARM build; the bus engine, PIO and DMA (a model); `handover.c`, which a stand-in replaces (the host tests run it, on simulated pins); the radio |
 | The bench | The board out of the console, read and driven through the Debug Probe (`flash.sh`, `swd.py`, the harnesses) | The firmware builds, flashes, runs and answers, with figures | The 6507: its lines settling, the console's load on the bus, the power-on race |
 | The console | The board in the PAL console, read over SWD with commands that do not halt the cores | The real thing, on one console | Another console, and NTSC's timing: the console here is PAL |
 
-`make check` runs the host and the emulator levels, both firmware builds, their lint and the
-documents' check, with one exit code.
+`make check` runs the first three, both firmware builds, their lint and the documents' check, with
+one exit code.
 
 ## A sample's checks
 
-Every sample comes with:
+While it is developed, all in `make check`:
 
-- **its emulator check, for both standards**, run by `make check`;
-- **a build that must fail that check**, for its own reason, so the check is shown to catch what
-  it is for;
-- **its bench run**, with figures before and after when it touches memory or timing;
-- **its console run**, planned as below, with what the TV showed.
+- **the check of its 2600 program on Gopher2600, for both standards**;
+- **the check of the app serving it on emuMD2600, for both standards**: the counts and states of
+  the run's report, its picture, and a script of what is pressed in place of a hand;
+- **a build that must fail on each emulator**, for its own reason, so the check is shown to catch
+  what it is for.
 
-A change to anything that faces the cartridge bus (the bus engine, DMA, the linker, any timing)
-is benched before and after, and run in the console before it is committed.
+The firmware's sizes are measured before and after a change to memory.
+
+Before a release, on the hardware:
+
+- **the bench**, with figures before and after for whatever touches the cartridge bus (the bus
+  engine, DMA, the linker, any timing), and the time to serve;
+- **the console**, one session planned as below for everything the release changed, read and driven
+  over SWD.
 
 ## The rules that protect the console
 

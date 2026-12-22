@@ -30,22 +30,28 @@ the PAL and the NTSC build of every ROM, and serves the one Booster's `TV_STANDA
 (PAL when absent), read in place before serving. `./build.sh` makes
 the UF2 and the descriptor in `dist/`; `make deploy` sends the DEV APP's build to Booster over Wi-
 Fi. It keeps the `vcsrom*` names the tools taken from vcs-rom-emulator read. `target/atari2600`
-holds the first 2600 program, the hand-over test ROM, checked on the emulator for PAL and NTSC; its
-PAL and NTSC headers are in `rp/src/include`. No demo, no menu.
+holds the first 2600 program, the hand-over test ROM, checked on Gopher2600 for PAL and NTSC; its
+PAL and NTSC headers are in `rp/src/include`. `mdfw.ini`, `emu/` and `tests/emu` run the app itself
+on emuMD2600 (a submodule pinned to v1.0.0), with no board. No demo, no menu.
 
 ## Building and checking
 
 - `tools/dev/flash.sh <release|debug> [--build-only]`: build out of tree, flash through the
   Debug Probe and verify. `make check`: everything this computer can check, one exit code (the
-  host tests, the 2600 programs for PAL and NTSC, both builds and their lint, the documents).
-- Every tool, its source and which commands halt the cores: `tools/dev/README.md`. The four
-  levels of checking and the console's rules: `docs/verification.md`. The index:
+  host tests, the 2600 programs for PAL and NTSC, the app on emuMD2600, both builds and their
+  lint, the documents).
+- **Development is checked on emuMD2600, the hardware before a release** (`docs/verification.md`,
+  the `md2600-app` skill): `make emu-check` runs the app's own C, built by `mdfw.ini`, in a PAL and
+  an NTSC console. What it cannot show (timing, the ARM build, the bus engine) waits for the
+  release's one session on the board. A new source of the app goes in `mdfw.ini` too.
+- Every tool, its source and which commands halt the cores: `tools/dev/README.md`. The levels of
+  checking and the console's rules: `docs/verification.md`. The index:
   `docs/README.md`.
 - **Serve first** (`docs/serving.md`): the 6507 reads its reset vector ~15 ms after the board
   serves, cold, and only a power cycle brings it back: after the power-on check, nothing but the
   ROM's copy comes before `romemul_start()`. The ROM sits in `__uninitialized_ram`; timed code in
-  SRAM, its names in the `Makefile`'s `SRAM_FUNCTIONS`. A console test follows the `console-test`
-  skill.
+  SRAM, its names in the `Makefile`'s `SRAM_FUNCTIONS`. A console test, before a release, follows
+  the `console-test` skill.
 - **With a console running, never a reboot without the hand-over** (`docs/hand-over.md`): the
   go word, the trigger, then the flag or the kept word, and the reboot at once. A ROM the app
   serves keeps the hand-over's rules (the `md2600-app` skill's checklist).
@@ -78,6 +84,8 @@ tell Diego what this repository needs, and ask their sessions. Code taken from o
 source repository and commit at the top of the file, with what changed or "unchanged"; a fix to
 taken code is made in its source first, then taken again.
 
+- **`../emuMD2600`**: the emulator the app is checked on, public, here as the submodule
+  `emu/emumd2600`.
 - **`../vcs-rom-emulator`**: the Atari 2600's firmware for the same board, and the source of the
   2600's knowledge: the bus engine, the bank switching, the screens, the command channel, the
   input windows, sound, the games, the hand-over, the peripherals, the RP2350B developer tools.
@@ -116,10 +124,12 @@ planned here:
   about anything this repository needs from theirs. Their answers are information for Diego,
   not decisions.
 - **Exactly one physical action per message** (a power cycle, moving the board, BOOTSEL, a
-  cable), then wait for him. Do the probe work yourself first.
+  cable), then wait for him. Do the probe work yourself first. A release asks him for three at
+  most: the board into the console, one cold power-on, one look at the TV. Everything else is done
+  over SWD or on emuMD2600.
 - **Before and after numbers** for every memory- or timing-related change.
 - **No commit, push or pull request until Diego says.** Bus-facing changes are verified on the
-  hardware first.
+  hardware before the release.
 - **The product's name is written "Multi-device"**: capital M, a hyphen, lowercase d. Existing
   repositories, folders, files and projects keep the names they have and are never renamed.
 
@@ -133,7 +143,13 @@ says who does it (`Probe:`, `Hands:`, `Diego:`), and a task is checked only when
 Regenerate the dashboard with `./docs/epics/cockpit.sh` after changing any epic or story.
 
 Work is strictly sequential: one epic at a time, and work STOPS after each epic for Diego's
-verification on the hardware before anything merges.
+go-ahead before anything merges.
+
+**Every epic ends with an independent verification, before that go-ahead.** A fresh agent gets
+only the epic's goal and acceptance and a clean copy of the tree, not the developing session's
+conclusions. It runs the checks itself, tries to break the work and changes nothing. One round,
+and a second only to confirm the fixes. Diego gets its verdict as written, with any finding the
+developing session disagrees with and why.
 
 ## Release workflow
 
