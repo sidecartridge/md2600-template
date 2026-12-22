@@ -6,7 +6,7 @@
  * Description: The power-on check and the jump to Booster (see poweron.h).
  *
  * From rp2350-booster-bootloader (github.com/sidecartridge/rp2350-booster-bootloader)
- * bringup/src/poweron.c at commit 30b38b0, unchanged.
+ * bringup/src/poweron.c at commit 94bd7e4, unchanged.
  */
 
 #include "include/poweron.h"
@@ -14,48 +14,39 @@
 #include <string.h>
 
 #include "hardware/gpio.h"
+#include "hardware/structs/watchdog.h"
+#include "pico/stdlib.h"
+#ifdef __arm__
 #include "hardware/structs/m33.h"
 #include "hardware/structs/nvic.h"
 #include "hardware/structs/systick.h"
-#include "hardware/structs/watchdog.h"
 #include "hardware/sync.h"
-#include "pico/stdlib.h"
+#else
+// A build for a computer: what runs the app there enters Booster its own way.
+void poweronHostJump(uint32_t stackTop, uint32_t resetHandler);
+#endif
+
+// Where the program reads the flash address `addr`: `addr` itself on the
+// board, and in the emulated flash on a computer, where XIP_BASE is that.
+#define FLASH_READ_ADDR(addr) (XIP_BASE + ((addr) - FLASH_START))
 
 enum {
-  SELECT_SETTLE_US = 10,  // the pull-down against the pad's capacitance
-  ENTRY_BYTES = 127,      // a settings entry: key, type, value
-  KEY_BYTES = 30,
-  TYPE_BYTES = 1,
-  VALUE_BYTES = 96,
-  MAX_ENTRIES = 32,
+  FLASH_START = 0x10000000,  // the chip's address of the flash
+  SELECT_SETTLE_US = 10,     // the pull-down against the pad's capacitance
   UUID_CHARS = 36,
   STACK_ALIGN_MASK = 7,
-  ERASED_BYTE = 0xFF,  // flash with nothing written
   STACK_TOP_MIN = 0x20000000,
   STACK_TOP_MAX = 0x20082000,
 };
 
-// MAGICVERSION, as Booster's settings library writes it: magic 0x1234,
-// version 1, as decimal text.
-#define POWERON_SETTINGS_MAGIC "305397761"
+const char *poweronSettingValue(const char *key) {
+  return poweronSettingValueIn(
+      (const char *)FLASH_READ_ADDR(POWERON_GLOBAL_SETTINGS_START), key);
+}
 
-static const char *settingsValue(const char *key) {
-  const char *sector = (const char *)POWERON_GLOBAL_SETTINGS_START;
-  if (strncmp(sector, "MAGICVERSION", KEY_BYTES) != 0 ||
-      strncmp(sector + KEY_BYTES + TYPE_BYTES, POWERON_SETTINGS_MAGIC,
-              VALUE_BYTES) != 0) {
-    return NULL;
-  }
-  for (uint32_t i = 1; i < MAX_ENTRIES; i++) {
-    const char *entry = sector + (i * ENTRY_BYTES);
-    if (entry[0] == '\0' || (uint8_t)entry[0] == ERASED_BYTE) {
-      return NULL;
-    }
-    if (strncmp(entry, key, KEY_BYTES) == 0) {
-      return entry + KEY_BYTES + TYPE_BYTES;
-    }
-  }
-  return NULL;
+poweron_tv_t poweronTvStandard(void) {
+  return poweronTvStandardIn(
+      (const char *)FLASH_READ_ADDR(POWERON_GLOBAL_SETTINGS_START));
 }
 
 poweron_reason_t poweronCheck(const char *appUuid) {
@@ -70,7 +61,7 @@ poweron_reason_t poweronCheck(const char *appUuid) {
     watchdog_hw->scratch[POWERON_FLAG_SCRATCH] = 0;
     return POWERON_FLAG;
   }
-  const char *selected = settingsValue("BOOT_FEATURE");
+  const char *selected = poweronSettingValue("BOOT_FEATURE");
   if (selected == NULL) {
     return POWERON_NO_SETTINGS;
   }
@@ -85,6 +76,7 @@ void poweronSetFlag(void) {
   watchdog_hw->scratch[POWERON_FLAG_SCRATCH] = POWERON_FLAG_BOOSTER;
 }
 
+#ifdef __arm__
 // The last steps, with no stack: the stack limits and CONTROL cleared first
 // (MSPLIM would fault the new stack, and Booster must start on the main
 // stack, privileged), then MSP, interrupts on, the reset handler.
@@ -104,10 +96,11 @@ static void __attribute__((noreturn)) enterBooster(uint32_t stackTop,
       : "r2", "memory");
   __builtin_unreachable();
 }
+#endif
 
 void poweronJumpToBooster(void) {
   const volatile uint32_t *vectors =
-      (const volatile uint32_t *)POWERON_BOOSTER_FLASH_START;
+      (const volatile uint32_t *)FLASH_READ_ADDR(POWERON_BOOSTER_FLASH_START);
   const uint32_t stackTop = vectors[0];
   const uint32_t resetHandler = vectors[1];
   if (stackTop <= STACK_TOP_MIN || stackTop > STACK_TOP_MAX ||
@@ -116,6 +109,7 @@ void poweronJumpToBooster(void) {
       resetHandler >= POWERON_GLOBAL_SETTINGS_START) {
     return;
   }
+#ifdef __arm__
   (void)save_and_disable_interrupts();
   for (uint32_t i = 0; i < sizeof(nvic_hw->icer) / sizeof(nvic_hw->icer[0]);
        i++) {
@@ -128,4 +122,7 @@ void poweronJumpToBooster(void) {
   __dsb();
   __isb();
   enterBooster(stackTop, resetHandler);
+#else
+  poweronHostJump(stackTop, resetHandler);
+#endif
 }

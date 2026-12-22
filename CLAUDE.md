@@ -25,11 +25,13 @@ linked at `0x10000000` with Booster's boot stage 2, the power-on check first in 
 hand-over test ROM (green, or blue by the kept word) served by the bus engine taken from vcs-rom-
 emulator, with its bench and boot trace; the hand-over before every reboot with a console running
 (to Booster, or into the app with a kept word choosing what it serves), asked over SWD; a heartbeat
-for the tools, the build ID in flash and, in a debug build, the debug console. `./build.sh` makes
+for the tools, the build ID in flash and, in a debug build, the debug console. One image holds
+the PAL and the NTSC build of every ROM, and serves the one Booster's `TV_STANDARD` setting names
+(PAL when absent), read in place before serving. `./build.sh` makes
 the UF2 and the descriptor in `dist/`; `make deploy` sends the DEV APP's build to Booster over Wi-
 Fi. It keeps the `vcsrom*` names the tools taken from vcs-rom-emulator read. `target/atari2600`
 holds the first 2600 program, the hand-over test ROM, checked on the emulator for PAL and NTSC; its
-PAL header is in `rp/src/include`. No demo, no menu.
+PAL and NTSC headers are in `rp/src/include`. No demo, no menu.
 
 ## Building and checking
 
@@ -51,12 +53,20 @@ PAL header is in `rp/src/include`. No demo, no menu.
   once the app started and serves (`startup_ok()`); a start that fails blinks its error code
   for ever (`startup_fail(code)`, also in `vcsromStartupError`). Nothing else in the critical path
   drives the LEDs.
+- **PAL and NTSC** (`docs/pal-and-ntsc.md`): every ROM built for both, `make -C target/atari2600`
+  and `TV=NTSC`; the board's side takes each standard's figures from `tvsetting.h` or the
+  standard's header, never a PAL constant; the app only reads Booster's global settings, never
+  saves them.
 - **An app under Booster** (`docs/booster.md`, the `md2600-app` skill): `poweronCheck()` first in
   `main()`, before anything; no flash write and no large static RAM in crt0's work before the app
   serves; no watchdog scratch register but Booster's flag; the UUID from `APP_UUID_KEY`, the DEV
   APP's by default.
 - A change under `target/atari2600` is followed by `make -C target/atari2600`: the generated
   headers in `rp/src/include` go in the same commit.
+- **How much to check.** While working, run only the checks for what changed, once. Run
+  `make check` once, before asking for the go-ahead. Don't repeat a check that passed, or a
+  measurement, unless what it covers has changed. The bus engine, the boot path, the linker and
+  flash writes get as much checking as they need.
 - `tools/release_check.sh` runs before a tag (`make tag`); `tools/dev/docs_check.py` checks
   every tracked Markdown file, and allows what this repository does not track only through its
   `ALLOWED`, each entry with its reason.

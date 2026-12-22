@@ -21,10 +21,14 @@
  *
  * The settings are read in place from flash, with no allocation: Booster's
  * settings library lays the 4 KB sector out as 127-byte entries (a 30-byte
- * key, a 1-byte type, a 96-byte value as text), the first MAGICVERSION.
+ * key, a 1-byte type, a 96-byte value as text), the first MAGICVERSION. An app
+ * reads any of them the same way (poweronSettingValue), and the console's TV
+ * standard, which Booster measures, before it serves (poweronTvStandard). It
+ * never writes them: Booster's library rewrites the whole sector with the
+ * list it was built with, and drops the keys that list does not have.
  *
  * From rp2350-booster-bootloader (github.com/sidecartridge/rp2350-booster-bootloader)
- * bringup/src/include/poweron.h at commit 30b38b0, unchanged.
+ * bringup/src/include/poweron.h at commit 94bd7e4, unchanged.
  */
 
 #ifndef POWERON_H
@@ -32,6 +36,7 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include <string.h>
 
 enum {
   // The map's addresses an app reads (booster/src/linker/).
@@ -41,7 +46,20 @@ enum {
   // the user asks for Booster.
   POWERON_FLAG_SCRATCH = 1,
   POWERON_FLAG_BOOSTER = 0x4B057E12,
+  // The global settings as Booster's settings library lays them out: entries
+  // of a key, a type and a value as text, MAGICVERSION first; the first empty
+  // or erased key ends them.
+  POWERON_SETTINGS_KEY_BYTES = 30,
+  POWERON_SETTINGS_TYPE_BYTES = 1,
+  POWERON_SETTINGS_VALUE_BYTES = 96,
+  POWERON_SETTINGS_ENTRY_BYTES = 127,
+  POWERON_SETTINGS_MAX_ENTRIES = 32,
+  POWERON_SETTINGS_ERASED_BYTE = 0xFF,  // flash with nothing written
 };
+
+// MAGICVERSION, as Booster's settings library writes it: magic 0x1234,
+// version 1, as decimal text.
+#define POWERON_SETTINGS_MAGIC "305397761"
 
 // Why Booster runs instead (poweronCheck).
 typedef enum {
@@ -56,6 +74,61 @@ typedef enum {
 // NULL for the placeholder, which is never the selected app. Clears the
 // flag when it finds it.
 poweron_reason_t poweronCheck(const char *appUuid);
+
+// The console's TV standard, as Booster last measured it (poweronTvStandard).
+typedef enum {
+  POWERON_TV_UNKNOWN = 0,  // not measured, or no settings: serve PAL
+  POWERON_TV_PAL = 1,
+  POWERON_TV_NTSC = 2,
+} poweron_tv_t;
+
+// The value of a global setting, read in place from flash: its text (ended by
+// a zero byte within POWERON_SETTINGS_VALUE_BYTES), or NULL when there are no
+// settings or no such key.
+const char *poweronSettingValue(const char *key);
+
+// The console's TV standard as Booster last measured it: the global setting
+// TV_STANDARD, "PAL" or "NTSC". An app with a picture for each serves NTSC's
+// on POWERON_TV_NTSC and PAL's otherwise. It is the console Booster last ran
+// in: an app the board starts at power-on runs before Booster could see the
+// console it is in now. POWERON_TV_UNKNOWN until Booster has run in a console
+// (after a factory reset, or from a Booster that did not measure).
+poweron_tv_t poweronTvStandard(void);
+
+// The two above on a sector at `sector`: what they read, SDK-free (the host
+// tests feed them a sector).
+static inline const char *poweronSettingValueIn(const char *sector,
+                                                const char *key) {
+  if (strncmp(sector, "MAGICVERSION", POWERON_SETTINGS_KEY_BYTES) != 0 ||
+      strncmp(sector + POWERON_SETTINGS_KEY_BYTES + POWERON_SETTINGS_TYPE_BYTES,
+              POWERON_SETTINGS_MAGIC, POWERON_SETTINGS_VALUE_BYTES) != 0) {
+    return NULL;
+  }
+  for (uint32_t i = 1; i < POWERON_SETTINGS_MAX_ENTRIES; i++) {
+    const char *entry = sector + (i * POWERON_SETTINGS_ENTRY_BYTES);
+    if (entry[0] == '\0' || (uint8_t)entry[0] == POWERON_SETTINGS_ERASED_BYTE) {
+      return NULL;
+    }
+    if (strncmp(entry, key, POWERON_SETTINGS_KEY_BYTES) == 0) {
+      return entry + POWERON_SETTINGS_KEY_BYTES + POWERON_SETTINGS_TYPE_BYTES;
+    }
+  }
+  return NULL;
+}
+
+static inline poweron_tv_t poweronTvStandardIn(const char *sector) {
+  const char *value = poweronSettingValueIn(sector, "TV_STANDARD");
+  if (value == NULL) {
+    return POWERON_TV_UNKNOWN;
+  }
+  if (strncmp(value, "NTSC", POWERON_SETTINGS_VALUE_BYTES) == 0) {
+    return POWERON_TV_NTSC;
+  }
+  if (strncmp(value, "PAL", POWERON_SETTINGS_VALUE_BYTES) == 0) {
+    return POWERON_TV_PAL;
+  }
+  return POWERON_TV_UNKNOWN;
+}
 
 // Set the flag: the next boot goes to Booster (an app's way back, before its
 // watchdog reboot).

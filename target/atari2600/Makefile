@@ -3,8 +3,9 @@
 # container, as the toolkit's demos do); python3 runs on the host.
 #
 #   make                 the PAL ROMs, the builds that must fail, and the RP's
-#                        headers
-#   make TV=NTSC         the same for NTSC (no headers)
+#                        PAL headers
+#   make TV=NTSC         the same for NTSC, with the RP's NTSC headers: the
+#                        firmware links both sets and serves the console's
 #   make check           the ROMs and their checks on Gopher2600
 #   make clean
 #
@@ -13,7 +14,11 @@
 # hand-over test ROM, with its rules and checks; the documents' check, which
 # runs from the root's `make check`. Added: the check that the byte the
 # firmware patches for the screen's colour is still the operand of
-# `lda #COL_SCREEN` (rp/src/main.c's SCREEN_COLOUR_OFFSET).
+# `lda #COL_SCREEN` (rp/src/main.c's SCREEN_COLOUR_OFFSET), and the ROM with
+# the other standard's VBLANK timer, which must fail on its line count.
+# Changed: the
+# NTSC build writes its own headers too (hand_ntsc_firmware.h), so one image
+# holds both sets; the toolkit's image is pinned to a version, not `latest`.
 
 # A recipe that fails deletes its target: a ROM assembled before a later step
 # of its recipe failed would otherwise be taken as up to date by the next
@@ -22,6 +27,9 @@
 
 TV ?= PAL
 VCS2600 ?= vcs2600
+# The toolkit's image every ROM is assembled with: a known DASM, not whatever
+# `latest` points at.
+export VCS2600_IMAGE_TAG ?= 1.0.0
 export VCS2600_NO_TTY := 1
 export VCS2600_QUIET := 1
 
@@ -29,14 +37,21 @@ DASM_INCLUDES = -I/usr/local/share/dasm/machines/atari2600
 ifeq ($(TV),NTSC)
 TV_FLAGS = -DTV_NTSC=1
 BDIR = build/ntsc
+HAND_HEADER = ../../rp/src/include/hand_ntsc_firmware.h
+HAND_NAME = hand_ntsc_rom
+OTHER_VBLANK_TIM = 52
+OTHER_TIMER_LINES = 270
 else ifeq ($(TV),PAL)
 TV_FLAGS =
 BDIR = build/pal
+HAND_HEADER = ../../rp/src/include/hand_firmware.h
+HAND_NAME = hand_rom
+OTHER_VBLANK_TIM = 43
+OTHER_TIMER_LINES = 304
 else
 $(error TV must be PAL or NTSC)
 endif
 
-HAND_HEADER = ../../rp/src/include/hand_firmware.h
 HANDROM_VARIANTS = go notgo read wait vector
 HANDROM_go_FLAGS = -DGO=1
 HANDROM_notgo_FLAGS = -DGO=2
@@ -46,7 +61,7 @@ HANDROM_vector_FLAGS = -DGO=1 -DBREAK_VECTOR=1
 
 .PHONY: all clean check
 all: $(BDIR)/handrom.bin $(HANDROM_VARIANTS:%=$(BDIR)/handrom-%.bin) \
-		$(if $(filter PAL,$(TV)),$(HAND_HEADER))
+		$(HAND_HEADER)
 
 $(BDIR):
 	mkdir -p $@
@@ -65,7 +80,7 @@ $(BDIR)/handrom.bin: src/handrom.asm src/handover.inc | $(BDIR)
 		> $(BDIR)/handrom.log || { cat $(BDIR)/handrom.log; exit 1; }
 
 $(HAND_HEADER): $(BDIR)/handrom.bin firmware.py
-	python3 firmware.py $< $@ hand_rom
+	python3 firmware.py $< $@ $(HAND_NAME)
 
 $(BDIR)/handrom-%.bin: src/handrom.asm src/handover.inc | $(BDIR)
 	$(VCS2600) dasm src/handrom.asm $(DASM_INCLUDES) -Isrc $(TV_FLAGS) \
@@ -73,7 +88,14 @@ $(BDIR)/handrom-%.bin: src/handrom.asm src/handover.inc | $(BDIR)
 		-s$(BDIR)/handrom-$*.sym > $(BDIR)/handrom-$*.log \
 		|| { cat $(BDIR)/handrom-$*.log; exit 1; }
 
-check: all
+# The mistake a developer makes first: a frame's timer from the other
+# standard. A copy of the ROM with the other standard's VBLANK timer patched
+# into its `lda #VBLANK_TIM` (found in the listing; the source is unchanged):
+# its frame has 270 lines on NTSC (PAL's timer), 304 on PAL (NTSC's).
+$(BDIR)/handrom-othertimer.bin: $(BDIR)/handrom.bin
+	python3 -c "import re; m = re.search(r'^\s*\d+\s+(f[0-9a-f]{3})\s+a9 [0-9a-f]{2}\s+lda\s+#VBLANK_TIM', open('$(BDIR)/handrom.lst').read(), re.M); b = bytearray(open('$<', 'rb').read()); b[int(m.group(1), 16) - 0xF000 + 1] = $(OTHER_VBLANK_TIM); open('$@', 'wb').write(b)"
+
+check: all $(BDIR)/handrom-othertimer.bin
 	python3 ../../tools/dev/handover_check.py agree $(BDIR)/handrom.sym
 	! python3 ../../tools/dev/handover_check.py agree $(BDIR)/handrom-go.sym \
 		> $(BDIR)/check-handrom-go-agree.txt
@@ -94,6 +116,12 @@ check: all
 	! python3 ../../tools/dev/handover_check.py --tv $(TV) go \
 		$(BDIR)/handrom-vector.bin > $(BDIR)/check-handrom-vector.txt
 	grep -q 'the reset vector is not read' $(BDIR)/check-handrom-vector.txt
+	! python3 ../../tools/dev/handover_check.py --tv $(TV) stay \
+		$(BDIR)/handrom-othertimer.bin > $(BDIR)/check-handrom-othertimer.txt
+	grep -q 'frame: $(OTHER_TIMER_LINES) lines' $(BDIR)/check-handrom-othertimer.txt \
+		|| { cat $(BDIR)/check-handrom-othertimer.txt; exit 1; }
+	@echo "check: with the other standard's VBLANK timer the $(TV) frame has"
+	@echo "       $(OTHER_TIMER_LINES) lines, and the check fails: a frame's timers are the standard's"
 	@echo "check: the hand-over test ROM stays and goes as the contract says, and"
 	@echo "       each build that must fail fails for its own reason ($(TV))"
 

@@ -32,11 +32,13 @@
 #include "hardware/watchdog.h"
 #include "include/benchtest.h"
 #include "include/hand_firmware.h"
+#include "include/hand_ntsc_firmware.h"
 #include "include/handover.h"
 #include "include/keptword.h"
 #include "include/poweron.h"
 #include "include/romemul.h"
 #include "include/startup.h"
+#include "include/tvsetting.h"
 #include "pico/stdlib.h"
 #if defined(VCSROM_BOOT_TRACE) && (VCSROM_BOOT_TRACE != 0)
 #include "include/boottrace.h"
@@ -52,23 +54,27 @@
 #endif
 
 // The ROM served: the hand-over test ROM (target/atari2600/src/handrom.asm), a
-// plain 4 KB ROM with a green screen.
-#define SERVED_ROM hand_rom
-#define SERVED_ROM_SIZE HAND_ROM_SIZE
-static_assert(SERVED_ROM_SIZE == ROMEMUL_ROM_SIZE, "the ROM must be 4 KB");
+// plain 4 KB ROM with a green screen, in the set of the console's standard.
+static const uint8_t* const servedRoms[TV_STANDARDS] = {
+    [TV_PAL] = hand_rom,
+    [TV_NTSC] = hand_ntsc_rom,
+};
+static_assert(HAND_ROM_SIZE == ROMEMUL_ROM_SIZE, "the ROM must be 4 KB");
+static_assert(HAND_NTSC_ROM_SIZE == ROMEMUL_ROM_SIZE, "the ROM must be 4 KB");
 
 // What the app serves, chosen at each start by the kept word: the ROM in one
 // of its colours, the byte the board patches before serving. The operand of
 // handrom's `lda #COL_SCREEN` at $F04D (target/atari2600/build/pal/
-// handrom.lst; `make check` checks the byte is still there). PAL's palette.
+// handrom.lst; `make check` checks the byte is still there). Each standard's
+// palette.
 #define SCREEN_COLOUR_OFFSET 0x04EU
 #define SCREEN_COLOUR_OPCODE_OFFSET 0x04DU
 #define LDA_IMMEDIATE 0xA9U
-static const uint8_t screenColours[] = {
-    0x56,  // green: the ROM as it is built
-    0xB6,  // blue
+#define CHOICES 2U
+static const uint8_t screenColours[TV_STANDARDS][CHOICES] = {
+    [TV_PAL] = {0x56, 0xB6},   // green (the ROM as built), blue
+    [TV_NTSC] = {0xC6, 0x86},  // the same on NTSC's palette
 };
-#define CHOICES (sizeof(screenColours) / sizeof(screenColours[0]))
 
 // How often a debug build prints its heartbeat on the console.
 #define HEARTBEAT_PRINT_MS 1000
@@ -110,6 +116,10 @@ volatile uint32_t vcsromPoweronUs = 0;
 // over (when one runs the ROM), sets Booster's flag and reboots through the
 // watchdog.
 volatile uint32_t vcsromBackToBooster = 0;
+
+// The console's TV standard, read before serving from the global setting
+// Booster writes (tvsetting.h): TV_PAL or TV_NTSC.
+volatile uint32_t vcsromTvStandard = 0;
 
 // The choice this start serves (the kept word's, or 0), and the next one: the
 // main loop hands the console over and reboots into the app with
@@ -242,10 +252,13 @@ int main(void) {
 
   // Serve first: the 6507 reads its reset vector as soon as it is powered.
   // The program chosen by the kept word, then the copy, then the engine.
+  // The standard from Booster's global setting, PAL unless it says NTSC.
+  const tv_standard_t standard = tvsetting_standard(poweronTvStandard());
+  vcsromTvStandard = (uint32_t)standard;
   vcsromChoice = keptword_take(&keptWord, CHOICES, 0);
-  memcpy(romSram, SERVED_ROM, ROMEMUL_ROM_SIZE);
+  memcpy(romSram, servedRoms[standard], ROMEMUL_ROM_SIZE);
   if (romSram[SCREEN_COLOUR_OPCODE_OFFSET] == LDA_IMMEDIATE) {
-    romSram[SCREEN_COLOUR_OFFSET] = screenColours[vcsromChoice];
+    romSram[SCREEN_COLOUR_OFFSET] = screenColours[standard][vcsromChoice];
   }
 #if defined(VCSROM_BOOT_TRACE) && (VCSROM_BOOT_TRACE != 0)
   boottrace_copied();
@@ -276,8 +289,9 @@ int main(void) {
   DPRINTF("app %s, power-on check %lu after %lu us\n", CURRENT_APP_UUID_KEY,
           (unsigned long)vcsromPoweronReason,
           (unsigned long)(vcsromPoweronUs - vcsromMainUs));
-  DPRINTF("choice %lu (colour $%02X)\n", (unsigned long)vcsromChoice,
-          (unsigned)screenColours[vcsromChoice]);
+  DPRINTF("%s, choice %lu (colour $%02X)\n", tvFigures[standard].name,
+          (unsigned long)vcsromChoice,
+          (unsigned)screenColours[standard][vcsromChoice]);
   DPRINTF("ROM %s at %p, %lu us after the timer started\n",
           vcsromLive ? "served" : "NOT served (engine did not start)",
           (void*)romSram, (unsigned long)vcsromReadyUs);

@@ -60,7 +60,9 @@ console) and what it runs before using the probe or the UART.
   `arm-none-eabi-gdb` on `PATH`.
 - Python 3.10 or later as `python3`.
 - `picotool` for `flash.sh --picotool`; `clang-tidy` (or Homebrew's `llvm`) for `tidy.sh`.
-- For the 2600 programs: Docker and the Atari 2600 toolkit's `vcs2600`, and Gopher2600
+- For the 2600 programs: Docker and the Atari 2600 toolkit's `vcs2600`, with its image
+  atari2600-toolkit-docker at version 1.0.0 (`target/atari2600/Makefile` pins it through
+  `VCS2600_IMAGE_TAG`), and Gopher2600
   (`$GOPHER2600`, `gopher2600` on `PATH`, or `~/go/bin/gopher2600`); a host C compiler, `cc`.
 
 ## Firmware support these tools rely on
