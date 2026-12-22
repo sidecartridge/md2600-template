@@ -38,10 +38,28 @@ Every ROM must be able to hand the console over (`docs/hand-over.md`):
 - [ ] The routine's 16 bytes in one page (`HANDOVER_ROUTINE` refuses otherwise).
 - [ ] `handover_check.py stay` and `go` pass on it, for PAL and NTSC.
 
+## PAL and NTSC
+
+Every ROM exists for both standards, and the app serves the console's (`docs/pal-and-ntsc.md`):
+
+- Write a frame for NTSC's tighter figures (VBLANK 37 lines, overscan 30), then check both:
+  `make check` runs PAL and NTSC; a frame's `TIM64T` values are the standard's.
+- No PAL constant on the board's side: lines, rates, frame counts, colours and the 6507's clock
+  from `tvFigures` (`tvsetting.h`) or a table indexed by the standard; an address or value that
+  differs between a ROM's builds from that standard's header.
+- A new ROM's two headers both linked, and chosen by `standard` before serving, beside
+  `servedRoms`.
+- The standard comes from Booster's `TV_STANDARD` setting, read in place by `poweronTvStandard()`
+  (`poweron.h`); PAL unless it says NTSC (`tvsetting_standard()`). Never save the global
+  settings, and never measure the standard in the app.
+
 ## Getting a build onto the board
 
 - The loop: deploy the DEV APP once (`make deploy`), then flash every new build with
   `tools/dev/flash.sh debug`: it runs as the selected app, with no Booster in between.
+- A flashed build that never serves (no heartbeat, core 0 running in Booster's flash at
+  `0x108xxxxx`) is the power-on check doing its job: Booster's `BOOT_FEATURE` is no longer the DEV
+  APP (going back to Booster's menu changes it). `make deploy` once again.
 - With the probe before any deploy: `tools/dev/flash.sh debug`, then launch the DEV APP from
   Booster's Apps page.
 - Over Wi-Fi: `./build.sh sidecartridge_vcs_16mb_rp2350b release

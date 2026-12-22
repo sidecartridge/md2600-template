@@ -9,4 +9,16 @@ The first version of the template for the SidecarTridge Multi-device for Atari 2
   (`tools/dev/console.py`), lint it (`tools/dev/tidy.sh`) and measure it; the host tests; the
   2600 programs assembled and checked on the Gopher2600 emulator for PAL and NTSC; one command
   for every check (`make check`).
-- **A minimal firmware** (`rp/src`) that touches no cartridge bus pin, for the tools to run on.
+- **An app Booster installs and launches**: linked at the app slot with Booster's boot stage 2,
+  the power-on check first in `main()`, the way back to Booster; the UF2 and its descriptor in
+  `dist/` (`./build.sh`); the DEV APP's build sent to Booster over Wi-Fi (`make deploy`).
+- **A ROM served first**: the bus engine taken from vcs-rom-emulator serves the hand-over test
+  ROM about 0.4 ms after a cold power-on, with its bench test and boot trace; the start shown on
+  the EMUL LED (steady when the app serves, an error code blinked when it cannot start).
+- **The hand-over**: before every reboot with a console running, the console waits in its own
+  RAM while the board reboots, back to Booster or into the app with a kept word choosing what it
+  serves; no power cycle.
+- **PAL and NTSC in one image**: both builds of every ROM linked, and the console's standard read
+  from Booster's `TV_STANDARD` setting before serving (PAL when absent); each standard's figures
+  as data; the emulator checks both, and a frame timer from the other standard fails its check.
+  NTSC is checked on the emulator and the bench only.
