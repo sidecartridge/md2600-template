@@ -105,8 +105,9 @@ Measured on the board on 2026-12-20, this firmware:
 
 ## How it is checked
 
-On the bench, the board on USB with Booster's factory image (the four levels are in
-[How a change is checked](verification.md)):
+`make emu-check` runs the check's answers on emuMD2600: the app selected, SELECT held, another app
+selected, no settings, and no Booster in flash. On the bench, the board on USB with Booster's
+factory image (the levels are in [How a change is checked](verification.md)):
 
 1. Flashed into the slot while another app is selected: the app hands over to Booster before it
    prints anything.

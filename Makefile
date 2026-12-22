@@ -1,8 +1,9 @@
 # Everything this computer can check, with one exit code, and the tag.
 #
 #   make check   the host tests and the known bugs, the 2600 programs' checks
-#                for PAL and NTSC, both firmware builds, their timed code in
-#                SRAM and their lint, and the documents
+#                for PAL and NTSC, the app on emuMD2600, both firmware builds,
+#                their timed code in SRAM and their lint, and the documents
+#   make emu-check   the app on emuMD2600 only
 #   make tag     the release check, then the tag of version.txt's version,
 #                pushed
 #   make deploy  the DEV APP's build (./build.sh <board> <type> with the DEV
@@ -24,13 +25,14 @@ DEVICE ?= sidecart.local
 DEV_UUID = 44444444-4444-4444-8444-444444444444
 UF2 = dist/$(DEV_UUID)-$(VERSION).uf2
 
-.PHONY: check host-tests target-checks firmware sram-check lint docs tag deploy upload launch
+.PHONY: check host-tests target-checks emu-check firmware sram-check lint docs tag deploy upload launch
 
 # Code timed against the bus, which must run from SRAM: a flash fetch can
 # stall it for microseconds. Each name is checked in both builds' ELFs.
-SRAM_FUNCTIONS = captureFirstAddresses waitByte waitReleased run
+SRAM_FUNCTIONS = captureFirstAddresses waitByte waitReleased run \
+                 handover_waitTrigger
 
-check: host-tests target-checks firmware sram-check lint docs
+check: host-tests target-checks emu-check firmware sram-check lint docs
 	@echo "check: everything this computer can check passes"
 
 host-tests:
@@ -39,6 +41,10 @@ host-tests:
 target-checks:
 	$(MAKE) -C target/atari2600 check
 	$(MAKE) -C target/atari2600 TV=NTSC check
+
+# The app's own C in emuMD2600's Stella (mdfw.ini).
+emu-check:
+	python3 tests/emu/app_test.py
 
 firmware:
 	tools/dev/flash.sh release --build-only

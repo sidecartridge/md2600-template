@@ -53,6 +53,21 @@ Every ROM exists for both standards, and the app serves the console's (`docs/pal
   (`poweron.h`); PAL unless it says NTSC (`tvsetting_standard()`). Never save the global
   settings, and never measure the standard in the app.
 
+## Checking the app with no board
+
+While developing, check on emuMD2600, never by asking for the board (`docs/verification.md`):
+
+- `make emu-check` after a change to `rp/src` or to a ROM's header; `make check` once at the end.
+- To look: `emu/emumd2600/tools/mdfw run --headless --tv pal --frames 300 --screenshot last.png
+  --report last.json`, then the picture and the report; again with `--tv ntsc`. Its own skill,
+  `emumd2600`, has the options, the scripts and what each build error means.
+- A new source of the app goes in `mdfw.ini` as in `rp/src/CMakeLists.txt`; one that drives the
+  pins, PIO or DMA stays out, with a stand-in in `emu/mdfw_app.c`.
+- What a sample does goes in `tests/emu/app_test.py`: the variables it reports, listed in
+  `mdfw.ini`, its picture, a script in place of the joystick, and a build that must fail.
+- Never a figure of time from it. Timing, the bus engine and the ARM build are checked on the
+  board before a release, in one session: the `console-test` skill.
+
 ## Getting a build onto the board
 
 - The loop: deploy the DEV APP once (`make deploy`), then flash every new build with
