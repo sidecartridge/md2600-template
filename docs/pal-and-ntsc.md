@@ -16,7 +16,7 @@ checked. The ROMs' side, the `TV=NTSC` build and its timers, is vcs-rom-emulator
 2. **Booster says which console it last ran on**, in its global settings, by the key
    `TV_STANDARD`: `PAL` or `NTSC`.
 3. **The app reads it before serving**, after the power-on check, and copies that standard's ROM
-   into the bus engine's SRAM. The read and the choice cost about 25 µs before serving (see
+   into the bus engine's SRAM, a few tens of microseconds before serving (see
    [what it costs](#what-it-costs)).
 
 The figures below are the template's ROMs' (312 and 262 lines). The frame's time is the lines at
@@ -70,11 +70,14 @@ The figures below are the template's ROMs' (312 and 262 lines). The frame's time
 
 ## What it costs
 
-Measured on 2026-12-20, release build, against the same app with the PAL ROM only:
+Against the same app with the PAL ROM only, release builds. The sizes were measured on this code
+on 2026-12-22. The times were measured on 2026-12-20 with the template's earlier settings
+reader, before Booster's `poweron.c` replaced it: Booster's reader has not run on the board yet,
+and its times are measured again before a release.
 
-- **Flash and SRAM**: `.rodata` +4,120 bytes (the second 4 KB ROM), `.text` +160, `.bss` +4. Only
+- **Flash and SRAM**: `.rodata` +4,124 bytes (the second 4 KB ROM), `.text` +128, `.bss` +4. Only
   one ROM is in the bus engine's SRAM at a time.
-- **Time before serving**: about 25 µs, the scan of Booster's settings sector in flash. Cold in
+- **Time before serving**: about 25 µs, the earlier reader's scan of Booster's settings sector. Cold in
   a PAL console, serving at 382 µs after the SDK's timer starts (354 and 361 µs before), and the
   6507 read its reset vector 14.7 ms after that. Warm on the bench, after a reset through the
   probe: 2,752 and 2,758 µs (2,725 to 2,738 µs before, ten boots).
@@ -90,10 +93,13 @@ Measured on 2026-12-20, release build, against the same app with the PAL ROM onl
    flash, a wrong magic, `TV_STANDARD` NTSC, PAL, empty and unknown, random entries after the last
    key) and `tests/host/test_tvfigures.py` (the
    board's line counts against the ROM's).
-3. **The bench**, the board out of the console: the release build serves the PAL ROM when the
-   setting is absent (`vcsromTvStandard` 0, the served 4 KB read back over SWD equals `hand_rom`);
-   a temporary build that passes `POWERON_TV_NTSC` to `tvsetting_standard()` serves
-   `hand_ntsc_rom`.
-4. **The console**: one cold power-on in a PAL console: the green screen, 50 frame marks a second,
-   no fail mark, `vcsromTvStandard` 0. **NTSC is checked on the emulator and the bench only**: no
-   NTSC console has run this app yet.
+3. **emuMD2600** ([v1.0.0](https://github.com/sidecartridge/emuMD2600/tree/v1.0.0)), whose own
+   test builds this app's C with Booster's reader and runs it in Stella: with `TV_STANDARD` PAL,
+   then NTSC, `vcsromTvStandard` 0 then 1, every frame 312 then 262 lines, and the picture that of
+   each ROM run alone. It shows no timing: the bus engine is its model.
+4. **The bench**, the board out of the console, with the earlier settings reader: the release build
+   serves the PAL ROM when the setting is absent (`vcsromTvStandard` 0, the served 4 KB read back
+   over SWD equals `hand_rom`); a temporary build forcing NTSC serves `hand_ntsc_rom`.
+5. **The console**: one cold power-on in a PAL console, with the earlier reader: the green screen,
+   50 frame marks a second, no fail mark, `vcsromTvStandard` 0. **NTSC is checked on the emulators
+   and the bench only**: no NTSC console has run this app yet.
