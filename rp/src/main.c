@@ -8,9 +8,9 @@
  * selected, and Booster runs instead); then serve first: the ROM is copied
  * from flash into SRAM and the bus engine started before anything else runs.
  * Then the EMUL LED says the app started (startup.h). Then the main loop
- * keeps a heartbeat for tools/dev/swd.py, counts the ROM's frame marks, runs
- * the bench's tests when SWD asks for them, and goes back to Booster when
- * asked over SWD (Booster's flag and a watchdog reboot).
+ * keeps a heartbeat for tools/dev/swd.py, follows the ROM's frames
+ * (frame.h), runs the bench's tests when SWD asks for them, and goes back to
+ * Booster when asked over SWD (Booster's flag and a watchdog reboot).
  *
  * From vcs-rom-emulator (github.com/sidecartridge/vcs-rom-emulator)
  * rp/src/main.c at commit 154da13: its plain build's order and state (the
@@ -31,6 +31,7 @@
 #include "hardware/clocks.h"
 #include "hardware/watchdog.h"
 #include "include/benchtest.h"
+#include "include/frame.h"
 #include "include/hand_firmware.h"
 #include "include/hand_ntsc_firmware.h"
 #include "include/handover.h"
@@ -78,12 +79,6 @@ static const uint8_t screenColours[TV_STANDARDS][CHOICES] = {
 
 // How often a debug build prints its heartbeat on the console.
 #define HEARTBEAT_PRINT_MS 1000
-
-// The ROM's marks, read by watcher state machines: the frame mark once a
-// frame ($FE10), the fail mark ($FE40) while a check of the ROM's has failed.
-#define FRAME_MARK_ADDR 0xE10U
-#define FAIL_MARK_ADDR 0xE40U
-#define MARK_RATE_PERIOD_MS 1000
 
 // The first addresses the console reads after the engine starts, and how
 // long main() watches for them before its loop.
@@ -135,14 +130,13 @@ static volatile KeptWord __uninitialized_ram(keptWord);
 // watches for the trigger and, once the 6507 read it, reboots: into the app
 // itself with a choice kept, or into Booster with its flag. With no trigger
 // in HANDOVER_WAIT_US the go word goes back to what it was and nothing
-// changes. The way back to Booster with no console running the ROM (no frame
-// mark for CONSOLE_FRESH_US) reboots at once.
+// changes. The way back to Booster with no console running the ROM
+// (frame_consoleRunning()) reboots at once.
 //
 // The record is in SRAM a watchdog reboot keeps, with a mark: at a power-on
 // it is noise, and main() zeroes it. The outcomes are numbered as Booster's;
 // tools/dev/swd.py handover reads it.
 #define HANDOVER_WAIT_US 100000U  // five frames: the trigger comes within two
-#define CONSOLE_FRESH_US 100000U  // five frames with no mark: no console
 #define HANDOVER_RECORD_MARK 0x48414E44U  // "HAND"
 enum {
   HANDOVER_PENDING = 0,    // asked, not decided yet
@@ -168,13 +162,6 @@ volatile VcsromHandover __uninitialized_ram(vcsromHandover);
 volatile uint32_t vcsromFirstAddr[FIRST_ADDRS];
 volatile uint32_t vcsromFirstAddrUs[FIRST_ADDRS];
 volatile uint32_t vcsromFirstAddrCount = 0;
-
-// The ROM's marks, counted by two watcher state machines: frames since
-// power-on, frames since the first failed check, and the frame marks in the
-// last second (the console's frame rate).
-volatile uint32_t vcsromFrameMarks = 0;
-volatile uint32_t vcsromFailMarks = 0;
-volatile uint32_t vcsromFrameRate = 0;
 
 // The margin sweep's knob, written over SWD: the engine's state machine clock
 // divider as 8.8 fixed point (0x100 = 1.0, full speed). The main loop applies
@@ -275,8 +262,7 @@ int main(void) {
   }
   // Started: the EMUL LED on, steady (startup.h).
   startup_ok();
-  const int frameWatch = romemul_watchStart(FRAME_MARK_ADDR);
-  const int failWatch = romemul_watchStart(FAIL_MARK_ADDR);
+  (void)frame_start();
 
 #if defined(_DEBUG) && (_DEBUG != 0)
   stdio_init_all();
@@ -306,25 +292,20 @@ int main(void) {
   boottrace_finish(vcsromMainUs, vcsromReadyUs);
 #endif
 
-  absolute_time_t nextRate = make_timeout_time_ms(MARK_RATE_PERIOD_MS);
 #if defined(_DEBUG) && (_DEBUG != 0)
   absolute_time_t nextPrint = make_timeout_time_ms(HEARTBEAT_PRINT_MS);
 #endif
-  uint32_t framesAtLastRate = 0;
   uint32_t clkdivApplied = CLKDIV_ONE;
-  uint32_t lastMarkUs = time_us_32() - CONSOLE_FRESH_US;
   while (true) {
     vcsromHeartbeat++;
     bench_poll(romSram);
-    const uint32_t marks =
-        frameWatch >= 0 ? romemul_watchTake(frameWatch) : 0;
-    vcsromFrameMarks += marks;
-    if (failWatch >= 0) vcsromFailMarks += romemul_watchTake(failWatch);
-    if (marks != 0U) lastMarkUs = time_us_32();
+    if (frame_poll()) {
+      // A screen's work goes here (frame.h): this ROM's is still.
+    }
     if (vcsromBackToBooster != 0) {
       vcsromBackToBooster = 0;
       DPRINTF("back to Booster\n");
-      if (time_us_32() - lastMarkUs < CONSOLE_FRESH_US) {
+      if (frame_consoleRunning()) {
         handOverAndReboot(true, 0);  // returns when no trigger came
       } else {
         poweronSetFlag();
@@ -342,17 +323,15 @@ int main(void) {
       romemul_setClkdiv((uint16_t)(clkdivApplied >> CLKDIV_FRAC_BITS),
                         (uint8_t)(clkdivApplied & CLKDIV_FRAC_MASK));
     }
-    if (time_reached(nextRate)) {
-      vcsromFrameRate = vcsromFrameMarks - framesAtLastRate;
-      framesAtLastRate = vcsromFrameMarks;
-      nextRate = delayed_by_ms(nextRate, MARK_RATE_PERIOD_MS);
-    }
 #if defined(_DEBUG) && (_DEBUG != 0)
     if (time_reached(nextPrint)) {
       nextPrint = delayed_by_ms(nextPrint, HEARTBEAT_PRINT_MS);
-      DPRINTF("heartbeat %lu, frames %lu (%lu/s), fails %lu\n",
+      DPRINTF("heartbeat %lu, frames %lu (%lu/s, %lu us), missed %lu, "
+              "fails %lu\n",
               (unsigned long)vcsromHeartbeat, (unsigned long)vcsromFrameMarks,
-              (unsigned long)vcsromFrameRate, (unsigned long)vcsromFailMarks);
+              (unsigned long)vcsromFrameRate, (unsigned long)vcsromFrameUs,
+              (unsigned long)vcsromFramesMissed,
+              (unsigned long)vcsromFailMarks);
     }
 #endif
   }

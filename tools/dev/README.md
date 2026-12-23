@@ -20,12 +20,14 @@ changed or "unchanged".
 | `tools_harness.py`, `boot_harness.py` | vcs-rom-emulator `tools/dev/` | `e8574f6` | the app's name and the boot banner |
 | `stackdepth.py`, `tidy.sh`, `gdb/vcsrom.gdb` | vcs-rom-emulator `tools/dev/` | `e8574f6` | unchanged |
 | `measure_builds.sh` | vcs-rom-emulator `tools/dev/` | `e8574f6` | measures `rp.elf` |
-| `emu_check.py`, `boottrace.py` | vcs-rom-emulator `tools/dev/` | `154da13` | unchanged |
+| `emu_check.py` | vcs-rom-emulator `tools/dev/` | `b2e657c` | unchanged |
+| `boottrace.py` | vcs-rom-emulator `tools/dev/` | `154da13` | unchanged |
 | `handover_check.py` | vcs-rom-emulator `tools/dev/` | `e8574f6` | unchanged (`agree` in `make check` with `rp/src/include/handover.h`) |
 | `docs_check.py` | vcs-rom-emulator `tools/dev/` | `e8574f6` | this repository's address and its own `ALLOWED`; the documents taken whole from a sibling checked for planning names and links only; `CLAUDE.md` not checked for planning names |
 | `flash.sh` | rp2350-booster-bootloader `tools/dev/` | `30b38b0` | builds `rp/src`, with vcs-rom-emulator's MinSizeRel for release and its environment |
 | `../../cmake/build_id.cmake` | vcs-rom-emulator `cmake/` | `e8574f6` | only the `+debug` suffix |
 | `../release_check.sh` | md-testrom `tools/` | `e7e0210` | the planning names this repository's `CLAUDE.md` lists |
+| `markpage_check.py` | written here, on `emu_check.py`'s run of Gopher2600 | | |
 | `../uf2_check.py` | written here, from rp2350-booster-bootloader's account of its copy into the app slot | | |
 | `../../build.sh`, `../../desc/app.json` | md-framebuffer-template | `35c7ef0` | the shape: its arguments, `dist/`, the MD5, the descriptor's placeholders |
 | `make deploy` (`../../Makefile`) | rp2350-booster-bootloader `docs/DEPLOY-API.md` | `8918a56` | the DEV APP's build in `dist/` |
@@ -218,7 +220,8 @@ make -C target/atari2600 TV=NTSC check    # NTSC
 Each 2600 program is assembled with DASM through `vcs2600`, written as the header the firmware
 compiles (`rp/src/include/`, PAL), and run on Gopher2600 with no window: a pass or a fail, and
 the builds that must fail fail for their own reason. `handover_check.py` runs the hand-over test
-ROM (`stay` and `go`); `emu_check.py` is what it runs Gopher2600 with.
+ROM (`stay` and `go`), `markpage_check.py` its use of [the mark page](../../docs/frame.md);
+`emu_check.py` is what they run Gopher2600 with.
 
 ## The app on emuMD2600
 

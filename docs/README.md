@@ -13,6 +13,8 @@ RP2350B, launched by Booster. These pages say how to set up, build, flash and ch
   the console.
 - [The hand-over](hand-over.md): changing image with the console running: back to Booster, or
   into the app itself with another program to serve.
+- [A frame](frame.md): how the board follows the console's frames, the page where the two sides
+  signal each other, and when the board may change what the 2600 reads.
 - [PAL and NTSC](pal-and-ntsc.md): one app for both consoles: both builds of every ROM, the
   console's standard read from Booster's settings before serving, and how each is checked.
 - [The app under Booster](booster.md): the power-on check, the way back, the UF2, the

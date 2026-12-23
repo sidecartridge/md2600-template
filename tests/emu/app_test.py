@@ -5,10 +5,10 @@ standard's ROM, hands the console over and refuses to start as it should.
     make emu-check
 
 builds mdfw.ini's .mdfw and runs it in emuMD2600's Stella with no window, for
-PAL and NTSC, then a build with one fault (emu/always_pal.c), which must fail
-the NTSC check. Exit 0 when every check passes. A pass says nothing about
-timing, nor about the bus engine, which is emuMD2600's model
-(docs/verification.md).
+PAL and NTSC, then two builds with one fault each, which must fail:
+emu/always_pal.c the NTSC check, emu/blocking_loop.c the frames' one. Exit 0
+when every check passes. A pass says nothing about timing, nor about the bus
+engine, which is emuMD2600's model (docs/verification.md).
 
 Started from emuMD2600 (github.com/sidecartridge/emuMD2600)
 tests/md2600-template/template_test.py at v1.0.0, GPL-3.0-or-later; its
@@ -34,6 +34,7 @@ from run_test import MDFW, check_all, png  # noqa: E402
 
 APP = os.path.join(OUT, "app.mdfw")
 FAULTY = os.path.join(OUT, "always-pal.mdfw")
+BLOCKING = os.path.join(OUT, "blocking-loop.mdfw")
 UUID = re.search(r"^uuid = (\S+)", open(INI).read(), re.M).group(1)
 
 # The standards: vcsromTvStandard, the lines of a frame, the frame marks a
@@ -41,6 +42,7 @@ UUID = re.search(r"^uuid = (\S+)", open(INI).read(), re.M).group(1)
 # screenColours), which the kept word's choice 1 serves.
 PAL = ("pal", 0, 312, (50, 51), "hand_firmware.h", "hand_rom", 0xB6)
 NTSC = ("ntsc", 1, 262, (59, 60, 61), "hand_ntsc_firmware.h", "hand_ntsc_rom", 0x86)
+CPU_HZ = {"pal": 1182298, "ntsc": 1193182}
 SCREEN_COLOUR_OFFSET = 0x04E
 RUN_APP, SELECT_HELD, NO_SETTINGS = 0, 1, 3  # poweron_reason_t
 NO_BOOSTER = 1  # STARTUP_NO_BOOSTER
@@ -103,10 +105,22 @@ def rom(tmp, name, standard, console, blue=False):
     return j["lines"], png(shot)
 
 
+def frames(j, standard):
+    """The board followed the console's frames one by one: as many as the ROM
+    counted in its own RAM ($82-$83), of the standard's length."""
+    v = j["variables"]
+    assert v["vcsromFramesMissed"] == 0, "vcsromFramesMissed %d" % v["vcsromFramesMissed"]
+    counted = j["ram"][2] | j["ram"][3] << 8
+    assert v["vcsromFrameMarks"] == counted >= 295, (v, counted)
+    assert v["vcsromFrameRate"] in standard[3], v
+    length = standard[2] * 76 * 1000000 / CPU_HZ[standard[0]]
+    assert abs(v["vcsromFrameUs"] - length) <= 5, (v, length)
+
+
 def served(tmp, name, what, standard, *options, console=None):
     """The app starts and serves `standard`'s ROM, in a console of the same
     standard or of `console`'s."""
-    tv, number, lines, rate = standard[:4]
+    tv, number, lines = standard[:3]
     console = console or tv
     j, shot, _ = run(tmp, name, what, console, *options)
     v = j["variables"]
@@ -121,8 +135,7 @@ def served(tmp, name, what, standard, *options, console=None):
     # In a console of the other standard Stella cuts the frames its own way.
     if console == tv:
         assert set(j["lines"][2:]) == {lines}, "lines a frame: %s" % sorted(set(j["lines"][2:]))
-        # The marks of the first frames come before the app counts them.
-        assert 295 <= v["vcsromFrameMarks"] <= 300 and v["vcsromFrameRate"] in rate, v
+        frames(j, standard)
 
 
 def check_served(standard):
@@ -199,6 +212,20 @@ def check_fault(tmp):
     raise AssertionError("the build that always serves PAL passed the NTSC check")
 
 
+def check_blocking(standard):
+    """The build whose main loop stops for 25 ms at each mark misses frames,
+    and fails for that."""
+    def check(tmp):
+        try:
+            served(tmp, "blocking-" + standard[0], BLOCKING, standard)
+        except AssertionError as e:
+            assert re.fullmatch(r"vcsromFramesMissed [1-9]\d*", str(e)), \
+                "failed for another reason: %s" % e
+            return
+        raise AssertionError("the build that blocks its main loop passed")
+    return check
+
+
 def check_version(tmp):
     with open(os.path.join(REPO, "version.txt")) as f:
         version = f.read().strip()
@@ -224,7 +251,32 @@ CHECKS = [
     ("no settings, no Booster: error 1",
      check_refused("no-settings", NO_SETTINGS, "settings=0")),
     ("the build that always serves PAL fails", check_fault),
+    ("the build that blocks its main loop misses frames, PAL", check_blocking(PAL)),
+    ("the build that blocks its main loop misses frames, NTSC", check_blocking(NTSC)),
 ]
+
+
+def faulty(source, fault):
+    """The same project with one source replaced, and its paths made absolute,
+    as it is written elsewhere: its .ini."""
+    project = configparser.ConfigParser(interpolation=None, inline_comment_prefixes=(";",))
+    project.optionxform = str
+    project.read(INI)
+    assert source in project["sources"]["files"].split(), "mdfw.ini has no %s to replace" % source
+    for section, key in (("sources", "files"), ("variables", "report")):
+        project[section][key] = project[section][key].replace(source, fault)
+    for section, key in (("sources", "files"), ("sources", "exclude"), ("compile", "shims"),
+                         ("compile", "include"), ("compile", "board"), ("variables", "report"),
+                         ("wifi", "lwip")):
+        if project.has_option(section, key):
+            project[section][key] = "\n".join(
+                os.path.join(REPO, line) for line in project[section][key].split("\n") if line)
+    name = os.path.basename(fault)[:-2].replace("_", "-")
+    project["firmware"]["build_dir"] = name
+    path = os.path.join(OUT, name + ".ini")
+    with open(path, "w") as f:
+        project.write(f)
+    return path
 
 
 def build():
@@ -237,24 +289,9 @@ def build():
         sys.exit("app_test: emuMD2600's Stella does not run:\n%s"
                  "Build it, once for this computer, in some minutes, with:\n"
                  "  emu/emumd2600/tools/mdfw stella" % r.stdout)
-    # The faulty build: the same project with one source replaced, and its
-    # paths made absolute, as it is written elsewhere.
-    faulty = configparser.ConfigParser(interpolation=None, inline_comment_prefixes=(";",))
-    faulty.optionxform = str
-    faulty.read(INI)
-    files = faulty["sources"]["files"]
-    assert "rp/src/tvsetting.c" in files.split(), "mdfw.ini has no tvsetting.c to replace"
-    faulty["sources"]["files"] = files.replace("rp/src/tvsetting.c", "emu/always_pal.c")
-    for section, key in (("sources", "files"), ("sources", "exclude"), ("compile", "shims"),
-                         ("compile", "include"), ("compile", "board"), ("variables", "report"),
-                         ("wifi", "lwip")):
-        if faulty.has_option(section, key):
-            faulty[section][key] = "\n".join(
-                os.path.join(REPO, line) for line in faulty[section][key].split("\n") if line)
-    faulty["firmware"]["build_dir"] = "always-pal"
-    with open(os.path.join(OUT, "always-pal.ini"), "w") as f:
-        faulty.write(f)
-    for project, output in ((INI, APP), (os.path.join(OUT, "always-pal.ini"), FAULTY)):
+    for project, output in ((INI, APP),
+                            (faulty("rp/src/tvsetting.c", "emu/always_pal.c"), FAULTY),
+                            (faulty("rp/src/frame.c", "emu/blocking_loop.c"), BLOCKING)):
         r = subprocess.run([MDFW, "build", "-f", project, "-o", output])
         if r.returncode:
             sys.exit("app_test: %s did not build" % project)

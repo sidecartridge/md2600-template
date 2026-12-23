@@ -15,8 +15,8 @@
 # runs from the root's `make check`. Added: the check that the byte the
 # firmware patches for the screen's colour is still the operand of
 # `lda #COL_SCREEN` (rp/src/main.c's SCREEN_COLOUR_OFFSET), and the ROM with
-# the other standard's VBLANK timer, which must fail on its line count.
-# Changed: the
+# the other standard's VBLANK timer, which must fail on its line count; the
+# mark page's check and its faults (tools/dev/markpage_check.py). Changed: the
 # NTSC build writes its own headers too (hand_ntsc_firmware.h), so one image
 # holds both sets; the toolkit's image is pinned to a version, not `latest`.
 
@@ -102,6 +102,8 @@ check: all $(BDIR)/handrom-othertimer.bin
 	grep -q 'the ROM is built with "go"' $(BDIR)/check-handrom-go-agree.txt
 	grep -qE '^[[:space:]]+[0-9]+[[:space:]]+f04d[[:space:]]+a9 [0-9a-f]{2}[[:space:]]+lda[[:space:]]+#COL_SCREEN' $(BDIR)/handrom.lst \
 		|| { echo "handrom: lda #COL_SCREEN is no longer at \$$F04D (rp/src/main.c's SCREEN_COLOUR_OFFSET)"; exit 1; }
+	python3 ../../tools/dev/markpage_check.py --tv $(TV) check $(BDIR)/handrom.bin
+	python3 ../../tools/dev/markpage_check.py --tv $(TV) selftest $(BDIR)/handrom.bin
 	python3 ../../tools/dev/handover_check.py --tv $(TV) stay $(BDIR)/handrom.bin
 	python3 ../../tools/dev/handover_check.py --tv $(TV) stay \
 		$(BDIR)/handrom-notgo.bin
