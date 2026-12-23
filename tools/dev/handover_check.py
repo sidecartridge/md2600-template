@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """handover_check: the hand-over's contract, and the hand-over test ROM's
-reads on Gopher2600.
+accesses to the cartridge on Stella.
 
 From vcs-rom-emulator (github.com/sidecartridge/vcs-rom-emulator)
-tools/dev/handover_check.py at commit e8574f6, unchanged.
+tools/dev/handover_check.py at commit 3ad0d6d, unchanged.
 
     handover_check.py agree SYM
     handover_check.py [--tv PAL|NTSC] [--frames N] go|stay ROM
@@ -18,18 +18,20 @@ header's handover_go, compiled for this machine with byte entries and with
 the drive mask's 16-bit ones: it changes the go word's entry alone, to the go
 value, and with the mask leaves it driven. Needs a host C compiler (`cc`).
 
-go, stay: runs ROM (src/handrom.asm) for N frames with every data read of a
-cartridge address traced in the form the routine uses ($1000-$1FFF: the
-program's own reads are written $Fxxx), and the go word and the frame mark.
-- stay: the go word is read every frame from GO_FRAMES on, the trigger never;
-  every frame has the standard's lines and the frame counter is N.
+go, stay: runs ROM (src/handrom.asm) for N frames with every access to the
+cartridge traced, and looks at those an instruction in RAM makes (the
+routine's: the trace names the instruction of each access), at the program's
+reads of the go word, at the frame mark, and at any access to the trigger's
+address, whoever makes it.
+- stay: the go word is read every frame from GO_FRAMES on, nothing touches
+  the trigger's address and nothing in RAM touches the cartridge; the last
+  frame has the standard's lines and the frame counter is N.
 - go: the go word is read once, then the trigger once, then nothing of the
-  cartridge until the reset vector; the ROM starts again (its frame counter
-  restarts), and it was away AWAY_FRAMES frames by the frame marks missing.
-Gopher2600 lists data reads, not instruction fetches, and of `jmp (ind)`
-only the vector's high byte.
+  cartridge, not a fetch either, until the reset vector's two bytes,
+  HANDOVER_WAIT_CYCLES cycles after the trigger; the ROM starts again (its
+  frame counter restarts) and no frame mark is read meanwhile.
 
-Exit status 0 on PASS, 3 on FAIL.
+Exit status 0 on PASS, 3 on FAIL, 1 when the emulator cannot be run.
 """
 
 import argparse
@@ -49,10 +51,11 @@ HEADER = REPO / "rp/src/include/handover.h"
 INCLUDE = REPO / "target/atari2600/src/handover.inc"
 LINES = {"PAL": 312, "NTSC": 262}
 GO_FRAMES = 60            # handrom.asm's: the go word is read from here on
-AWAY_FRAMES = (10, 18)    # the wait in the emulator's frames with no VSYNC
 MARK_PAGE = 0xE
+FRAME_MARK = 0xFE10
 VECTOR = 0x1FFC
 CARTRIDGE = 0x1000        # A12
+BUS = 0x1FFF              # the 6507's 13 address lines
 
 
 def header() -> dict:
@@ -235,72 +238,101 @@ def agree(sym: str) -> list[str]:
     return problems
 
 
-def traced(rom: str, frames: int, go: int) -> tuple[list, str]:
-    """Every traced data read, in order, as addresses; and the output."""
-    traces = [f"TRACE ${a:04X}" for a in range(CARTRIDGE, 2 * CARTRIDGE)]
-    out = emu_check.run(rom, traces + [f"TRACE ${go:04X}", "TRACE $FE10",
-                                       f"BREAK FRAME {frames}", "RUN",
-                                       "PEEK $82 $83", "TV SPEC", "TV FRAME"],
-                        timeout=900)
-    return [int(a, 16) for a in re.findall(
-        r"^(?:read|write) 0x[0-9a-f]{2} (?:to|from) 0x([0-9a-f]{4})", out,
-        re.M)], out
+def traced(rom: str, tv: str, frames: int, go: int, trigger: int):
+    """The run, its trace holding of every access to the cartridge, in order:
+    those an instruction in RAM makes (the routine's), the program's reads
+    of the go word and of the frame mark, any access at all to the trigger's
+    address (the board watches the bus, not who reads), and the first fetch
+    from the cartridge after a trigger whose vector was not read (the 6507
+    back another way)."""
+    away = False
+
+    def keep(access) -> bool:
+        nonlocal away
+        at = access.addr & BUS
+        if access.kind in ("op", "arg"):
+            back, away = away, False
+            return back or at == trigger & BUS
+        if access.pc is not None and not access.pc & CARTRIDGE:
+            if at == trigger & BUS:
+                away = True
+            elif at == VECTOR + 1:
+                away = False
+            return True
+        return at in (go & BUS, FRAME_MARK & BUS, trigger & BUS)
+
+    return emu_check.run(rom, tv, frames, trace_at="1000-1FFF", keep=keep)
 
 
 def run(mode: str, rom: str, tv: str, frames: int) -> list[str]:
     asm = include()
     go, trigger = asm["GO"], asm["TRIGGER"]
-    found, out = traced(rom, frames, go)
+    result = traced(rom, tv, frames, go, trigger)
     problems = []
-    spec = re.search(r"current=(\w+)", out)
-    if not spec or spec.group(1) != tv:
-        problems.append(f"TV standard: {spec.group(1) if spec else '?'}")
-    ram = re.findall(r"0x008[23] (?:\(\w+\) )?\(RAM\) = 0x([0-9a-f]{2})", out,
-                     re.I)
-    count = int(ram[0], 16) | int(ram[1], 16) << 8 if len(ram) == 2 else -1
-    marks = found.count(0xFE10)
-    reads = [a for a in found if a != 0xFE10]
-    checks = reads.count(go)
+    ram = result.report["ram"]
+    count = ram[0x82 - 0x80] | ram[0x83 - 0x80] << 8
+
+    def by_program(access, addr: int) -> bool:
+        return access.kind == "read" and access.addr & BUS == addr & BUS \
+            and access.pc is not None and bool(access.pc & CARTRIDGE)
+
+    def by_routine(access, addr: int) -> bool:
+        return access.kind == "read" and access.addr & BUS == addr & BUS \
+            and access.pc is not None and not access.pc & CARTRIDGE
+
+    marks = sum(1 for a in result.trace if by_program(a, FRAME_MARK))
+    seen = [a for a in result.trace if not by_program(a, FRAME_MARK)]
+    checks = sum(1 for a in seen if by_program(a, go))
     if mode == "stay":
-        total = re.search(r"total:\s*(\d+)", out)
-        if not total or int(total.group(1)) != LINES[tv]:
-            problems.append(f"frame: {total.group(1) if total else '?'} lines")
+        lines = result.report["lines"][-1]
+        if lines != LINES[tv]:
+            problems.append(f"frame: {lines} lines")
         if abs(count - frames) > 1:
             problems.append(f"frame counter: {count} at frame {frames}")
         if abs(checks - (frames - GO_FRAMES)) > 2:
             problems.append(f"the go word read {checks} times in "
                             f"{frames - GO_FRAMES} frames")
-        if set(reads) != {go}:
+        others = sorted({a.addr for a in seen if not by_program(a, go)})
+        if others:
             problems.append("a cartridge read that is not the go word's: "
-                            + ", ".join(f"${a:04X}" for a in sorted(
-                                set(reads) - {go})[:6]))
+                            + ", ".join(f"${a:04X}" for a in others[:6]))
         print(f"stay: {frames} frames, {marks} frame marks, the go word read "
               f"{checks} times, the trigger never" if not problems else
               f"stay: {frames} frames, {marks} frame marks")
         return problems
-    away = frames - GO_FRAMES - count
-    if reads[:2] != [go, trigger]:
+    if len(seen) < 2 or not by_program(seen[0], go) \
+            or not by_routine(seen[1], trigger):
         problems.append("no hand-over: the first reads are " + ", ".join(
-            f"${a:04X}" for a in reads[:4]))
+            f"${a.addr:04X}" for a in seen[:4]))
         return problems
-    after = reads[2:]
-    inside = [a for a in after[:after.index(VECTOR + 1)]] \
-        if VECTOR + 1 in after else after
-    if inside:
-        problems.append(f"a cartridge read while away: {len(inside)}, the "
-                        f"first ${inside[0]:04X}")
-    if VECTOR + 1 not in after:
+    after = seen[2:]
+    back = next((i for i in range(len(after) - 1)
+                 if by_routine(after[i], VECTOR)
+                 and by_routine(after[i + 1], VECTOR + 1)), None)
+    inside = after if back is None else after[:back]
+    data = [a for a in inside if a.kind not in ("op", "arg")]
+    if data:
+        problems.append(f"a cartridge read while away: {len(data)}, the "
+                        f"first ${data[0].addr:04X}")
+    fetched = [a for a in inside if a.kind in ("op", "arg")]
+    if fetched:
+        problems.append(f"back in the cartridge at ${fetched[0].addr:04X} "
+                        "by another way than the reset vector")
+    wait = None
+    if back is None:
         problems.append("the reset vector is not read after the trigger")
-    if not AWAY_FRAMES[0] <= away <= AWAY_FRAMES[1]:
-        problems.append(f"away {away} frames, not {AWAY_FRAMES[0]} to "
-                        f"{AWAY_FRAMES[1]}")
+    else:
+        wait = after[back].cycle - seen[1].cycle
+        if wait != header()["WAIT_CYCLES"]:
+            problems.append(f"the wait: {wait} cycles from the trigger to "
+                            f"the vector, not {header()['WAIT_CYCLES']}")
     if marks != GO_FRAMES + count:
         problems.append(f"{marks} frame marks, not {GO_FRAMES + count}: the "
                         "marks were read while away, or a frame missed its")
     print(f"go: the go word at frame {GO_FRAMES}, the trigger "
-          f"${trigger:04X} once, away {away} frames, back through the reset "
+          f"${trigger:04X} once, {wait} cycles away, back through the reset "
           f"vector; {count} frames since" if not problems else
-          f"go: {len(reads)} reads, away {away} frames")
+          f"go: {len(seen)} accesses, {wait} cycles away")
     return problems
 
 
@@ -314,8 +346,12 @@ def main() -> int:
     if args.mode == "agree":
         problems = agree(args.file)
     else:
-        problems = run(args.mode, os.path.abspath(args.file), args.tv,
-                       args.frames)
+        try:
+            problems = run(args.mode, os.path.abspath(args.file), args.tv,
+                           args.frames)
+        except emu_check.EmulatorError as e:
+            print(f"handover_check: {e}", file=sys.stderr)
+            return 1
     for problem in problems:
         print("  " + problem)
     print("FAIL" if problems else "PASS")

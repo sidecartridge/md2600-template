@@ -71,6 +71,3 @@ __pycache__/
 
 # clangd index cache written by the editor
 .cache/
-
-# Gopher2600 keeps its preferences in the folder it runs from
-.gopher2600/

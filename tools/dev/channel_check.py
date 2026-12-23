@@ -5,13 +5,17 @@
     channel_check.py [--tv PAL|NTSC] selftest ROM.bin   faults it must catch
 
 A read of the command page ($FD00-$FDFF) is a byte sent. check runs the ROM on
-Gopher2600 for FRAMES frames, with no board: no command is answered, so the
-code that runs only after an answer is not seen here. tests/emu/app_test.py
-counts the bytes of a run with the board's side. It needs all of:
+emuMD2600's Stella for FRAMES frames, with no board: no command is answered,
+so the code that runs only after an answer is not seen here.
+tests/emu/app_test.py counts the bytes of a run with the board's side. It needs
+all of:
 
-- the image: no code and no data on the command page and the reply page;
-- no write to either, and no dummy read of the command page, which an index
-  that crosses a page makes: the board would take it as a byte;
+- the image: no code and no data on the command page, the reply page and the
+  input windows, which the board captures with them;
+- no write to either and no fetch of code, and no dummy read of the command
+  page, which an index that crosses a page makes: the board would take it as a
+  byte;
+- the standard's lines in the last frame;
 - the bytes sent, in order: whole commands ($AB $CD, token, command, size,
   payload, checksum) with nothing between them, each checksum right, each
   token the seed the reply page holds;
@@ -34,12 +38,13 @@ from pathlib import Path
 
 import emu_check
 
-HEADER = Path(__file__).resolve().parents[2] / "rp/src/include/channel.h"
+INCLUDE = Path(__file__).resolve().parents[2] / "rp/src/include"
 FRAMES = 40
 FRAME_MS = {"PAL": 312 * 76 / 1182.298, "NTSC": 262 * 76 / 1193.182}
 SILENCE_MS = 50          # chancore.h's CHANCORE_GAP_US
 ONE_WAY = 0x80           # chancore.h's: commands from here on get no answer
-MARK = emu_check.FRAME_MARK[0]
+MARK = emu_check.FRAME_MARK[0]  # A0-A11
+CARTRIDGE = 0x1000       # A12
 EMPTY = (0x00, 0xFF)
 SEND = b"\xdd\x00\xfd"   # cmp $FD00,x
 FREE = 0x700             # selftest's code goes here: $F700, free in the ROM
@@ -47,9 +52,15 @@ FREE = 0x700             # selftest's code goes here: $F700, free in the ROM
 
 def pages() -> tuple[int, int]:
     """The command page and the reply page, A0-A11 of their first byte."""
-    text = HEADER.read_text()
+    text = (INCLUDE / "channel.h").read_text()
     return tuple(int(re.search(rf"define VCSROM_CHANNEL_{name}_PAGE 0x(\w+)U",
                                text).group(1), 16) for name in ("COMMAND", "REPLY"))
+
+
+def windows() -> list[int]:
+    """The input windows, A0-A11 of their first byte."""
+    return [int(page, 16) << 8 for page in re.findall(
+        r"define WINDOW_\w+_PAGE 0x(\w)U", (INCLUDE / "windows.h").read_text())]
 
 
 def commands(sent: list[int], when: list[int], seed: int, tv: str) -> list[str]:
@@ -80,37 +91,34 @@ def commands(sent: list[int], when: list[int], seed: int, tv: str) -> list[str]:
 
 def check(rom: bytes, tv: str) -> list[str]:
     command, reply = pages()
-    problems = [f"code or data at ${0xF000 | a:04X}, on the channel's pages"
-                for page in (command, reply) for a in range(page, page + 0x100)
+    problems = [f"code or data at ${0xF000 | a:04X}, on the pages the board captures"
+                for page in (command, reply, *windows()) for a in range(page, page + 0x100)
                 if rom[a] not in EMPTY][:1]
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder) / "rom.bin"
         path.write_bytes(rom)
-        out = emu_check.run(str(path), [
-            f"TRACE ${0xF000 | page | lo:04X}" for page in (command, reply)
-            for lo in range(256)] + [f"TRACE ${0xF000 | MARK:04X}",
-                                     f"BREAK FRAME {FRAMES}", "RUN", "TV SPEC"])
-        spec = re.search(r"current=(\w+)", out)
-        if not spec or spec.group(1) != tv:
-            problems.append(f"TV standard: {spec.group(1) if spec else '?'}")
-        found = [(kind, int(addr, 16) & 0xFFF) for kind, addr in re.findall(
-            r"^(read|write) 0x[0-9a-f]{2} (?:to|from) 0x([0-9a-f]{4})", out, re.M)
-            if int(addr, 16) & 0x1000]
-        writes = [a for kind, a in found if kind == "write"]
-        if writes:
-            problems.append(f"a store to ${0xF000 | writes[0]:04X}")
-        sent, when, frame = [], [], 0
-        for kind, a in found:
-            if a == MARK:
-                frame += 1
-            elif kind == "read" and a & 0xF00 == command:
-                sent.append(a)
-                when.append(frame)
-        if not problems:
-            problems = emu_check.dummy_reads(
-                str(path), [], [0xF000 | command | lo for lo in range(256)],
-                FRAMES, sent)
-    problems = problems or commands([a & 0xFF for a in sent], when, rom[reply], tv)
+        result = emu_check.run(str(path), tv, FRAMES, trace_at=",".join(
+            [f"{CARTRIDGE | page:X}-{CARTRIDGE | page | 0xFF:X}"
+             for page in (command, reply)] + [f"{CARTRIDGE | MARK:X}"]))
+    lines = result.report["lines"][-1]
+    if lines != emu_check.LINES[tv]:
+        problems.append(f"frame: {lines} lines, not {emu_check.LINES[tv]} ({tv})")
+    for what, kinds in (("a store to", ("write",)), ("code run from", ("op", "arg"))):
+        found = [a.addr & 0xFFF for a in result.trace if a.kind in kinds]
+        if found:
+            problems.append(f"{what} ${0xF000 | found[0]:04X}")
+    sent, when, frame = [], [], 0
+    for a in result.trace:
+        if a.kind == "read" and a.addr & 0xFFF == MARK:
+            frame += 1
+        elif a.kind == "read" and a.addr & 0xF00 == command:
+            sent.append(a.addr & 0xFF)
+            when.append(frame)
+    if not problems:
+        problems = emu_check.dummy_reads(
+            [a for a in result.trace if a.addr & 0xF00 == command],
+            0xF000 | command, 0xF000 | command | 0xFF, FRAMES)
+    problems = problems or commands(sent, when, rom[reply], tv)
     if not problems:
         print(f"channel: {len(sent)} bytes in {FRAMES} frames with no answer: whole "
               f"commands, none stray")
@@ -137,8 +145,11 @@ def selftest(rom: bytes, sym: str, tv: str) -> list[str]:
         changed[FREE:FREE + len(code)] = code
         return bytes(changed)
 
-    data = bytearray(rom)
-    data[pages()[0] + 0x80] = 0x60
+    def with_code(page: int) -> bytes:
+        data = bytearray(rom)
+        data[page + 0x80] = 0x60
+        return bytes(data)
+
     problems = []
     # A log command ($80) every frame wants no answer, so no silence.
     log = [0xAB, 0xCD, 0x5A, ONE_WAY, 1, 0x41, (0x5A + ONE_WAY + 1 + 0x41) & 0xFF]
@@ -155,12 +166,15 @@ def selftest(rom: bytes, sym: str, tv: str) -> list[str]:
              and_then(b"\xa2\x20" + SEND)),
             ("a command too soon after one with no answer", "50 ms or less",
              rom.replace(wait, b"\xa9\x01" + wait[2:])),
-            ("code on the command page", "on the channel's pages", bytes(data))):
+            ("code on the command page", f"at ${0xF080 | pages()[0]:04X}, on the pages",
+             with_code(pages()[0])),
+            ("code on an input window", f"at ${0xF080 | windows()[0]:04X}, on the pages",
+             with_code(windows()[0]))):
         found = check(changed, tv)
         if not found or any(said not in problem for problem in found):
             problems.append(f"{what}: check says {found or 'nothing'}")
     if not problems:
-        print(f"channel: 6 faults, each caught for its own reason ({tv})")
+        print(f"channel: 7 faults, each caught for its own reason ({tv})")
     return problems
 
 
@@ -171,10 +185,14 @@ def main() -> int:
     ap.add_argument("--tv", choices=("PAL", "NTSC"), default="PAL")
     args = ap.parse_args()
     rom = args.rom.read_bytes()
-    if args.mode == "check":
-        problems = check(rom, args.tv)
-    else:
-        problems = selftest(rom, args.rom.with_suffix(".sym").read_text(), args.tv)
+    try:
+        if args.mode == "check":
+            problems = check(rom, args.tv)
+        else:
+            problems = selftest(rom, args.rom.with_suffix(".sym").read_text(), args.tv)
+    except emu_check.EmulatorError as e:
+        print(f"channel_check: {e}", file=sys.stderr)
+        return 1
     for problem in problems:
         print(f"FAIL {problem}")
     return 3 if problems else 0

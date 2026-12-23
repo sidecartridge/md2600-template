@@ -47,8 +47,8 @@ printf '60 set vcsromNextChoice 2\n60 set vcsromHandoverAsk 1\n' > build/emu/cap
 emu/emumd2600/tools/mdfw run --tv pal --script build/emu/capture.txt build/emu/app.mdfw
 ```
 
-On the board, with the console running: `swd.py word vcsromNextChoice --set 2`, then
-`swd.py word vcsromHandoverAsk --set 1`.
+On the board, with the console running: `swd.py word vcsromNextChoice --set 2 --elf ELF`,
+then `swd.py word vcsromHandoverAsk --set 1 --elf ELF`.
 
 ## The interface
 
@@ -56,14 +56,14 @@ On the board, with the console running: `swd.py word vcsromNextChoice --set 2`, 
 
 - `channel_start(romSram, 1, true)`: after `romemul_start()` and before the 6507's first command. It
   writes the first seed into the reply page and starts core 1. Only for a ROM that keeps both pages
-  free.
+  and [the input windows](input-windows.md) free, `$F800`-`$FDFF`.
 - `channel_poll()`: on every turn of the main loop. It takes the bytes, runs the commands and
   writes the answers. It does nothing until the channel is started.
 - The commands are the cases of `handle()` in `rp/src/channel.c`. A command of your own is one more
   case, in your app's copy of that file: write in its header what you changed, so that the next copy
   from its source does not lose it.
 
-Read over SWD with `swd.py word NAME`: `vcsromChannelRejects`, stays on the page too short to be a
+Read over SWD with `swd.py word NAME --elf ELF`: `vcsromChannelRejects`, stays on the page too short to be a
 byte; `vcsromChannelPollGapMaxUs` and `vcsromChannelPollWorkMaxUs`, the longest time between two
 polls and the longest poll. Their sum is the longest a command waits for its answer.
 
@@ -77,7 +77,8 @@ polls and the longest poll. Their sum is the longest a command waits for its ans
   vcs-rom-emulator's bench and with the SRAM busy, addresses only passing through the page were taken
   as bytes.
 - **Never a store to the page**: the ROM is driving the bus at the same time.
-- **Both pages free**: no code and no data on `$FC00`-`$FDFF`. The board writes the reply page.
+- **Both pages free**: no code and no data on `$FC00`-`$FDFF`. The board writes the reply page. And
+  `$F800`-`$FBFF` free: a read there is an input.
 - **Send in VBLANK or overscan, before the hand-over's check**: a command cut in two is dropped after
   50 ms, and the next one with it if it comes sooner.
 - **No answer: wait more than 50 ms, then ask again** with the seed read again: 4 frames from one
@@ -107,15 +108,15 @@ All in `make check`, for PAL and NTSC:
 
 1. **The host**: `chancore_test.py` compiles the protocol and feeds it commands of every size and
    byte, garbage, a bad checksum, a gap, a repeated token and an overrun.
-2. **Gopher2600**: `channel_check.py check` takes every read of the command page, the 6507's own
-   included. It needs whole commands with nothing between them, and over 50 ms after one with no
-   answer. `selftest` puts six faults into the ROM, and each must be caught for its own reason. There
-   is no board in this run, so **it never sees the code that runs after an answer**.
-3. **emuMD2600** runs that code, with the board's side (`captured()` in `tests/emu/app_test.py`): the
-   bytes taken must be the demo's 18 a frame and no more, every command answered, and the picture the
-   one of the colours sent. A ROM of your own needs the same count of its bytes. A build whose program
-   sends one stray byte (`emu/stray_byte.c`) must fail: every command is dropped and the screen is
-   black.
+2. **The ROM alone, on Stella**: `channel_check.py check` takes every read of the command page, the
+   6507's own included. It needs whole commands with nothing between them, and over 50 ms after one
+   with no answer. `selftest` puts seven faults into the ROM, and each must be caught for its own
+   reason. There is no board in this run, so **it never sees the code that runs after an answer**.
+3. **The app on emuMD2600** runs that code, with the board's side (`captured()` in
+   `tests/emu/app_test.py`): the bytes taken must be the demo's 18 a frame and no more, every
+   command answered, and the picture the one of the colours sent. A ROM of your own needs the same
+   count of its bytes. A build whose program sends one stray byte (`emu/stray_byte.c`) must fail:
+   every command is dropped and the screen is black.
 
 The emulator gives the board one byte for each read, so it cannot show whether the 300 ns and the
 real address lines do the same. That is checked on the board before a release

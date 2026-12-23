@@ -12,10 +12,11 @@ all of:
   too (MARKPAGE_X is the ROM's MARK_X, MARKPAGE_GO its HANDOVER_GO);
 - the image: the page's bytes with no name empty ($00, or the assembler's
   $FF), so no code and no data;
-- the reads, over FRAMES frames on Gopher2600: the frame mark in its order,
-  once a frame; the go word at most once a frame; no fail mark; no write; no
-  other read, by any of the page's addresses with A12 high ($1Exx to $FExx),
-  nor a dummy one of $FExx, which an index that crosses a page makes;
+- the reads, over FRAMES frames on emuMD2600's Stella, by any of the page's
+  addresses with A12 high ($1Exx to $FExx): the frame mark in its order, once
+  a frame; the go word at most once a frame; no fail mark; no write and no
+  fetch of code; no other read, nor a dummy one, which an index that crosses a
+  page makes; the standard's lines in the last frame;
 - the place: the frame mark on the scanline where VSYNC ends, at the same
   cycle every frame.
 
@@ -37,6 +38,8 @@ REPO = Path(__file__).resolve().parents[2]
 PAGE = 0xE00
 FRAMES = 90        # the hand-over test ROM reads its go word from frame 60 on
 PLACE_FRAMES = 8
+VSYNC = 0x00       # the TIA's
+LINE_CYCLES = 76
 EMPTY = (0x00, 0xFF)
 SELFTEST_FRAMES = 20
 FREE = 0x700       # selftest's code goes here: $F700, free in the ROM
@@ -57,7 +60,7 @@ def symbols(text: str) -> dict[str, int]:
 
 def names(page: dict, sym: dict) -> list[str]:
     problems = []
-    # The board's marks and the ones Gopher2600's checks look for.
+    # The board's marks and the ones emu_check.py looks for.
     for mark, known in (("FRAME", emu_check.FRAME_MARK), ("FAIL", emu_check.FAIL_MARK)):
         if tuple(page.get(f"{mark}_{i}") for i in (1, 2, 3)) != known:
             problems.append(f"markpage.h's {mark} mark is not emu_check.py's")
@@ -86,22 +89,18 @@ def image(page: dict, rom: bytes) -> list[str]:
 
 
 def reads(page: dict, rom: str, tv: str, frames: int) -> list[str]:
-    out = emu_check.run(rom, [f"TRACE ${page_hi:X}E{lo:02X}"
-                              for page_hi in range(1, 16, 2) for lo in range(256)]
-                        + [f"BREAK FRAME {frames}", "RUN", "TV SPEC"])
+    # The trace compares A0-A12, so it has the page's mirrors too, and no
+    # address of the RIOT's or the TIA's.
+    result = emu_check.run(rom, tv, frames, trace_at="1E00-1EFF")
     problems = []
-    spec = re.search(r"current=(\w+)", out)
-    if not spec or spec.group(1) != tv:
-        problems.append(f"TV standard: {spec.group(1) if spec else '?'}")
-    # The trace also matches the RIOT's and the TIA's addresses with the same
-    # low bits: only A12 high is the cartridge.
-    found = [(kind, int(addr, 16) & 0xFFF) for kind, addr in re.findall(
-        r"^(read|write) 0x[0-9a-f]{2} (?:to|from) 0x([0-9a-f]{4})", out, re.M)
-        if int(addr, 16) & 0x1000]
-    writes = [a for kind, a in found if kind == "write"]
-    if writes:
-        problems.append(f"a write to the mark page: ${0xF000 | writes[0]:04X}")
-    read = [a for kind, a in found if kind == "read"]
+    lines = result.report["lines"][-1]
+    if lines != emu_check.LINES[tv]:
+        problems.append(f"frame: {lines} lines, not {emu_check.LINES[tv]} ({tv})")
+    for what, kinds in (("a write to", ("write",)), ("code run from", ("op", "arg"))):
+        found = [a.addr & 0xFFF for a in result.trace if a.kind in kinds]
+        if found:
+            problems.append(f"{what} the mark page: ${0xF000 | found[0]:04X}")
+    read = [a.addr & 0xFFF for a in result.trace if a.kind == "read"]
     stray = sorted(set(read) - set(page.values()))
     if stray:
         problems.append("a read not in markpage.h: " + ", ".join(
@@ -117,25 +116,26 @@ def reads(page: dict, rom: str, tv: str, frames: int) -> list[str]:
         problems.append(f"{count} frame marks in {frames} frames")
     if any(a == b == page["GO"] for a, b in zip(read, read[1:])):
         problems.append("the go word read twice in a frame")
-    if not problems:
-        problems = emu_check.dummy_reads(
-            rom, [], [0xF000 | PAGE | lo for lo in range(256)], frames, read)
-    return problems
+    return problems or emu_check.dummy_reads(
+        result.trace, 0xF000 | PAGE, 0xF000 | PAGE | 0xFF, frames)
 
 
-def place(page: dict, rom: str) -> list[str]:
-    """Each stop: VSYNC written 2, written 0, the mark read; then where the
-    beam is. The first frames are the emulator's own settling."""
-    mark = 0xF000 | page["FRAME_1"]
-    out = emu_check.run(rom, [f"WATCH READ ${mark:04X}", "WATCH WRITE VSYNC"]
-                        + ["RUN", "TV"] * (3 * PLACE_FRAMES))
-    stops = re.findall(r"^watch at 0x([0-9a-f]{4}) [^\n]*?value 0x([0-9a-f]{2})"
-                       r"[^\n]*\nFR=\d+ SL=(\d+) CL=(-?\d+)", out, re.M)
+def place(page: dict, rom: str, tv: str) -> list[str]:
+    """Where the beam is at each read of the mark: after the store that ends
+    VSYNC, on its scanline. The first frames are the emulator's own
+    settling."""
+    mark = 0x1000 | page["FRAME_1"]
+    trace = emu_check.run(rom, tv, PLACE_FRAMES,
+                          trace_at=f"{VSYNC:X},{mark:X}").trace
+    # A read of VSYNC's address is a collision register's.
+    stops = [a for a in trace if a.kind == ("read" if a.addr & 0x1000 else "write")]
     marks = []
-    for (at, value, line, _), (then, _, there, clock) in zip(stops, stops[1:]):
-        if int(then, 16) == mark:
-            after_vsync = int(at, 16) != mark and int(value, 16) & 2 == 0
-            marks.append((after_vsync and line == there, clock))
+    for before, a in zip(stops, stops[1:]):
+        if a.kind == "read":
+            ends_vsync = before.kind == "write" and before.value & 2 == 0
+            same_line = (a.cycle - before.cycle < LINE_CYCLES
+                         and a.clock > before.clock)
+            marks.append((ends_vsync and same_line, a.clock))
     marks = marks[2:]
     if len(marks) < PLACE_FRAMES // 2:
         return [f"the mark's place: seen in {len(marks)} frames only"]
@@ -180,10 +180,10 @@ def selftest(page: dict, rom: bytes, sym: str, tv: str) -> list[str]:
                            tv, SELFTEST_FRAMES)),
         # sta WSYNC, then the mark.
         ("a mark a line late", "not on the scanline where VSYNC ends",
-         lambda run: place(page, run(with_code(b"\x85\x02" + first)))),
+         lambda run: place(page, run(with_code(b"\x85\x02" + first)), tv)),
         # lda FRAMES / lsr / bcc +0: a cycle more in every other frame.
         ("a mark that wanders", "not at the same cycle every frame",
-         lambda run: place(page, run(with_code(b"\xa5\x82\x4a\x90\x00" + first)))),
+         lambda run: place(page, run(with_code(b"\xa5\x82\x4a\x90\x00" + first)), tv)),
     )
     problems = []
     with tempfile.TemporaryDirectory() as folder:
@@ -208,14 +208,19 @@ def main() -> int:
     args = ap.parse_args()
     path = args.rom.resolve()
     page, rom, sym = header(), path.read_bytes(), path.with_suffix(".sym").read_text()
-    if args.mode == "selftest":
-        problems = selftest(page, rom, sym, args.tv)
-    else:
-        problems = names(page, symbols(sym)) + image(page, rom)
-        problems += reads(page, str(path), args.tv, FRAMES) + place(page, str(path))
-        if not problems:
-            print(f"markpage: the frame mark once a frame where VSYNC ends, "
-                  f"nothing else on the page but its names ({args.tv})")
+    try:
+        if args.mode == "selftest":
+            problems = selftest(page, rom, sym, args.tv)
+        else:
+            problems = names(page, symbols(sym)) + image(page, rom)
+            problems += (reads(page, str(path), args.tv, FRAMES)
+                         + place(page, str(path), args.tv))
+            if not problems:
+                print(f"markpage: the frame mark once a frame where VSYNC ends, "
+                      f"nothing else on the page but its names ({args.tv})")
+    except emu_check.EmulatorError as e:
+        print(f"markpage_check: {e}", file=sys.stderr)
+        return 1
     for problem in problems:
         print(f"FAIL {problem}")
     return 3 if problems else 0

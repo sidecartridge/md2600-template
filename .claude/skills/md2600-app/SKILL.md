@@ -60,9 +60,22 @@ When it sends the board anything (`docs/capture.md`; the protocol's bytes:
 - [ ] `app_test.py` counts the bytes the board takes from it: exactly those it means to send.
 - [ ] The 300 ns an address must hold (`channel.c`) left as they are.
 - [ ] The app calls `channel_start()` for it, and for no ROM that uses those pages.
+- [ ] No code and no data on `$F800`-`$FBFF` either, in every bank: the board takes any read there as an
+      input.
 
-A demo's ROM is written here, short, after vcs-rom-emulator's; `capturerom.asm` is the model: a new
-choice in `main.c`, its two headers from the `Makefile`, its checks beside the others.
+When the player controls it (`docs/input-windows.md`):
+
+- [ ] It stores 0 in `SWACNT` at its start.
+- [ ] Once a frame, in VBLANK, before `HANDOVER_CHECK`: SWCHA, the fire buttons, SWCHB, then the frame
+      counter last, each with one `cmp WINDOW_X,x` (`windows.inc`). Never from `WINDOW_X-1`, never a
+      store.
+- [ ] The board reads them with `input_get()` when `frame_poll()` says yes; with `input_staleFrames()`
+      over 2, nothing is held.
+- [ ] `input_check.py` passes on it, for PAL and NTSC, and `app_test.py` sees `vcsromInput.partial` 0
+      and as many sets as frames.
+
+A demo's ROM is written here, short, after vcs-rom-emulator's; `inputrom.asm` and `inputdemo.c` are
+the model: a new choice in `main.c`, its two headers from the `Makefile`, its checks beside the others.
 
 ## The board's work in a frame
 
