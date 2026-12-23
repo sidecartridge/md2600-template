@@ -6,7 +6,7 @@
 #                        PAL headers
 #   make TV=NTSC         the same for NTSC, with the RP's NTSC headers: the
 #                        firmware links both sets and serves the console's
-#   make check           the ROMs and their checks on Gopher2600
+#   make check           the ROMs and their checks on emuMD2600's Stella
 #   make clean
 #
 # From vcs-rom-emulator (github.com/sidecartridge/vcs-rom-emulator)
@@ -132,7 +132,7 @@ check: all $(BDIR)/handrom-othertimer.bin
 	grep -q 'a cartridge read while away: 256' $(BDIR)/check-handrom-read.txt
 	! python3 ../../tools/dev/handover_check.py --tv $(TV) go \
 		$(BDIR)/handrom-wait.bin > $(BDIR)/check-handrom-wait.txt
-	grep -q 'away 0 frames' $(BDIR)/check-handrom-wait.txt \
+	grep -q 'the wait: 1291 cycles' $(BDIR)/check-handrom-wait.txt \
 		&& ! grep -q 'while away' $(BDIR)/check-handrom-wait.txt
 	! python3 ../../tools/dev/handover_check.py --tv $(TV) go \
 		$(BDIR)/handrom-vector.bin > $(BDIR)/check-handrom-vector.txt

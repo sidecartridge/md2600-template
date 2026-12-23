@@ -86,14 +86,14 @@ and its times are measured again before a release.
 
 ## How it is checked
 
-1. **The emulator**: `make check` runs every ROM on Gopher2600 for PAL and for NTSC: every frame has
+1. **The ROM alone**: `make check` runs every ROM on Stella for PAL and for NTSC: every frame has
    the standard's lines. A copy of each build with the other standard's VBLANK timer must fail on
    its line count: 270 lines on NTSC with PAL's timer, 304 on PAL with NTSC's.
 2. **The host**: `tests/host/test_tvsetting.c` (Booster's reading and the app's choice: erased
    flash, a wrong magic, `TV_STANDARD` NTSC, PAL, empty and unknown, random entries after the last
    key) and `tests/host/test_tvfigures.py` (the
    board's line counts against the ROM's).
-3. **emuMD2600**: `make emu-check` runs the app in a console of each standard: the standard served
+3. **The app on emuMD2600**: `make emu-check` runs it in a console of each standard: the standard served
    is the setting's, also when it is not the console's, and PAL when it is absent, empty or unknown;
    the lines and the picture are those of the ROM run alone. A build that always serves PAL must
    fail. It shows no timing.
@@ -101,5 +101,5 @@ and its times are measured again before a release.
    serves the PAL ROM when the setting is absent (`vcsromTvStandard` 0, the served 4 KB read back
    over SWD equals `hand_rom`); a temporary build forcing NTSC serves `hand_ntsc_rom`.
 5. **The console**: one cold power-on in a PAL console, with the earlier reader: the green screen,
-   50 frame marks a second, no fail mark, `vcsromTvStandard` 0. **NTSC is checked on the emulators
+   50 frame marks a second, no fail mark, `vcsromTvStandard` 0. **NTSC is checked on the emulator
    and the bench only**: no NTSC console has run this app yet.

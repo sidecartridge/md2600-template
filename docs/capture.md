@@ -107,15 +107,15 @@ All in `make check`, for PAL and NTSC:
 
 1. **The host**: `chancore_test.py` compiles the protocol and feeds it commands of every size and
    byte, garbage, a bad checksum, a gap, a repeated token and an overrun.
-2. **Gopher2600**: `channel_check.py check` takes every read of the command page, the 6507's own
-   included. It needs whole commands with nothing between them, and over 50 ms after one with no
-   answer. `selftest` puts six faults into the ROM, and each must be caught for its own reason. There
-   is no board in this run, so **it never sees the code that runs after an answer**.
-3. **emuMD2600** runs that code, with the board's side (`captured()` in `tests/emu/app_test.py`): the
-   bytes taken must be the demo's 18 a frame and no more, every command answered, and the picture the
-   one of the colours sent. A ROM of your own needs the same count of its bytes. A build whose program
-   sends one stray byte (`emu/stray_byte.c`) must fail: every command is dropped and the screen is
-   black.
+2. **The ROM alone, on Stella**: `channel_check.py check` takes every read of the command page, the
+   6507's own included. It needs whole commands with nothing between them, and over 50 ms after one
+   with no answer. `selftest` puts six faults into the ROM, and each must be caught for its own
+   reason. There is no board in this run, so **it never sees the code that runs after an answer**.
+3. **The app on emuMD2600** runs that code, with the board's side (`captured()` in
+   `tests/emu/app_test.py`): the bytes taken must be the demo's 18 a frame and no more, every
+   command answered, and the picture the one of the colours sent. A ROM of your own needs the same
+   count of its bytes. A build whose program sends one stray byte (`emu/stray_byte.c`) must fail:
+   every command is dropped and the screen is black.
 
 The emulator gives the board one byte for each read, so it cannot show whether the 300 ns and the
 real address lines do the same. That is checked on the board before a release

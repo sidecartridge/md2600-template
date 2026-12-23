@@ -1,7 +1,7 @@
 # Building on the SidecarTridge VCS board
 
 Copied from vcs-rom-emulator (github.com/sidecartridge/vcs-rom-emulator),
-`docs/building-on-the-board.md` at commit `e8574f6`, unchanged.
+`docs/building-on-the-board.md` at commit `3ad0d6d`, unchanged.
 
 The compact form of this repository's documentation, for a repository that builds on the board:
 a Booster, a microfirmware, an app, for the Atari 2600 first. Such a repository carries this
@@ -213,11 +213,11 @@ never logged.
 tools/dev/flash.sh release [OPTIONS]         # build, flash through the Debug Probe, verify
 tools/dev/flash.sh release --build-only      # build only
 make -C target/atari2600                     # the 6502 side and the RP's headers
-make -C target/atari2600 check               # the documents, then every ROM on Gopher2600
+make -C target/atari2600 check               # the documents, then every ROM on Stella
 ```
 
 A change is checked on the host (the board's portable C compiled for the Mac), on the emulator
-(Gopher2600: the 2600 program, PAL and NTSC), on the bench (the board out of the console, timing
+(Stella: the 2600 program, PAL and NTSC), on the bench (the board out of the console, timing
 its own lookups) and in the console (read over SWD with no halt). A change to the bus is benched
 before and after and run in the console before it is committed.
 

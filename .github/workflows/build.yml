@@ -3,8 +3,9 @@ name: Build
 # On a pull request: the host tests, the known bugs, and the firmware's
 # release and debug builds, as `make check` runs them. The rest of
 # `make check` stays on the developer's computer: the 2600 programs' checks
-# need the Atari 2600 toolkit's DASM and the Gopher2600 emulator, the app's
-# need emuMD2600's Stella built, the lint needs clang-tidy, and the documents' check reads the full history.
+# need the Atari 2600 toolkit's DASM and emuMD2600's Stella built, the app's
+# need that Stella, the lint needs clang-tidy, and the documents' check reads
+# the full history.
 #
 # From rp2350-booster-bootloader (github.com/sidecartridge/rp2350-booster-bootloader)
 # .github/workflows/build.yml at commit 9076077 (unchanged at 417a118).

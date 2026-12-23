@@ -65,8 +65,8 @@ Measured on this firmware on 2026-12-20:
 
 The levels are in [How a change is checked](verification.md).
 
-1. **The emulators**: the ROM's checks on Gopher2600, and the app serving it on emuMD2600, for PAL
-   and NTSC, in `make check`. Neither shows whether the app serves in time.
+1. **The emulator**: the ROM alone on emuMD2600's Stella, and the app serving it on emuMD2600, for
+   PAL and NTSC, in `make check`. Neither shows whether the app serves in time.
 2. **The bench**, the board out of the console: `swd.py bench --not-in-console` (every byte right,
    and how fast); `boot_harness.py --boots 10` (the time to serve); with
    `VCSROM_BOOT_TRACE=1 tools/dev/flash.sh release`, `boottrace.py ELF` (the boot's steps and the

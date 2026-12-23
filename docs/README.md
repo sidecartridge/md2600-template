@@ -27,7 +27,7 @@ RP2350B, launched by Booster. These pages say how to set up, build, flash and ch
 ## Setting up, building, flashing and checking
 
 The repository and its submodules (`pico-sdk` 2.3.1, `pico-extras` sdk-2.3.1, `fatfs-sdk`
-v3.6.2, `emu/emumd2600` v1.1.0), and the SDK's own libraries:
+v3.6.2, `emu/emumd2600` v1.2.1), and the SDK's own libraries:
 
 ```sh
 git clone https://github.com/sidecartridge/md2600-template.git
@@ -49,8 +49,8 @@ tools/dev/flash.sh debug
 python3 tools/dev/swd.py word vcsromHeartbeat
 ```
 
-Check everything this computer can check (the host tests, the 2600 programs on Gopher2600 and the
-app on emuMD2600 for PAL and NTSC, both builds and their lint, the documents). The first line
+Check everything this computer can check (the host tests, the 2600 programs and the app
+on emuMD2600 for PAL and NTSC, both builds and their lint, the documents). The first line
 builds emuMD2600's Stella, once for the computer, in some minutes:
 
 ```sh

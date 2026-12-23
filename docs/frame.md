@@ -136,10 +136,10 @@ All in `make check`, for PAL and NTSC:
    frames, the loop away for part of a frame, for one, for several and for more than the watcher
    holds, the limit to the microsecond, an interrupt inside the call, a console switched
    off and on, the timer's wrap.
-2. **Gopher2600**: `markpage_check.py check`: the ROM's names against `markpage.h`; no code or data on
+2. **The ROM alone, on Stella**: `markpage_check.py check`: the ROM's names against `markpage.h`; no code or data on
    the page; over 90 frames, every read of it, the ones an index makes included; the mark where
    VSYNC ends, at the same cycle. `selftest` puts eight faults into the ROM, and each must be caught for its own reason.
-3. **emuMD2600**: the app counts as many frames as the ROM did in its own RAM, misses none and
+3. **The app on emuMD2600** counts as many frames as the ROM did in its own RAM, misses none and
    measures the standard's length (20,056 µs on PAL, 16,688 on NTSC). A build whose loop stops for
    25 ms at each mark (`emu/blocking_loop.c`) must fail, on its missed frames.
 

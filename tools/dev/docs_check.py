@@ -67,7 +67,6 @@ ALLOWED: dict[str, str] = {
     "rp.elf": "build output (flash.sh)",
     "tools/dev/logs/": "logs (the tools)",
     "../pico/openocd/src/openocd": "OpenOCD, built beside the repository",
-    "~/go/bin/gopher2600": "the emulator, built on the host",
     "release/vX.Y.Z": "the release branches' pattern",
     "dist/": "build output (build.sh)",
     "vX.Y.Z": "the release branches' pattern",

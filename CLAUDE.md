@@ -31,9 +31,9 @@ serves the one Booster's `TV_STANDARD` setting names (PAL when absent), read in 
 serving. `./build.sh` makes
 the UF2 and the descriptor in `dist/`; `make deploy` sends the DEV APP's build to Booster over Wi-
 Fi. It keeps the `vcsrom*` names the tools taken from vcs-rom-emulator read. `target/atari2600`
-holds the 2600 programs, the hand-over test ROM and the demos', checked on Gopher2600 for PAL and
+holds the 2600 programs, the hand-over test ROM and the demos', checked on Stella for PAL and
 NTSC; their headers are in `rp/src/include`. `mdfw.ini`, `emu/` and `tests/emu` run the app itself
-on emuMD2600 (a submodule pinned to v1.1.0), with no board. One demo, the capture; no menu.
+on emuMD2600 (a submodule pinned to v1.2.1), with no board. One demo, the capture; no menu.
 
 ## Building and checking
 
