@@ -35,8 +35,10 @@ Every ROM must be able to hand the console over (`docs/hand-over.md`):
 - [ ] The go word (`$FEF4`) is free in the bank its program checks from.
 - [ ] Its stack and its RAM stay off `$E0`-`$EF`.
 - [ ] Nothing at `$1FF0`: no reset code, no hotspot (not JANE, F0 or E0).
-- [ ] The routine's 16 bytes in one page (`HANDOVER_ROUTINE` refuses otherwise).
-- [ ] `handover_check.py stay` and `go` pass on it, for PAL and NTSC.
+- [ ] The routine's 16 bytes in one page: `align 16` before `HANDOVER_ROUTINE`, which refuses
+      otherwise.
+- [ ] `handover_check.py agree` and `$(HANDOVER_STAY) stay` (`target/atari2600/Makefile`) pass on it,
+      for PAL and NTSC, and `app_test.py` hands over from it.
 
 And follow the frame (`docs/frame.md`):
 
@@ -46,6 +48,21 @@ And follow the frame (`docs/frame.md`):
       named there first.
 - [ ] Its image holds a valid first frame.
 - [ ] `markpage_check.py check` passes on it, for PAL and NTSC.
+
+When it sends the board anything (`docs/capture.md`; the protocol's bytes:
+`docs/building-on-the-board.md`, "The command channel"):
+
+- [ ] Every byte by `cmp $FD00,x`, in VBLANK or overscan, before `HANDOVER_CHECK`.
+- [ ] No code and no data on `$FC00`-`$FDFF`; no store there; no index that can cross into it.
+- [ ] No answer: over 50 ms of silence before asking again.
+- [ ] `channel_check.py check` passes on it, for PAL and NTSC. It runs with no board and sees only the
+      commands with no answer.
+- [ ] `app_test.py` counts the bytes the board takes from it: exactly those it means to send.
+- [ ] The 300 ns an address must hold (`channel.c`) left as they are.
+- [ ] The app calls `channel_start()` for it, and for no ROM that uses those pages.
+
+A demo's ROM is written here, short, after vcs-rom-emulator's; `capturerom.asm` is the model: a new
+choice in `main.c`, its two headers from the `Makefile`, its checks beside the others.
 
 ## The board's work in a frame
 

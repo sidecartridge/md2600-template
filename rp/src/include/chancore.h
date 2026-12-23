@@ -19,8 +19,7 @@
  * CHANCORE_ONE_WAY get no reply.
  *
  * From vcs-rom-emulator (github.com/sidecartridge/vcs-rom-emulator)
- * rp/src/include/chancore.h at commit 154da13, unchanged. Here for the
- * bench's results (benchtest.h), until the command channel comes.
+ * rp/src/include/chancore.h at commit b2e657c, unchanged.
  */
 
 #ifndef CHANCORE_H

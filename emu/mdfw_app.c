@@ -24,3 +24,4 @@ const mdfw_app_t mdfw_app = {
 
 // benchtest.c drives and times the pins.
 void bench_poll(const RomemulEntry* rom) { (void)rom; }
+void bench_setChannel(bool enabled) { (void)enabled; }

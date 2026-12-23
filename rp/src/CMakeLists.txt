@@ -70,13 +70,15 @@ add_executable(${PROJECT_NAME}
         benchtest.c
         startup.c
         frame.c
+        channel.c
+        chancore.c
         handover.c
         keptword.c
         tvsetting.c
 )
 # The hand-over (handover.h): the bench's pulses for it (benchtest.c) are a
 # PWM slice's; the change of image is a reboot through the watchdog.
-target_compile_definitions(${PROJECT_NAME} PRIVATE VCSROM_HANDOVER=1)
+target_compile_definitions(${PROJECT_NAME} PRIVATE VCSROM_HANDOVER=1 VCSROM_CHANNEL=1)
 pico_generate_pio_header(${PROJECT_NAME} ${CMAKE_CURRENT_LIST_DIR}/romemul.pio)
 if(_BOOT_TRACE)
     target_sources(${PROJECT_NAME} PRIVATE boottrace.c)
@@ -122,6 +124,7 @@ target_include_directories(${PROJECT_NAME} PRIVATE ${CMAKE_CURRENT_LIST_DIR})
 
 target_link_libraries(${PROJECT_NAME} PRIVATE
         pico_stdlib
+        pico_multicore
         hardware_watchdog
         hardware_pio
         hardware_dma
