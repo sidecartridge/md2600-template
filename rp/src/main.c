@@ -38,6 +38,9 @@
 #include "include/hand_firmware.h"
 #include "include/hand_ntsc_firmware.h"
 #include "include/handover.h"
+#include "include/input_firmware.h"
+#include "include/input_ntsc_firmware.h"
+#include "include/inputdemo.h"
 #include "include/keptword.h"
 #include "include/poweron.h"
 #include "include/romemul.h"
@@ -63,17 +66,22 @@ enum {
   CHOICE_GREEN = 0,    // the hand-over test ROM (handrom.asm), as built
   CHOICE_BLUE = 1,     // the same ROM, its colour patched before serving
   CHOICE_CAPTURE = 2,  // the capture's demo (capturerom.asm): docs/capture.md
-  CHOICES = 3,
+  CHOICE_INPUT = 3,    // the input windows' (inputrom.asm):
+                       // docs/input-windows.md
+  CHOICES = 4,
 };
 static const uint8_t* const servedRoms[CHOICES][TV_STANDARDS] = {
     [CHOICE_GREEN] = {[TV_PAL] = hand_rom, [TV_NTSC] = hand_ntsc_rom},
     [CHOICE_BLUE] = {[TV_PAL] = hand_rom, [TV_NTSC] = hand_ntsc_rom},
     [CHOICE_CAPTURE] = {[TV_PAL] = capture_rom, [TV_NTSC] = capture_ntsc_rom},
+    [CHOICE_INPUT] = {[TV_PAL] = input_rom, [TV_NTSC] = input_ntsc_rom},
 };
 static_assert(HAND_ROM_SIZE == ROMEMUL_ROM_SIZE &&
                   HAND_NTSC_ROM_SIZE == ROMEMUL_ROM_SIZE &&
                   CAPTURE_ROM_SIZE == ROMEMUL_ROM_SIZE &&
-                  CAPTURE_NTSC_ROM_SIZE == ROMEMUL_ROM_SIZE,
+                  CAPTURE_NTSC_ROM_SIZE == ROMEMUL_ROM_SIZE &&
+                  INPUT_ROM_SIZE == ROMEMUL_ROM_SIZE &&
+                  INPUT_NTSC_ROM_SIZE == ROMEMUL_ROM_SIZE,
               "a ROM must be 4 KB");
 
 // The blue, in each standard's palette, and where it goes: the operand of
@@ -264,8 +272,9 @@ int main(void) {
 
   if (!vcsromLive) startup_fail(STARTUP_NO_ENGINE);
   // Before the 6507's first command: the reply page's seed, and core 1 at the
-  // capture. Only for a ROM that keeps the channel's pages free.
-  if (vcsromChoice == CHOICE_CAPTURE) {
+  // capture. Only for a ROM that keeps the channel's pages and the input
+  // windows free.
+  if (vcsromChoice == CHOICE_CAPTURE || vcsromChoice == CHOICE_INPUT) {
     bench_setChannel(channel_start(romSram, 1U, true));
   }
   captureFirstAddresses(FIRST_ADDRS_WAIT_US);
@@ -313,9 +322,11 @@ int main(void) {
     vcsromHeartbeat++;
     bench_poll(romSram);
     if (frame_poll()) {
-      // A screen's work goes here (frame.h): these ROMs draw their own.
+      // A screen's work goes here (frame.h). The other ROMs draw their own.
+      if (vcsromChoice == CHOICE_INPUT) inputdemo_frame(romSram, standard);
     }
-    channel_poll();  // the bytes the 6507 sent; nothing until it is started
+    // What the 6507 sent, commands and inputs; nothing until it is started.
+    channel_poll();
     if (vcsromBackToBooster != 0) {
       vcsromBackToBooster = 0;
       DPRINTF("back to Booster\n");

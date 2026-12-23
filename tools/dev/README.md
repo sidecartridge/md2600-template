@@ -28,6 +28,8 @@ changed or "unchanged".
 | `../../cmake/build_id.cmake` | vcs-rom-emulator `cmake/` | `e8574f6` | only the `+debug` suffix |
 | `../release_check.sh` | md-testrom `tools/` | `e7e0210` | the planning names this repository's `CLAUDE.md` lists |
 | `chancore_test.py` | vcs-rom-emulator `tools/dev/` | `b2e657c` | unchanged |
+| `input_check.py` | vcs-rom-emulator `tools/dev/` | `3ad0d6d` | unchanged |
+| `windows_check.py` | vcs-rom-emulator `tools/dev/` | `3ad0d6d` | compares the channel's pages with `capturerom.asm`'s |
 | `markpage_check.py`, `channel_check.py` | written here, on `emu_check.py`'s run of Stella | | |
 | `../uf2_check.py` | written here, from rp2350-booster-bootloader's account of its copy into the app slot | | |
 | `../../build.sh`, `../../desc/app.json` | md-framebuffer-template | `35c7ef0` | the shape: its arguments, `dist/`, the MD5, the descriptor's placeholders |
@@ -221,7 +223,9 @@ Each 2600 program is assembled with DASM through `vcs2600`, written as the heade
 compiles (`rp/src/include/`, PAL), and run on emuMD2600's Stella with no window and no board: a pass or a fail, and
 the builds that must fail fail for their own reason. `handover_check.py` runs the hand-over test
 ROM (`stay` and `go`), `markpage_check.py` its use of [the mark page](../../docs/frame.md),
-`channel_check.py` [what a ROM sends the board](../../docs/capture.md);
+`channel_check.py` [what a ROM sends the board](../../docs/capture.md), `input_check.py`
+[the inputs it sends](../../docs/input-windows.md), `windows_check.py` that both sides name the same
+pages;
 `emu_check.py` is what they run Stella with.
 
 ## The app on emuMD2600
@@ -236,7 +240,7 @@ emu/emumd2600/tools/mdfw run --tv ntsc --headless --frames 300 --screenshot last
 the stand-ins for what is left out. `tests/emu/app_test.py` runs it: what it serves in each
 standard and from each setting, the hand-over into the app and back to Booster, the refusals to
 start, and the builds that must fail (`emu/always_pal.c`,
-`emu/blocking_loop.c`, `emu/stray_byte.c`). A variable listed in `mdfw.ini` is in a
+`emu/blocking_loop.c`, `emu/stray_byte.c`, `emu/crossing_index.c`). A variable listed in `mdfw.ini` is in a
 run's report, and a script sets it (`--script`), as `swd.py word NAME --set` does on the board. The
 options, the scripts and the films are in
 [emuMD2600's guide](https://github.com/sidecartridge/emuMD2600/blob/v1.2.1/docs/GUIDE.md). A run

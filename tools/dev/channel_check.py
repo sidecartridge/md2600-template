@@ -10,7 +10,8 @@ so the code that runs only after an answer is not seen here.
 tests/emu/app_test.py counts the bytes of a run with the board's side. It needs
 all of:
 
-- the image: no code and no data on the command page and the reply page;
+- the image: no code and no data on the command page, the reply page and the
+  input windows, which the board captures with them;
 - no write to either and no fetch of code, and no dummy read of the command
   page, which an index that crosses a page makes: the board would take it as a
   byte;
@@ -37,7 +38,7 @@ from pathlib import Path
 
 import emu_check
 
-HEADER = Path(__file__).resolve().parents[2] / "rp/src/include/channel.h"
+INCLUDE = Path(__file__).resolve().parents[2] / "rp/src/include"
 FRAMES = 40
 FRAME_MS = {"PAL": 312 * 76 / 1182.298, "NTSC": 262 * 76 / 1193.182}
 SILENCE_MS = 50          # chancore.h's CHANCORE_GAP_US
@@ -51,9 +52,15 @@ FREE = 0x700             # selftest's code goes here: $F700, free in the ROM
 
 def pages() -> tuple[int, int]:
     """The command page and the reply page, A0-A11 of their first byte."""
-    text = HEADER.read_text()
+    text = (INCLUDE / "channel.h").read_text()
     return tuple(int(re.search(rf"define VCSROM_CHANNEL_{name}_PAGE 0x(\w+)U",
                                text).group(1), 16) for name in ("COMMAND", "REPLY"))
+
+
+def windows() -> list[int]:
+    """The input windows, A0-A11 of their first byte."""
+    return [int(page, 16) << 8 for page in re.findall(
+        r"define WINDOW_\w+_PAGE 0x(\w)U", (INCLUDE / "windows.h").read_text())]
 
 
 def commands(sent: list[int], when: list[int], seed: int, tv: str) -> list[str]:
@@ -84,8 +91,8 @@ def commands(sent: list[int], when: list[int], seed: int, tv: str) -> list[str]:
 
 def check(rom: bytes, tv: str) -> list[str]:
     command, reply = pages()
-    problems = [f"code or data at ${0xF000 | a:04X}, on the channel's pages"
-                for page in (command, reply) for a in range(page, page + 0x100)
+    problems = [f"code or data at ${0xF000 | a:04X}, on the pages the board captures"
+                for page in (command, reply, *windows()) for a in range(page, page + 0x100)
                 if rom[a] not in EMPTY][:1]
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder) / "rom.bin"
@@ -138,8 +145,11 @@ def selftest(rom: bytes, sym: str, tv: str) -> list[str]:
         changed[FREE:FREE + len(code)] = code
         return bytes(changed)
 
-    data = bytearray(rom)
-    data[pages()[0] + 0x80] = 0x60
+    def with_code(page: int) -> bytes:
+        data = bytearray(rom)
+        data[page + 0x80] = 0x60
+        return bytes(data)
+
     problems = []
     # A log command ($80) every frame wants no answer, so no silence.
     log = [0xAB, 0xCD, 0x5A, ONE_WAY, 1, 0x41, (0x5A + ONE_WAY + 1 + 0x41) & 0xFF]
@@ -156,12 +166,15 @@ def selftest(rom: bytes, sym: str, tv: str) -> list[str]:
              and_then(b"\xa2\x20" + SEND)),
             ("a command too soon after one with no answer", "50 ms or less",
              rom.replace(wait, b"\xa9\x01" + wait[2:])),
-            ("code on the command page", "on the channel's pages", bytes(data))):
+            ("code on the command page", f"at ${0xF080 | pages()[0]:04X}, on the pages",
+             with_code(pages()[0])),
+            ("code on an input window", f"at ${0xF080 | windows()[0]:04X}, on the pages",
+             with_code(windows()[0]))):
         found = check(changed, tv)
         if not found or any(said not in problem for problem in found):
             problems.append(f"{what}: check says {found or 'nothing'}")
     if not problems:
-        print(f"channel: 6 faults, each caught for its own reason ({tv})")
+        print(f"channel: 7 faults, each caught for its own reason ({tv})")
     return problems
 
 

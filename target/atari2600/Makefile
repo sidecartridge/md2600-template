@@ -41,6 +41,8 @@ BDIR = build/ntsc
 HAND_HEADER = ../../rp/src/include/hand_ntsc_firmware.h
 CAPTURE_HEADER = ../../rp/src/include/capture_ntsc_firmware.h
 CAPTURE_NAME = capture_ntsc_rom
+INPUT_HEADER = ../../rp/src/include/input_ntsc_firmware.h
+INPUT_NAME = input_ntsc_rom
 HAND_NAME = hand_ntsc_rom
 OTHER_VBLANK_TIM = 52
 OTHER_TIMER_LINES = 270
@@ -50,6 +52,8 @@ BDIR = build/pal
 HAND_HEADER = ../../rp/src/include/hand_firmware.h
 CAPTURE_HEADER = ../../rp/src/include/capture_firmware.h
 CAPTURE_NAME = capture_rom
+INPUT_HEADER = ../../rp/src/include/input_firmware.h
+INPUT_NAME = input_rom
 HAND_NAME = hand_rom
 OTHER_VBLANK_TIM = 43
 OTHER_TIMER_LINES = 304
@@ -71,7 +75,8 @@ HANDOVER_STAY = python3 -c "import sys; sys.path.insert(0, '../../tools/dev'); \
 
 .PHONY: all clean check
 all: $(BDIR)/handrom.bin $(HANDROM_VARIANTS:%=$(BDIR)/handrom-%.bin) \
-		$(HAND_HEADER) $(BDIR)/capturerom.bin $(CAPTURE_HEADER)
+		$(HAND_HEADER) $(BDIR)/capturerom.bin $(CAPTURE_HEADER) \
+		$(BDIR)/inputrom.bin $(BDIR)/inputrom-cross.bin $(INPUT_HEADER)
 
 $(BDIR):
 	mkdir -p $@
@@ -106,6 +111,18 @@ $(BDIR)/capturerom.bin: src/capturerom.asm src/handover.inc | $(BDIR)
 
 $(CAPTURE_HEADER): $(BDIR)/capturerom.bin firmware.py
 	python3 firmware.py $< $@ $(CAPTURE_NAME)
+
+# The input windows' demo (src/inputrom.asm), its header, and the build that
+# sends through an index that crosses a page, which input_check.py must refuse.
+INPUTROM_SOURCES = src/inputrom.asm src/handover.inc src/windows.inc
+$(BDIR)/inputrom-cross.bin: INPUTROM_FLAGS = -DBREAK_CROSS=1
+$(BDIR)/inputrom.bin $(BDIR)/inputrom-cross.bin: $(INPUTROM_SOURCES) | $(BDIR)
+	$(VCS2600) dasm src/inputrom.asm $(DASM_INCLUDES) -Isrc $(TV_FLAGS) \
+		$(INPUTROM_FLAGS) -f3 -o$@ -l$(@:.bin=.lst) -s$(@:.bin=.sym) \
+		> $(@:.bin=.log) || { cat $(@:.bin=.log); exit 1; }
+
+$(INPUT_HEADER): $(BDIR)/inputrom.bin firmware.py
+	python3 firmware.py $< $@ $(INPUT_NAME)
 
 # The mistake a developer makes first: a frame's timer from the other
 # standard. A copy of the ROM with the other standard's VBLANK timer patched
@@ -146,6 +163,15 @@ check: all $(BDIR)/handrom-othertimer.bin
 	python3 ../../tools/dev/markpage_check.py --tv $(TV) check $(BDIR)/capturerom.bin
 	python3 ../../tools/dev/channel_check.py --tv $(TV) check $(BDIR)/capturerom.bin
 	python3 ../../tools/dev/channel_check.py --tv $(TV) selftest $(BDIR)/capturerom.bin
+	python3 ../../tools/dev/windows_check.py
+	python3 ../../tools/dev/handover_check.py agree $(BDIR)/inputrom.sym
+	$(HANDOVER_STAY) --tv $(TV) stay $(BDIR)/inputrom.bin
+	python3 ../../tools/dev/markpage_check.py --tv $(TV) check $(BDIR)/inputrom.bin
+	python3 ../../tools/dev/input_check.py --tv $(TV) $(BDIR)/inputrom.bin
+	! python3 ../../tools/dev/input_check.py --tv $(TV) \
+		$(BDIR)/inputrom-cross.bin > $(BDIR)/check-inputrom-cross.txt
+	grep -q 'dummy reads of $$FA' $(BDIR)/check-inputrom-cross.txt \
+		|| { cat $(BDIR)/check-inputrom-cross.txt; exit 1; }
 	@echo "check: with the other standard's VBLANK timer the $(TV) frame has"
 	@echo "       $(OTHER_TIMER_LINES) lines, and the check fails: a frame's timers are the standard's"
 	@echo "check: the hand-over test ROM stays and goes as the contract says, and"

@@ -85,7 +85,7 @@ while (true) {
 }
 ```
 
-Read over SWD with `swd.py word NAME`, with the console running:
+Read over SWD with `swd.py word NAME --elf ELF`, with the console running:
 
 | Name | What |
 | --- | --- |

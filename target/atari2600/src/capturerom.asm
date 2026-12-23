@@ -224,10 +224,13 @@ HandoverGo
         align 16                ; the routine's 16 bytes in one page
         HANDOVER_ROUTINE
 
-        IF . > REPLY_SEED
-          ECHO "the code runs into the channel's pages at", .
+        IF . > $F800
+          ECHO "the code runs into the pages the board captures at", .
           ERR
         ENDIF
+
+        org $F800               ; the input windows (windows.inc), which the
+        ds $400, 0              ; board takes too: no code and no data
 
         org $FC00               ; the board's answers, then the command page:
         ds $200, 0              ; no code and no data

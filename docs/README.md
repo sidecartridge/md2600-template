@@ -17,6 +17,8 @@ RP2350B, launched by Booster. These pages say how to set up, build, flash and ch
   signal each other, and when the board may change what the 2600 reads.
 - [The capture](capture.md): how the 2600 sends the board a byte by reading an address, and gets
   an answer; its demo.
+- [The input windows](input-windows.md): the joysticks, the fire buttons and the console's switches,
+  a set a frame; its demo.
 - [PAL and NTSC](pal-and-ntsc.md): one app for both consoles: both builds of every ROM, the
   console's standard read from Booster's settings before serving, and how each is checked.
 - [The app under Booster](booster.md): the power-on check, the way back, the UF2, the

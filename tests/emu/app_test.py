@@ -5,11 +5,11 @@ standard's ROM, hands the console over and refuses to start as it should.
     make emu-check
 
 builds mdfw.ini's .mdfw and runs it in emuMD2600's Stella with no window, for
-PAL and NTSC, then three builds with one fault each, which must fail:
+PAL and NTSC, then four builds with one fault each, which must fail:
 emu/always_pal.c the NTSC check, emu/blocking_loop.c the frames' one,
-emu/stray_byte.c the capture's. Exit 0 when every check passes. A pass says
-nothing about timing, nor about the bus engine, which is emuMD2600's model
-(docs/verification.md).
+emu/stray_byte.c the capture's, emu/crossing_index.c the inputs'. Exit 0 when
+every check passes. A pass says nothing about timing, nor about the bus engine,
+which is emuMD2600's model (docs/verification.md).
 
 Started from emuMD2600 (github.com/sidecartridge/emuMD2600)
 tests/md2600-template/template_test.py at v1.0.0, GPL-3.0-or-later; its
@@ -37,6 +37,7 @@ APP = os.path.join(OUT, "app.mdfw")
 FAULTY = os.path.join(OUT, "always-pal.mdfw")
 BLOCKING = os.path.join(OUT, "blocking-loop.mdfw")
 STRAY = os.path.join(OUT, "stray-byte.mdfw")
+CROSSING = os.path.join(OUT, "crossing-index.mdfw")
 UUID = re.search(r"^uuid = (\S+)", open(INI).read(), re.M).group(1)
 
 # The standards: vcsromTvStandard, the lines of a frame, the frame marks a
@@ -55,6 +56,28 @@ RAINBOW = {
 BANDS = 12
 VISIBLE_LINES = {"pal": 228, "ntsc": 192}
 TO_CAPTURE = "60 set vcsromNextChoice 2\n60 set vcsromHandoverAsk 1\n"
+INPUT = 3  # main.c's CHOICE_INPUT
+TO_INPUT = "60 set vcsromNextChoice 3\n60 set vcsromHandoverAsk 1\n"
+# inputrom.asm's picture: the lines above, of a band, and below; and
+# inputdemo.c's colours, one a group of five bands.
+INPUT_LINES = {"pal": (24, 12, 12), "ntsc": (12, 10, 18)}
+INPUT_COLOURS = {"pal": (0x66, 0xD6, 0x56), "ntsc": (0x46, 0x86, 0xC6)}
+INPUT_OFF = 0x02
+# Each input alone, for 3 frames; the switches are left as Stella starts them,
+# colour and both difficulties B.
+WALK = ["p0 right", "p0 left", "p0 down", "p0 up", "p0 fire", "p0",
+        "p1 right", "p1 left", "p1 down", "p1 up", "p1 fire", "p1",
+        "console reset", "console select", "console", "tv bw", "tv color",
+        "difficulty0 a", "difficulty0 b", "difficulty1 a", "difficulty1 b"]
+# What is held at the end, SWCHA, FIRE, SWCHB (but its unused bits), and the
+# bands lit, from the top.
+HELD = {
+    "pal": (["p0 up fire", "p1 down", "tv bw", "console select"],
+            (0xED, 0x40, 0x01), {3, 4, 7, 11, 12, 13, 14}),
+    "ntsc": (["p0 right", "p1 up left fire", "difficulty0 a", "console reset"],
+             (0x7A, 0x80, 0x4A), {0, 6, 8, 9, 10, 14}),
+}
+SWCHB_BITS = 0xCB
 RUN_APP, SELECT_HELD, NO_SETTINGS = 0, 1, 3  # poweron_reason_t
 NO_BOOSTER = 1  # STARTUP_NO_BOOSTER
 JUMPED_TO_BOOSTER, STOPPED = 10, 6  # mdfw run's exit statuses
@@ -194,28 +217,37 @@ def captured(tmp, name, what, standard):
     assert stats["checksum"] == 0, "wrong checksums, $84 (SHOWN) $%02X" % j["ram"][4]
     assert stats == {"bytes": (6 + BANDS) * sent, "frames": sent, "answered": sent,
                      "checksum": 0, "gaps": 0, "overruns": 0}, (stats, sent)
+    reads = [v["vcsromInput.reads[%d]" % i] for i in range(4)]
+    assert reads == [0] * 4, "reads of the input windows, which it does not send: %s" % reads
     assert set(j["lines"][-100:]) == {standard[2]}, j["lines"]
     assert png(shot) == rainbow(tmp, name + "-rom", standard, sent), \
         "not the colours sent, in their bands"
 
 
 def rainbow(tmp, name, standard, sent):
-    """The picture the capture's demo must show after `sent` frames, made
-    without its ROM: each band's lines are those of the hand-over test ROM,
-    one colour from the first visible line to the last."""
+    """The picture the capture's demo must show after `sent` frames."""
     first = sent // 4 % BANDS  # every 4 frames the bands move up one
     colours = RAINBOW[standard[0]]
-    out, lit = bytearray(), None
-    for band, colour in enumerate(colours[first:] + colours[:first]):
-        width, height, pixels = rom(tmp, name, standard, standard[0], colour, count=60)[1]
-        row = width * 3
-        if lit is None:
-            out = bytearray(pixels)
-            lit = [y for y in range(height) if max(pixels[y * row:(y + 1) * row]) > 16]
-            assert len(lit) == VISIBLE_LINES[standard[0]], len(lit)
-        tall = len(lit) // BANDS
-        for y in lit[band * tall:(band + 1) * tall]:
-            out[y * row:(y + 1) * row] = pixels[y * row:(y + 1) * row]
+    tall = VISIBLE_LINES[standard[0]] // BANDS
+    return drawn(tmp, name, standard, [(c, tall) for c in colours[first:] + colours[:first]])
+
+
+def drawn(tmp, name, standard, rows):
+    """The picture of `rows`, each a colour and its lines, from the first
+    visible line to the last, made without the demos' ROMs: a colour's lines
+    are those of the hand-over test ROM in that colour."""
+    bright = RAINBOW[standard[0]][0]
+    seen = {colour: rom(tmp, name, standard, standard[0], colour, count=60)[1]
+            for colour in {bright} | {colour for colour, _ in rows}}
+    width, height, pixels = seen[bright]
+    row = width * 3
+    visible = [y for y in range(height) if max(pixels[y * row:(y + 1) * row]) > 16]
+    colours = [colour for colour, tall in rows for _ in range(tall)]
+    assert len(visible) == VISIBLE_LINES[standard[0]] == len(colours), \
+        (len(visible), len(colours))
+    out = bytearray(pixels)
+    for y, colour in zip(visible, colours):
+        out[y * row:(y + 1) * row] = seen[colour][2][y * row:(y + 1) * row]
     return width, height, bytes(out)
 
 
@@ -246,15 +278,63 @@ def check_back(tmp):
     assert j["variables"]["vcsromHandover.triggered"] == 1, j["variables"]
 
 
-def check_back_from_capture(standard):
-    """The same from the capture's demo, core 1 at the capture."""
+def inputs(tmp, name, what, standard):
+    """The input windows' demo, reached by the hand-over: every input held
+    alone, then some together. A whole set a frame, every bit seen both ways,
+    and the board's bands on the TV."""
+    held, values, lit = HELD[standard[0]]
+    script = TO_INPUT + "".join("%d %s\n" % (120 + 3 * i, line)
+                                for i, line in enumerate(WALK))
+    script += "".join("200 %s\n" % line for line in held)
+    j, shot, _ = run(tmp, name, what, standard[0], script=script)
+    v = {k.replace("vcsromInput.", ""): x for k, x in j["variables"].items()}
+    assert (v["vcsromChoice"], v["vcsromTvStandard"]) == (INPUT, standard[1]), v
+    frames(j, standard, least=200)
+    assert v["partial"] == 0, "sets: %d whole, %d cut short" % (v["sets"], v["partial"])
+    sent = v["vcsromFrameMarks"]
+    assert [v["reads[%d]" % i] for i in range(4)] + [v["sets"]] == [sent] * 5, (v, sent)
+    assert (v["missedFrames"], v["set.frame"]) == (0, sent & 0xFF), v
+    assert (v["set.swcha"], v["set.fire"], v["set.swchb"] & SWCHB_BITS) == values, v
+    for i, bits in enumerate((0xFF, 0xC0, SWCHB_BITS)):
+        assert v["seenLow[%d]" % i] & v["seenHigh[%d]" % i] & bits == bits, \
+            "value %d: a bit not seen both ways: %s" % (i, v)
+    assert set(j["lines"][-100:]) == {standard[2]}, j["lines"]
+    top, tall, bottom = INPUT_LINES[standard[0]]
+    rows = [(0, top)]
+    for band in range(15):
+        colour = INPUT_COLOURS[standard[0]][band // 5] if band in lit else INPUT_OFF
+        rows += [(colour, tall - 2), (0, 8 if band in (4, 9) else 2)]
+    assert png(shot) == drawn(tmp, name + "-rom", standard, rows + [(0, bottom)]), \
+        "not the bands of what is held"
+
+
+def check_inputs(standard):
+    return lambda tmp: inputs(tmp, "input-" + standard[0], APP, standard)
+
+
+def check_crossing(standard):
+    """The build whose program sends the joysticks through an index that
+    crosses a page: the board takes the wrong read, and no set is whole."""
+    def check(tmp):
+        try:
+            inputs(tmp, "crossing-" + standard[0], CROSSING, standard)
+        except AssertionError as e:
+            assert re.fullmatch(r"sets: 0 whole, [1-9]\d* cut short", str(e)), \
+                "failed for another reason: %s" % e
+            return
+        raise AssertionError("the build whose index crosses a page passed")
+    return check
+
+
+def check_back_from(demo, script, standard):
+    """The same from a demo that keeps core 1 at the capture."""
     def check(tmp):
         tv = standard[0]
-        name = "back-capture-" + tv
+        name = "back-%s-%s" % (demo, tv)
         image = flash(os.path.join(tmp, name + ".flash"),
                       [("BOOT_FEATURE", UUID), ("TV_STANDARD", tv.upper())], booster=True)
         j, _, _ = run(tmp, name, APP, tv, image, status=JUMPED_TO_BOOSTER,
-                      script=TO_CAPTURE + "200 set vcsromBackToBooster 1\n")
+                      script=script + "200 set vcsromBackToBooster 1\n")
         v = j["variables"]
         assert "0x108001f5" in j["board"]["why"], j["board"]
         assert v["vcsromHandover.triggered"] == 2, v
@@ -331,8 +411,12 @@ CHECKS = [
     ("the capture: a command a frame, the colours back, PAL", check_captured(PAL)),
     ("the capture: a command a frame, the colours back, NTSC", check_captured(NTSC)),
     ("back to Booster with the console running", check_back),
-    ("back to Booster from the capture, PAL", check_back_from_capture(PAL)),
-    ("back to Booster from the capture, NTSC", check_back_from_capture(NTSC)),
+    ("back to Booster from the capture, PAL", check_back_from("capture", TO_CAPTURE, PAL)),
+    ("back to Booster from the capture, NTSC", check_back_from("capture", TO_CAPTURE, NTSC)),
+    ("the inputs: a set a frame, each bit both ways, the bands, PAL", check_inputs(PAL)),
+    ("the inputs: a set a frame, each bit both ways, the bands, NTSC", check_inputs(NTSC)),
+    ("back to Booster from the inputs, PAL", check_back_from("input", TO_INPUT, PAL)),
+    ("back to Booster from the inputs, NTSC", check_back_from("input", TO_INPUT, NTSC)),
     ("SELECT held: Booster runs", check_jump("jump-select", "select=0+1000")),
     ("another app chosen: Booster runs", check_jump("jump-other", app="BOOSTER")),
     ("SELECT held, no Booster: error 1",
@@ -344,6 +428,8 @@ CHECKS = [
     ("the build that blocks its main loop misses frames, NTSC", check_blocking(NTSC)),
     ("the build that sends a stray byte gets no answer, PAL", check_stray(PAL)),
     ("the build that sends a stray byte gets no answer, NTSC", check_stray(NTSC)),
+    ("the build whose index crosses a page sends no whole set, PAL", check_crossing(PAL)),
+    ("the build whose index crosses a page sends no whole set, NTSC", check_crossing(NTSC)),
 ]
 
 
@@ -383,7 +469,8 @@ def build():
     for project, output in ((INI, APP),
                             (faulty("rp/src/tvsetting.c", "emu/always_pal.c"), FAULTY),
                             (faulty("rp/src/frame.c", "emu/blocking_loop.c"), BLOCKING),
-                            (faulty("rp/src/main.c", "emu/stray_byte.c"), STRAY)):
+                            (faulty("rp/src/main.c", "emu/stray_byte.c"), STRAY),
+                            (faulty("rp/src/main.c", "emu/crossing_index.c"), CROSSING)):
         r = subprocess.run([MDFW, "build", "-f", project, "-o", output])
         if r.returncode:
             sys.exit("app_test: %s did not build" % project)

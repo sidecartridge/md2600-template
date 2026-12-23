@@ -47,7 +47,7 @@ The figures below are the template's ROMs' (312 and 262 lines). The frame's time
 - `rp/src/main.c` composes them: `servedRoms[choice][standard]` is the ROM served, and every value
   the board writes into a ROM is indexed by the standard too (`screenBlue[standard]`).
 - `vcsromTvStandard` holds the standard served (0 PAL, 1 NTSC), read over SWD with
-  `swd.py word vcsromTvStandard`.
+  `swd.py word vcsromTvStandard --elf ELF`.
 
 ## The rules
 
