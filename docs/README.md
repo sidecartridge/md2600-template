@@ -25,7 +25,7 @@ RP2350B, launched by Booster. These pages say how to set up, build, flash and ch
 ## Setting up, building, flashing and checking
 
 The repository and its submodules (`pico-sdk` 2.3.1, `pico-extras` sdk-2.3.1, `fatfs-sdk`
-v3.6.2, `emu/emumd2600` v1.0.0), and the SDK's own libraries:
+v3.6.2, `emu/emumd2600` v1.1.0), and the SDK's own libraries:
 
 ```sh
 git clone https://github.com/sidecartridge/md2600-template.git

@@ -72,8 +72,8 @@ Measured on this firmware on 2026-12-20, in a PAL console:
    trigger seen once it has held, an address passed over, another address, no trigger);
    `tests/host/test_keptword.c` (the kept word's mark, range and default).
 3. **emuMD2600**: `make emu-check` asks the app for it in a PAL and an NTSC console: the reboot into
-   the app serves the kept word's colour, and the way back jumps to Booster. `handover.c` is not
-   run there: a stand-in sees the trigger, and its times are not the board's.
+   the app serves the kept word's colour, and the way back jumps to Booster. `handover.c`'s wait
+   is not run there: emuMD2600's model sees the trigger, and its times are not the board's.
 4. **The bench**, the board out of the console: `swd.py handover --not-in-console --pulse-ns 400
    --ask` makes the board read the trigger's address itself; the kept word must come through the
    reboot.

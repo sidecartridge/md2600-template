@@ -33,7 +33,7 @@ the UF2 and the descriptor in `dist/`; `make deploy` sends the DEV APP's build t
 Fi. It keeps the `vcsrom*` names the tools taken from vcs-rom-emulator read. `target/atari2600`
 holds the first 2600 program, the hand-over test ROM, checked on Gopher2600 for PAL and NTSC; its
 PAL and NTSC headers are in `rp/src/include`. `mdfw.ini`, `emu/` and `tests/emu` run the app itself
-on emuMD2600 (a submodule pinned to v1.0.0), with no board. No demo, no menu.
+on emuMD2600 (a submodule pinned to v1.1.0), with no board. No demo, no menu.
 
 ## Building and checking
 

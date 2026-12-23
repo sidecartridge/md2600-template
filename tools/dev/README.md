@@ -35,7 +35,7 @@ changed or "unchanged".
 | `../../target/atari2600/` (`Makefile`, `firmware.py`, `src/handrom.asm`, `src/handover.inc`) | vcs-rom-emulator `target/atari2600/` | `e8574f6` | the Makefile holds the hand-over test ROM only |
 | `../../.clang-format`, `../../.clang-tidy`, `../../.clangd` | vcs-rom-emulator | `e8574f6` | unchanged |
 | `../../.github/workflows/build.yml` | rp2350-booster-bootloader | `9076077` | builds with `flash.sh` |
-| `../../mdfw.ini`, `../../emu/mdfw_app.c`, `../../tests/emu/app_test.py` | emuMD2600's hello example and its test of this app | `v1.0.0` | started from them: this app's sources, a stand-in for the hand-over's wait, more checks |
+| `../../mdfw.ini`, `../../emu/mdfw_app.c`, `../../tests/emu/app_test.py` | emuMD2600's hello example and its test of this app | `v1.0.0` | started from them: this app's sources, more checks |
 
 The firmware keeps the names these tools read (`vcsromHeartbeat`, `vcsromMainUs`,
 `vcsromLive`, `vcsromReadyUs`, the first addresses and the marks), so the tools stay as their
@@ -68,7 +68,7 @@ console) and what it runs before using the probe or the UART.
   `VCS2600_IMAGE_TAG`), and Gopher2600
   (`$GOPHER2600`, `gopher2600` on `PATH`, or `~/go/bin/gopher2600`); a host C compiler, `cc`.
 - For the app on emuMD2600: its submodule, `emu/emumd2600`, what
-  [its README](https://github.com/sidecartridge/emuMD2600/blob/v1.0.0/README.md#1-install-what-it-needs)
+  [its README](https://github.com/sidecartridge/emuMD2600/blob/v1.1.0/README.md#1-install-what-it-needs)
   installs (on a Mac, `brew install sdl2 libpng pkg-config`), and its Stella, built once for the
   computer in some minutes: `emu/emumd2600/tools/mdfw stella`.
 
@@ -234,10 +234,10 @@ emu/emumd2600/tools/mdfw run --tv ntsc --headless --frames 300 --screenshot last
 `mdfw.ini` says how the app's own C is built for the computer, and what is left out; `emu/` has
 the stand-ins for what is left out. `tests/emu/app_test.py` runs it: what it serves in each
 standard and from each setting, the hand-over into the app and back to Booster, the refusals to
-start, and `emu/always_pal.c`'s build, which must fail. A variable listed in `mdfw.ini` is in a
+start, and the builds that must fail (`emu/always_pal.c`, `emu/blocking_loop.c`). A variable listed in `mdfw.ini` is in a
 run's report, and a script sets it (`--script`), as `swd.py word NAME --set` does on the board. The
 options, the scripts and the films are in
-[emuMD2600's guide](https://github.com/sidecartridge/emuMD2600/blob/v1.0.0/docs/GUIDE.md). A run
+[emuMD2600's guide](https://github.com/sidecartridge/emuMD2600/blob/v1.1.0/docs/GUIDE.md). A run
 says nothing about time ([what each level shows](../../docs/verification.md#the-levels)).
 
 ## Lint, measurements and the documents
