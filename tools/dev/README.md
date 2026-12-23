@@ -27,12 +27,13 @@ changed or "unchanged".
 | `flash.sh` | rp2350-booster-bootloader `tools/dev/` | `30b38b0` | builds `rp/src`, with vcs-rom-emulator's MinSizeRel for release and its environment |
 | `../../cmake/build_id.cmake` | vcs-rom-emulator `cmake/` | `e8574f6` | only the `+debug` suffix |
 | `../release_check.sh` | md-testrom `tools/` | `e7e0210` | the planning names this repository's `CLAUDE.md` lists |
-| `markpage_check.py` | written here, on `emu_check.py`'s run of Gopher2600 | | |
+| `chancore_test.py` | vcs-rom-emulator `tools/dev/` | `b2e657c` | unchanged |
+| `markpage_check.py`, `channel_check.py` | written here, on `emu_check.py`'s run of Gopher2600 | | |
 | `../uf2_check.py` | written here, from rp2350-booster-bootloader's account of its copy into the app slot | | |
 | `../../build.sh`, `../../desc/app.json` | md-framebuffer-template | `35c7ef0` | the shape: its arguments, `dist/`, the MD5, the descriptor's placeholders |
 | `make deploy` (`../../Makefile`) | rp2350-booster-bootloader `docs/DEPLOY-API.md` | `8918a56` | the DEV APP's build in `dist/` |
 | `../../tests/host/` (`Makefile`, `test.h`) | rp2350-booster-bootloader `tests/host/` | `417a118` | the firmware is `rp/src`; the Python tests' rule from md-console |
-| `../../target/atari2600/` (`Makefile`, `firmware.py`, `src/handrom.asm`, `src/handover.inc`) | vcs-rom-emulator `target/atari2600/` | `e8574f6` | the Makefile holds the hand-over test ROM only |
+| `../../target/atari2600/` (`Makefile`, `firmware.py`, `src/handrom.asm`, `src/handover.inc`) | vcs-rom-emulator `target/atari2600/` | `e8574f6` | the Makefile holds the hand-over test ROM and the demos', which are written here |
 | `../../.clang-format`, `../../.clang-tidy`, `../../.clangd` | vcs-rom-emulator | `e8574f6` | unchanged |
 | `../../.github/workflows/build.yml` | rp2350-booster-bootloader | `9076077` | builds with `flash.sh` |
 | `../../mdfw.ini`, `../../emu/mdfw_app.c`, `../../tests/emu/app_test.py` | emuMD2600's hello example and its test of this app | `v1.0.0` | started from them: this app's sources, more checks |
@@ -220,7 +221,8 @@ make -C target/atari2600 TV=NTSC check    # NTSC
 Each 2600 program is assembled with DASM through `vcs2600`, written as the header the firmware
 compiles (`rp/src/include/`, PAL), and run on Gopher2600 with no window: a pass or a fail, and
 the builds that must fail fail for their own reason. `handover_check.py` runs the hand-over test
-ROM (`stay` and `go`), `markpage_check.py` its use of [the mark page](../../docs/frame.md);
+ROM (`stay` and `go`), `markpage_check.py` its use of [the mark page](../../docs/frame.md),
+`channel_check.py` [what a ROM sends the board](../../docs/capture.md);
 `emu_check.py` is what they run Gopher2600 with.
 
 ## The app on emuMD2600
@@ -234,7 +236,8 @@ emu/emumd2600/tools/mdfw run --tv ntsc --headless --frames 300 --screenshot last
 `mdfw.ini` says how the app's own C is built for the computer, and what is left out; `emu/` has
 the stand-ins for what is left out. `tests/emu/app_test.py` runs it: what it serves in each
 standard and from each setting, the hand-over into the app and back to Booster, the refusals to
-start, and the builds that must fail (`emu/always_pal.c`, `emu/blocking_loop.c`). A variable listed in `mdfw.ini` is in a
+start, and the builds that must fail (`emu/always_pal.c`,
+`emu/blocking_loop.c`, `emu/stray_byte.c`). A variable listed in `mdfw.ini` is in a
 run's report, and a script sets it (`--script`), as `swd.py word NAME --set` does on the board. The
 options, the scripts and the films are in
 [emuMD2600's guide](https://github.com/sidecartridge/emuMD2600/blob/v1.1.0/docs/GUIDE.md). A run

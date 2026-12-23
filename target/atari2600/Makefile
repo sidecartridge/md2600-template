@@ -16,7 +16,8 @@
 # firmware patches for the screen's colour is still the operand of
 # `lda #COL_SCREEN` (rp/src/main.c's SCREEN_COLOUR_OFFSET), and the ROM with
 # the other standard's VBLANK timer, which must fail on its line count; the
-# mark page's check and its faults (tools/dev/markpage_check.py). Changed: the
+# mark page's check and its faults (tools/dev/markpage_check.py); the demos'
+# ROMs, this repository's own, and their checks. Changed: the
 # NTSC build writes its own headers too (hand_ntsc_firmware.h), so one image
 # holds both sets; the toolkit's image is pinned to a version, not `latest`.
 
@@ -38,6 +39,8 @@ ifeq ($(TV),NTSC)
 TV_FLAGS = -DTV_NTSC=1
 BDIR = build/ntsc
 HAND_HEADER = ../../rp/src/include/hand_ntsc_firmware.h
+CAPTURE_HEADER = ../../rp/src/include/capture_ntsc_firmware.h
+CAPTURE_NAME = capture_ntsc_rom
 HAND_NAME = hand_ntsc_rom
 OTHER_VBLANK_TIM = 52
 OTHER_TIMER_LINES = 270
@@ -45,6 +48,8 @@ else ifeq ($(TV),PAL)
 TV_FLAGS =
 BDIR = build/pal
 HAND_HEADER = ../../rp/src/include/hand_firmware.h
+CAPTURE_HEADER = ../../rp/src/include/capture_firmware.h
+CAPTURE_NAME = capture_rom
 HAND_NAME = hand_rom
 OTHER_VBLANK_TIM = 43
 OTHER_TIMER_LINES = 304
@@ -59,9 +64,14 @@ HANDROM_read_FLAGS = -DGO=1 -DBREAK_READ=1
 HANDROM_wait_FLAGS = -DGO=1 -DBREAK_WAIT=1
 HANDROM_vector_FLAGS = -DGO=1 -DBREAK_VECTOR=1
 
+# A demo reads the go word from its first frame; the hand-over test ROM, which
+# handover_check.py is written for, from frame 60.
+HANDOVER_STAY = python3 -c "import sys; sys.path.insert(0, '../../tools/dev'); \
+	import handover_check as h; h.GO_FRAMES = 0; sys.exit(h.main())"
+
 .PHONY: all clean check
 all: $(BDIR)/handrom.bin $(HANDROM_VARIANTS:%=$(BDIR)/handrom-%.bin) \
-		$(HAND_HEADER)
+		$(HAND_HEADER) $(BDIR)/capturerom.bin $(CAPTURE_HEADER)
 
 $(BDIR):
 	mkdir -p $@
@@ -87,6 +97,15 @@ $(BDIR)/handrom-%.bin: src/handrom.asm src/handover.inc | $(BDIR)
 		$(HANDROM_$*_FLAGS) -f3 -o$@ -l$(BDIR)/handrom-$*.lst \
 		-s$(BDIR)/handrom-$*.sym > $(BDIR)/handrom-$*.log \
 		|| { cat $(BDIR)/handrom-$*.log; exit 1; }
+
+# The capture's demo (src/capturerom.asm), and its header.
+$(BDIR)/capturerom.bin: src/capturerom.asm src/handover.inc | $(BDIR)
+	$(VCS2600) dasm src/capturerom.asm $(DASM_INCLUDES) -Isrc $(TV_FLAGS) -f3 \
+		-o$@ -l$(BDIR)/capturerom.lst -s$(BDIR)/capturerom.sym \
+		> $(BDIR)/capturerom.log || { cat $(BDIR)/capturerom.log; exit 1; }
+
+$(CAPTURE_HEADER): $(BDIR)/capturerom.bin firmware.py
+	python3 firmware.py $< $@ $(CAPTURE_NAME)
 
 # The mistake a developer makes first: a frame's timer from the other
 # standard. A copy of the ROM with the other standard's VBLANK timer patched
@@ -122,6 +141,11 @@ check: all $(BDIR)/handrom-othertimer.bin
 		$(BDIR)/handrom-othertimer.bin > $(BDIR)/check-handrom-othertimer.txt
 	grep -q 'frame: $(OTHER_TIMER_LINES) lines' $(BDIR)/check-handrom-othertimer.txt \
 		|| { cat $(BDIR)/check-handrom-othertimer.txt; exit 1; }
+	python3 ../../tools/dev/handover_check.py agree $(BDIR)/capturerom.sym
+	$(HANDOVER_STAY) --tv $(TV) stay $(BDIR)/capturerom.bin
+	python3 ../../tools/dev/markpage_check.py --tv $(TV) check $(BDIR)/capturerom.bin
+	python3 ../../tools/dev/channel_check.py --tv $(TV) check $(BDIR)/capturerom.bin
+	python3 ../../tools/dev/channel_check.py --tv $(TV) selftest $(BDIR)/capturerom.bin
 	@echo "check: with the other standard's VBLANK timer the $(TV) frame has"
 	@echo "       $(OTHER_TIMER_LINES) lines, and the check fails: a frame's timers are the standard's"
 	@echo "check: the hand-over test ROM stays and goes as the contract says, and"

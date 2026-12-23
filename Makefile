@@ -30,13 +30,14 @@ UF2 = dist/$(DEV_UUID)-$(VERSION).uf2
 # Code timed against the bus, which must run from SRAM: a flash fetch can
 # stall it for microseconds. Each name is checked in both builds' ELFs.
 SRAM_FUNCTIONS = captureFirstAddresses waitByte waitReleased run \
-                 handover_waitTrigger
+                 handover_waitTrigger channel_captureStay captureLoop
 
 check: host-tests target-checks emu-check firmware sram-check lint docs
 	@echo "check: everything this computer can check passes"
 
 host-tests:
 	$(MAKE) -C tests/host test known-bugs
+	python3 tools/dev/chancore_test.py
 
 target-checks:
 	$(MAKE) -C target/atari2600 check

@@ -22,8 +22,8 @@ launched by Booster 3.0.
 
 **The developer tools and an app Booster starts, serving a ROM.** `rp/src` is the app's firmware:
 linked at `0x10000000` with Booster's boot stage 2, the power-on check first in `main()`, then the
-hand-over test ROM (green, or blue by the kept word) served by the bus engine taken from vcs-rom-
-emulator, with its bench and boot trace; the hand-over before every reboot with a console running
+ROM the kept word chooses (the hand-over test ROM, green or blue, or the capture's demo) served by
+the bus engine taken from vcs-rom-emulator, with its bench and boot trace; the hand-over before every reboot with a console running
 (to Booster, or into the app with a kept word choosing what it serves), asked over SWD; a heartbeat
 for the tools, the console's frames followed one by one (`frame.h`), the build ID in flash and,
 in a debug build, the debug console. One image holds the PAL and the NTSC build of every ROM, and
@@ -31,9 +31,9 @@ serves the one Booster's `TV_STANDARD` setting names (PAL when absent), read in 
 serving. `./build.sh` makes
 the UF2 and the descriptor in `dist/`; `make deploy` sends the DEV APP's build to Booster over Wi-
 Fi. It keeps the `vcsrom*` names the tools taken from vcs-rom-emulator read. `target/atari2600`
-holds the first 2600 program, the hand-over test ROM, checked on Gopher2600 for PAL and NTSC; its
-PAL and NTSC headers are in `rp/src/include`. `mdfw.ini`, `emu/` and `tests/emu` run the app itself
-on emuMD2600 (a submodule pinned to v1.1.0), with no board. No demo, no menu.
+holds the 2600 programs, the hand-over test ROM and the demos', checked on Gopher2600 for PAL and
+NTSC; their headers are in `rp/src/include`. `mdfw.ini`, `emu/` and `tests/emu` run the app itself
+on emuMD2600 (a submodule pinned to v1.1.0), with no board. One demo, the capture; no menu.
 
 ## Building and checking
 
@@ -66,6 +66,10 @@ on emuMD2600 (a submodule pinned to v1.1.0), with no board. No demo, no menu.
   saves them.
 - **The frame** (`docs/frame.md`): the main loop calls `frame_poll()` on every turn and never
   blocks; a byte of `$FE00`-`$FEFF` is used only once `markpage.h` names it.
+- **The capture** (`docs/capture.md`): a read of `$FDxx` sends the board `xx`. A ROM sends with
+  `cmp $FD00,x` only and keeps `$FC00`-`$FDFF` free; core 1 belongs to the capture while it runs.
+- **A demo's 2600 program is written here**, short, after vcs-rom-emulator's; the board's code is
+  taken from it unchanged. A demo is a choice of `main.c`'s, picked by the kept word.
 - **An app under Booster** (`docs/booster.md`, the `md2600-app` skill): `poweronCheck()` first in
   `main()`, before anything; no flash write and no large static RAM in crt0's work before the app
   serves; no watchdog scratch register but Booster's flag; the UUID from `APP_UUID_KEY`, the DEV

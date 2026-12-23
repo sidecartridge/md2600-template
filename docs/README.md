@@ -15,6 +15,8 @@ RP2350B, launched by Booster. These pages say how to set up, build, flash and ch
   into the app itself with another program to serve.
 - [A frame](frame.md): how the board follows the console's frames, the page where the two sides
   signal each other, and when the board may change what the 2600 reads.
+- [The capture](capture.md): how the 2600 sends the board a byte by reading an address, and gets
+  an answer; its demo.
 - [PAL and NTSC](pal-and-ntsc.md): one app for both consoles: both builds of every ROM, the
   console's standard read from Booster's settings before serving, and how each is checked.
 - [The app under Booster](booster.md): the power-on check, the way back, the UF2, the
@@ -57,6 +59,6 @@ make check
 ```
 
 On the 6502 side, the 2600 programs live in `target/atari2600`; on the board's side, the
-firmware lives in `rp/src`; it serves the hand-over test ROM, a green screen. What Booster
+firmware lives in `rp/src`; it serves the hand-over test ROM, a green screen, or a demo the kept word chooses. What Booster
 installs is built with `./build.sh` and sent with `make deploy` ([the app under
 Booster](booster.md)).

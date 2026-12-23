@@ -25,6 +25,9 @@ The first version of the template for the SidecarTridge Multi-device for Atari 2
 - **The frame**: the board follows the console's frames one by one (`frame.h`), counts the ones it
   missed and measures their length; the page of the ROM where the two sides signal each other is
   written down once (`markpage.h`) and every ROM checked against it.
+- **The capture**: the 2600 sends the board bytes by reading addresses, and the board answers in
+  the ROM it serves; core 1 takes the bytes. Its demo is a rainbow that moves while every byte
+  comes back. `channel_check.py` checks that a ROM sends whole commands and nothing else.
 - **The app checked with no board**: its own C runs as the cartridge of a console in emuMD2600
   (`make emu-check`, in `make check`), for PAL and NTSC: what it serves, the settings, the
   hand-over and the ways it refuses to start. The board and the console are for before a release.

@@ -18,7 +18,7 @@
  * and fail marks, the margin knob, the bench, the boot trace), with the names
  * the developer tools read. Cut: the other builds' ROMs, screens, schemes and
  * peripherals, and the LEDs (the board's LEDs are a sample of their own).
- * Changed: the ROM served is the hand-over test ROM; the banner names this
+ * Changed: the ROMs served are this repository's; the banner names this
  * firmware; a start that fails blinks its error code (startup.h). Added: the power-on check and the way back, as
  * rp2350-booster-bootloader's tools/dev/testapp/main.c does them (commit
  * 02e77eb).
@@ -31,6 +31,9 @@
 #include "hardware/clocks.h"
 #include "hardware/watchdog.h"
 #include "include/benchtest.h"
+#include "include/capture_firmware.h"
+#include "include/capture_ntsc_firmware.h"
+#include "include/channel.h"
 #include "include/frame.h"
 #include "include/hand_firmware.h"
 #include "include/hand_ntsc_firmware.h"
@@ -54,28 +57,33 @@
 #define DPRINTF(fmt, ...)
 #endif
 
-// The ROM served: the hand-over test ROM (target/atari2600/src/handrom.asm), a
-// plain 4 KB ROM with a green screen, in the set of the console's standard.
-static const uint8_t* const servedRoms[TV_STANDARDS] = {
-    [TV_PAL] = hand_rom,
-    [TV_NTSC] = hand_ntsc_rom,
+// What the app serves, chosen at each start by the kept word: each choice's
+// ROM, in the set of the console's standard.
+enum {
+  CHOICE_GREEN = 0,    // the hand-over test ROM (handrom.asm), as built
+  CHOICE_BLUE = 1,     // the same ROM, its colour patched before serving
+  CHOICE_CAPTURE = 2,  // the capture's demo (capturerom.asm): docs/capture.md
+  CHOICES = 3,
 };
-static_assert(HAND_ROM_SIZE == ROMEMUL_ROM_SIZE, "the ROM must be 4 KB");
-static_assert(HAND_NTSC_ROM_SIZE == ROMEMUL_ROM_SIZE, "the ROM must be 4 KB");
+static const uint8_t* const servedRoms[CHOICES][TV_STANDARDS] = {
+    [CHOICE_GREEN] = {[TV_PAL] = hand_rom, [TV_NTSC] = hand_ntsc_rom},
+    [CHOICE_BLUE] = {[TV_PAL] = hand_rom, [TV_NTSC] = hand_ntsc_rom},
+    [CHOICE_CAPTURE] = {[TV_PAL] = capture_rom, [TV_NTSC] = capture_ntsc_rom},
+};
+static_assert(HAND_ROM_SIZE == ROMEMUL_ROM_SIZE &&
+                  HAND_NTSC_ROM_SIZE == ROMEMUL_ROM_SIZE &&
+                  CAPTURE_ROM_SIZE == ROMEMUL_ROM_SIZE &&
+                  CAPTURE_NTSC_ROM_SIZE == ROMEMUL_ROM_SIZE,
+              "a ROM must be 4 KB");
 
-// What the app serves, chosen at each start by the kept word: the ROM in one
-// of its colours, the byte the board patches before serving. The operand of
+// The blue, in each standard's palette, and where it goes: the operand of
 // handrom's `lda #COL_SCREEN` at $F04D (target/atari2600/build/pal/
-// handrom.lst; `make check` checks the byte is still there). Each standard's
-// palette.
+// handrom.lst; `make check` checks the byte is still there).
 #define SCREEN_COLOUR_OFFSET 0x04EU
 #define SCREEN_COLOUR_OPCODE_OFFSET 0x04DU
 #define LDA_IMMEDIATE 0xA9U
-#define CHOICES 2U
-static const uint8_t screenColours[TV_STANDARDS][CHOICES] = {
-    [TV_PAL] = {0x56, 0xB6},   // green (the ROM as built), blue
-    [TV_NTSC] = {0xC6, 0x86},  // the same on NTSC's palette
-};
+static const uint8_t screenBlue[TV_STANDARDS] = {
+    [TV_PAL] = 0xB6, [TV_NTSC] = 0x86};
 
 // How often a debug build prints its heartbeat on the console.
 #define HEARTBEAT_PRINT_MS 1000
@@ -242,10 +250,11 @@ int main(void) {
   // The standard from Booster's global setting, PAL unless it says NTSC.
   const tv_standard_t standard = tvsetting_standard(poweronTvStandard());
   vcsromTvStandard = (uint32_t)standard;
-  vcsromChoice = keptword_take(&keptWord, CHOICES, 0);
-  memcpy(romSram, servedRoms[standard], ROMEMUL_ROM_SIZE);
-  if (romSram[SCREEN_COLOUR_OPCODE_OFFSET] == LDA_IMMEDIATE) {
-    romSram[SCREEN_COLOUR_OFFSET] = screenColours[standard][vcsromChoice];
+  vcsromChoice = keptword_take(&keptWord, CHOICES, CHOICE_GREEN);
+  memcpy(romSram, servedRoms[vcsromChoice][standard], ROMEMUL_ROM_SIZE);
+  if (vcsromChoice == CHOICE_BLUE &&
+      romSram[SCREEN_COLOUR_OPCODE_OFFSET] == LDA_IMMEDIATE) {
+    romSram[SCREEN_COLOUR_OFFSET] = screenBlue[standard];
   }
 #if defined(VCSROM_BOOT_TRACE) && (VCSROM_BOOT_TRACE != 0)
   boottrace_copied();
@@ -254,6 +263,11 @@ int main(void) {
   vcsromReadyUs = time_us_32();
 
   if (!vcsromLive) startup_fail(STARTUP_NO_ENGINE);
+  // Before the 6507's first command: the reply page's seed, and core 1 at the
+  // capture. Only for a ROM that keeps the channel's pages free.
+  if (vcsromChoice == CHOICE_CAPTURE) {
+    bench_setChannel(channel_start(romSram, 1U, true));
+  }
   captureFirstAddresses(FIRST_ADDRS_WAIT_US);
   // The hand-over's record: kept across the board's own reboot, not across a
   // power-on.
@@ -275,9 +289,8 @@ int main(void) {
   DPRINTF("app %s, power-on check %lu after %lu us\n", CURRENT_APP_UUID_KEY,
           (unsigned long)vcsromPoweronReason,
           (unsigned long)(vcsromPoweronUs - vcsromMainUs));
-  DPRINTF("%s, choice %lu (colour $%02X)\n", tvFigures[standard].name,
-          (unsigned long)vcsromChoice,
-          (unsigned)screenColours[standard][vcsromChoice]);
+  DPRINTF("%s, choice %lu\n", tvFigures[standard].name,
+          (unsigned long)vcsromChoice);
   DPRINTF("ROM %s at %p, %lu us after the timer started\n",
           vcsromLive ? "served" : "NOT served (engine did not start)",
           (void*)romSram, (unsigned long)vcsromReadyUs);
@@ -300,8 +313,9 @@ int main(void) {
     vcsromHeartbeat++;
     bench_poll(romSram);
     if (frame_poll()) {
-      // A screen's work goes here (frame.h): this ROM's is still.
+      // A screen's work goes here (frame.h): these ROMs draw their own.
     }
+    channel_poll();  // the bytes the 6507 sent; nothing until it is started
     if (vcsromBackToBooster != 0) {
       vcsromBackToBooster = 0;
       DPRINTF("back to Booster\n");
