@@ -69,6 +69,7 @@ add_executable(${PROJECT_NAME}
         romemul.c
         benchtest.c
         startup.c
+        frame.c
         handover.c
         keptword.c
         tvsetting.c

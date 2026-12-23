@@ -38,6 +38,22 @@ Every ROM must be able to hand the console over (`docs/hand-over.md`):
 - [ ] The routine's 16 bytes in one page (`HANDOVER_ROUTINE` refuses otherwise).
 - [ ] `handover_check.py stay` and `go` pass on it, for PAL and NTSC.
 
+And follow the frame (`docs/frame.md`):
+
+- [ ] It reads `$FE10`, `$FE20`, `$FE30` once a frame, on the line where VSYNC ends, at the same
+      cycle.
+- [ ] Nothing else on `$FE00`-`$FEFF` but the bytes `rp/src/include/markpage.h` names; a new one is
+      named there first.
+- [ ] Its image holds a valid first frame.
+- [ ] `markpage_check.py check` passes on it, for PAL and NTSC.
+
+## The board's work in a frame
+
+- Once a turn, `frame_poll()` (`frame.h`): when it is true, first put in the frame drawn last, in
+  1.8 ms at most, then draw the next. When it is not, never write what the kernel reads or runs.
+- Never block the main loop: nothing in it over 500 µs, or a mark met meanwhile is a missed frame.
+  `vcsromFramesMissed` must stay 0 in the release build.
+
 ## PAL and NTSC
 
 Every ROM exists for both standards, and the app serves the console's (`docs/pal-and-ntsc.md`):

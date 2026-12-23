@@ -24,7 +24,7 @@ them while it is low. The cores are free for the app.
 - `romemul_start(rom)`: starts serving the 4 KB at `rom` (in SRAM, aligned to its size); false if
   the engine could not start. The ROM can be changed in place while it is served.
 - `romemul_watchStart(address)`, `romemul_watchTake(sm)`: a watcher state machine counts the
-  6507's reads of one address, the way the app knows a frame went by (the frame mark, `$FE10`).
+  6507's reads of one address, the way the app knows [a frame](frame.md) went by.
 - `romemul_setClkdiv()`: slows the state machines, for the margin sweep only.
 
 `rp/src/main.c` is the example: the power-on check, then the ROM copied into `romSram` and

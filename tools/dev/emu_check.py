@@ -3,7 +3,7 @@
 FAIL with the reasons.
 
 From vcs-rom-emulator (github.com/sidecartridge/vcs-rom-emulator)
-tools/dev/emu_check.py at commit 154da13, unchanged.
+tools/dev/emu_check.py at commit b2e657c, unchanged.
 
     python3 tools/dev/emu_check.py ROM [--tv PAL|NTSC] [--frames N]
                                        [--audit] [--screenshot PNG] [--verbose]
@@ -34,7 +34,9 @@ With --audit, a second run traces every access to the mark page
 what the board's capture will rely on: the frame mark ($FE10, $FE20, $FE30)
 in that order once a frame; the fail mark ($FE40, $FE50, $FE60) only on a
 ROM that failed; the stored checksum ($FEF0-$FEF3) read once a pass; and no
-other access to the page, read or write: no dummy read lands there.
+other access to the page, read or write. TRACE does not list the 6507's dummy
+reads, so a third run counts every read of the page with watches
+(dummy_reads below): no dummy read lands there.
 
 Gopher2600 is $GOPHER2600, `gopher2600` on PATH, or ~/go/bin/gopher2600. It
 keeps its preferences in the folder it runs from: tools/dev/logs/ here.
@@ -153,6 +155,66 @@ def run(rom: str, script: list[str], timeout: int = 300) -> str:
     return proc.stdout + proc.stderr
 
 
+# The 6507's dummy reads (an index that crosses a page reads the uncorrected
+# address first) are bus cycles like any other to the board, and TRACE does
+# not list them. A WATCH with PHANTOM stops on every read of its address,
+# dummy ones included, and each RUN after a stop goes on to the next (unlike a
+# second BREAK and RUN pair, which did not wait for its break). So the stops
+# that the reads TRACE listed do not account for are the dummy reads. They
+# are matched by address, not by order: the instruction named with one is
+# the real read's when the two share an address. One RUN for each read
+# listed, and these more: a ROM with more dummy reads never reaches the
+# frame break, which fails it too.
+DUMMY_SPARE_RUNS = 64
+
+
+def dummy_reads(rom: str, script: list[str], addresses, frames: int,
+                listed: list[int], timeout: int = 900) -> list[str]:
+    """What is wrong, if anything: the reads of `addresses` (cartridge
+    addresses, A12 high) over `frames` frames that are not among `listed`,
+    the reads TRACE listed in a run of the same script and frames (A0-A11
+    each, one entry a read)."""
+    runs = len(listed) + DUMMY_SPARE_RUNS
+    out = run(rom, script + [f"WATCH READ PHANTOM ${a:04X}" for a in addresses]
+              + [f"BREAK FRAME {frames}"] + ["RUN"] * runs, timeout=timeout)
+    left = {}
+    for addr in listed:
+        left[addr] = left.get(addr, 0) + 1
+    dummy = {}
+    stops = 0
+    reached = False
+    for line in out.splitlines():
+        if line.startswith("break on Frame"):
+            reached = True
+            break
+        m = re.match(r"watch at 0x([0-9a-f]{4}) .*instruction at "
+                     r"\$([0-9a-f]{4})", line)
+        if not m or not int(m.group(1), 16) & 0x1000:
+            continue
+        stops += 1
+        addr = int(m.group(1), 16) & 0xFFF
+        if left.get(addr, 0):
+            left[addr] -= 1
+        else:
+            key = (addr, int(m.group(2), 16))
+            dummy[key] = dummy.get(key, 0) + 1
+    problems = [f"{count} dummy reads of ${0xF000 | addr:04X}, by the "
+                f"instruction at ${pc:04X}"
+                for (addr, pc), count in sorted(dummy.items())]
+    if not reached:
+        problems.append(f"dummy reads: frame {frames} not reached in {runs} "
+                        f"reads, {len(listed)} of them listed by TRACE")
+    missed = sum(left.values())
+    if reached and missed:
+        problems.append(f"dummy reads: the watch did not stop on {missed} of "
+                        f"the reads TRACE listed")
+    if not problems:
+        print(f"dummy reads: none in {stops} reads of "
+              f"${min(addresses):04X}-${max(addresses):04X} over {frames} "
+              f"frames")
+    return problems
+
+
 def audit(rom: str, failed: bool) -> list[str]:
     """Every access to the mark page over AUDIT_FRAMES frames, checked."""
     peek = "PEEK $84"
@@ -205,6 +267,9 @@ def audit(rom: str, failed: bool) -> list[str]:
     print(f"audit: {len(reads)} reads, {len(writes)} writes of the mark page in "
           f"{AUDIT_FRAMES} frames: {frames} frame marks, {fails} fail marks, "
           f"stored checksum read {sums} in {passes} passes")
+    # TRACE listed no dummy read: a third run counts them.
+    reasons += ["audit: " + problem for problem in dummy_reads(
+        rom, [], [0xFE00 + lo for lo in range(256)], AUDIT_FRAMES, reads)]
     return reasons
 
 
