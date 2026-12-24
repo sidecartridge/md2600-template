@@ -24,7 +24,9 @@
 ; vcs-rom-emulator's target/atari2600/src/txtbank.asm at commit fb74bc6. The
 ; names txttool.py reads are theirs.
 ;
-; Build option (dasm -D...): TV_NTSC=1 for an NTSC frame (PAL otherwise).
+; Build options (dasm -D...): TV_NTSC=1 for an NTSC frame (PAL otherwise).
+; COMMANDS=1: the command channel's demo, which is this program and
+; commanddemo.inc.
 ; ---------------------------------------------------------------------------
 
         processor 6502
@@ -37,6 +39,9 @@
 
         IFNCONST TV_NTSC
 TV_NTSC = 0
+        ENDIF
+        IFNCONST COMMANDS
+COMMANDS = 0
         ENDIF
 
 GAP_LINES       = 2
@@ -73,6 +78,19 @@ BORDERS         = %01110000     ; PF0: 12 pixels of black at each side, over
         ds 2                    ; $80-$81: as the other ROMs, unused here
 FRAMES          ds 2            ; $82-$83: frames since the last reset
 TMP             ds 1
+        IF COMMANDS
+        include "command.inc"
+COMMAND_TOKEN   ds 1
+COMMAND_TMP     ds 1
+ASKED           ds 1            ; the command that waits for its answer, or 0
+WAIT            ds 1            ; frames until it is asked again
+LATE            ds 1            ; not 0: its answer is not looked at
+PRETEND         ds 1            ; the same for all of a press
+VALUE           ds 1
+COUNT           ds 1            ; the presses of fire
+FIRE            ds 1            ; INPT4's bit 7 as last seen: 0 is pressed, so
+                                ; a button held from the menu does not count
+        ENDIF
 
 ; --- A bank's end, the same in all: the hops, the reset, the vectors ------------------
         MAC BANK_END
@@ -166,6 +184,9 @@ MainLoop
         cmp WINDOW_SWCHB,x
         ldx FRAMES              ; last: the frame's set is complete
         cmp WINDOW_FRAME,x
+        IF COMMANDS
+        jsr AskBoard
+        ENDIF
 
 ; --- The go word, after the frame's sends --------------------------------------------
         HANDOVER_CHECK
@@ -214,6 +235,13 @@ Reset
         CLEAN_START             ; all RAM 0, and the border black
         lda #0
         sta SWACNT              ; the joysticks' port reads
+        IF COMMANDS
+        lda #CMD_HELLO          ; the first frame asks it: nothing sent yet, so
+        sta ASKED               ; no answer to look at
+        lda #1
+        sta LATE
+        sta WAIT
+        ENDIF
         lda #BORDERS
         sta PF0
         lda #%00110001          ; the playfield reflected
@@ -239,6 +267,10 @@ SetXPos SUBROUTINE
           ERR
         ENDIF
 
+        IF COMMANDS
+        include "commanddemo.inc"
+        ENDIF
+
 ; --- The hand-over -----------------------------------------------------------------
 HandoverGo
         HANDOVER_PREPARE
@@ -250,6 +282,10 @@ HandoverGo
         IF . > TEXT_PAGE_END
           ECHO "the program runs into the input windows at", .
           ERR
+        ENDIF
+        IF COMMANDS
+        ds REPLY_SEED - ., 0
+        .byte NO_SEED           ; until the board starts the channel
         ENDIF
         ds TEXT_BACKGROUND - ., 0 ; the windows, the channel's pages, the marks
         .byte 0                 ; black

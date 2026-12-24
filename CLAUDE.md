@@ -34,8 +34,9 @@ the UF2 and the descriptor in `dist/`; `make deploy` sends the DEV APP's build t
 Fi. It keeps the `vcsrom*` names the tools taken from vcs-rom-emulator read. `target/atari2600`
 holds the 2600 programs, the hand-over test ROM and the demos', checked on Stella for PAL and
 NTSC; their headers are in `rp/src/include`. `mdfw.ini`, `emu/` and `tests/emu` run the app itself
-on emuMD2600 (a submodule pinned to v1.2.1), with no board. A menu and six demos: the
-hand-over, the capture, the input windows, the bank switching, the text and the framebuffer.
+on emuMD2600 (a submodule pinned to v1.2.1), with no board. A menu and seven demos: the
+hand-over, the capture, the input windows, the bank switching, the text, the framebuffer and the
+command channel.
 
 ## Building and checking
 
@@ -70,6 +71,9 @@ hand-over, the capture, the input windows, the bank switching, the text and the 
   blocks; a byte of `$FE00`-`$FEFF` is used only once `markpage.h` names it.
 - **The capture** (`docs/capture.md`): a read of `$FDxx` sends the board `xx`. A ROM sends with
   `cmp $FD00,x` only and keeps `$FC00`-`$FDFF` free; core 1 belongs to the capture while it runs.
+- **The command channel** (`docs/command-channel.md`): an app's commands are a function in its entry
+  (`.command`), numbers `$10`-`$7F`, or `$90`-`$FF` with no answer; `channel.c` stays as its source has it. A
+  command with an answer is safe to do twice, and never blocks. The 2600's side is `command.inc`.
 - **The input windows** (`docs/input-windows.md`): the joysticks, fire and the console's switches, sent
   once a frame, the frame counter last; `input_get()` has the set. `$F800`-`$FBFF` free in every ROM
   served with the capture running.

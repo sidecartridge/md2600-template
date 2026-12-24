@@ -17,6 +17,8 @@ RP2350B, launched by Booster. These pages say how to set up, build, flash and ch
   signal each other, and when the board may change what the 2600 reads.
 - [The capture](capture.md): how the 2600 sends the board a byte by reading an address, and gets
   an answer; its demo.
+- [The command channel](command-channel.md): commands of your own from the 2600 to the board, and their
+  answers; its demo.
 - [The input windows](input-windows.md): the joysticks, the fire buttons and the console's switches,
   a set a frame; its demo.
 - [Bank switching](bank-switching.md): a program larger than 4 KB, and the moment each frame when the

@@ -77,6 +77,8 @@ add_executable(${PROJECT_NAME}
         frame.c
         channel.c
         chancore.c
+        commands.c
+        commanddemo.c
         input.c
         inputdemo.c
         buttons.c

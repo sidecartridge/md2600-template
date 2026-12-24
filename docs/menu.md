@@ -28,7 +28,7 @@ when there are more than eight lines, fire starts. The last line of the list goe
 | In the menu | Booster |
 
 The console's works where the program sends [the inputs](input-windows.md): the menu, the input windows,
-the text and the framebuffer. The others leave with [the board's](buttons.md).
+the text, the framebuffer and the command channel. The others leave with [the board's](buttons.md).
 
 With no board, from the repository's root, the third demo chosen with the joystick:
 
@@ -52,7 +52,8 @@ With a window, and the keyboard as the joystick, the last line is
  .sends = true,          // the ROM sends commands or inputs
  .start = game_start,    // once, before the 6507's first hotspot
  .frame = game_frame,    // when a frame begins
- .poll = game_poll},     // on every turn of the main loop
+ .poll = game_poll,      // on every turn of the main loop
+ .command = game_command},  // the 2600 asks something
 ```
 
 | You write | It must |
@@ -60,6 +61,7 @@ With a window, and the keyboard as the joystick, the last line is
 | `start(rom, image, standard)` | Be there for a banked ROM: copy the other banks and start the switching, as `banksdemo_start()` or `text_start()`. False blinks [error 3](booster.md#the-start-on-the-emul-led) |
 | `frame(rom, standard)` | Put in the next frame, in [the time there is](frame.md) |
 | `poll()` | Never block |
+| `command(...)` | Be safe to do twice, and never block: [the command channel](command-channel.md) |
 
 - `demos_goTo(number)`: another entry, by its place in the table; the menu is 0. For a game that ends and
   shows its scores in another program.
@@ -95,7 +97,7 @@ as the first entry only. Take the checks of what you remove out of `tests/emu/ap
 
 - **The image**, release builds on 2026-12-24, against the same app before it: `.text` 23,844 to 24,732
   bytes, `.rodata` 158,748 to 159,100, `.bss` 10,708 to 10,728, `.data` the same. No ROM of its own.
-- **A demo more** is its two ROMs, its code, and 32 bytes for its entry.
+- **A demo more** is its two ROMs, its code, and 36 bytes for its entry.
 - **The power-on** starts a banked program: after serving, 28 KB more to copy and the first screen to write.
 
 ## How it is checked
@@ -104,7 +106,7 @@ as the first entry only. Take the checks of what you remove out of `tests/emu/ap
    the cursor on the demo left, fire and the stick held from before. `test_select.c` has the console's SELECT, and
    `test_joystick.c` is Booster's.
 2. **On emuMD2600**, PAL and NTSC, in `tests/emu/app_test.py`: the menu's exact picture; every demo started with
-   the joystick, and Booster; back from each one with the board's SELECT, and from three with the console's, to
+   the joystick, and Booster; back from each one with the board's SELECT, and from four with the console's, to
    the menu with its cursor there. A build whose fire starts another demo must fail (`emu/wrong_entry.c`).
 
 **Left to the board**, and not run on it yet: the time to serve with this image, and the changes of demo on a

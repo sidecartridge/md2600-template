@@ -17,6 +17,9 @@
 #include "include/banksdemo.h"
 #include "include/capture_firmware.h"
 #include "include/capture_ntsc_firmware.h"
+#include "include/command_firmware.h"
+#include "include/command_ntsc_firmware.h"
+#include "include/commanddemo.h"
 #include "include/fb_firmware.h"
 #include "include/fb_ntsc_firmware.h"
 #include "include/fbdemo.h"
@@ -42,7 +45,9 @@ static_assert(HAND_ROM_SIZE == ROMEMUL_ROM_SIZE &&
 static_assert(BANKS_ROM_SIZE == DEMOS_ROM_MAX &&
                   BANKS_NTSC_ROM_SIZE == DEMOS_ROM_MAX &&
                   TEXT_ROM_SIZE == DEMOS_ROM_MAX &&
-                  TEXT_NTSC_ROM_SIZE == DEMOS_ROM_MAX,
+                  TEXT_NTSC_ROM_SIZE == DEMOS_ROM_MAX &&
+                  COMMAND_ROM_SIZE == DEMOS_ROM_MAX &&
+                  COMMAND_NTSC_ROM_SIZE == DEMOS_ROM_MAX,
               "a banked ROM must be 8 banks of 4 KB");
 
 const Demo demos[] = {
@@ -88,5 +93,13 @@ const Demo demos[] = {
      .start = fbdemo_start,
      .frame = fbdemo_frame,
      .poll = fbdemo_poll},
+    // docs/command-channel.md
+    {.name = "The command channel",
+     .rom = {[TV_PAL] = command_rom, [TV_NTSC] = command_ntsc_rom},
+     .banks = BANKS_F4_COUNT,
+     .sends = true,
+     .start = commanddemo_start,
+     .frame = commanddemo_frame,
+     .command = commanddemo_command},
 };
 const uint32_t demosCount = sizeof(demos) / sizeof(demos[0]);

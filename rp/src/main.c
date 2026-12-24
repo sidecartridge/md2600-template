@@ -33,6 +33,7 @@
 #include "hardware/watchdog.h"
 #include "include/benchtest.h"
 #include "include/channel.h"
+#include "include/commands.h"
 #include "include/demos.h"
 #include "include/factoryreset.h"
 #include "include/frame.h"
@@ -277,6 +278,7 @@ int main(void) {
     const bool banked = demo->banks > 1U;
     bench_setChannel(
         channel_start(romSram, banked ? demo->banks : 1U, !banked));
+    if (demo->command != NULL) commands_start(demo->command);
   }
   captureFirstAddresses(FIRST_ADDRS_WAIT_US);
   // The hand-over's record: kept across the board's own reboot, not across a
