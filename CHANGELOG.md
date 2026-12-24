@@ -35,6 +35,9 @@ The first version of the template for the SidecarTridge Multi-device for Atari 2
   called once a frame while nothing switches (`banks.h`). Its demo draws a band from each bank, in
   colours the board writes into their code. `banks_check.py` checks a ROM's banks and how it switches,
   and `make sram-check` that core 1's code and its tables are not in flash.
+- **The menu**: the app's first screen lists its demos; the joystick chooses, fire starts. A demo is an
+  entry in a table (`demos.h`), and SELECT, the board's or the console's, goes back to the menu, with the
+  cursor where it was, and from there to Booster. The joystick's code is Booster's.
 - **Text**: twelve lines of 32 or 12 columns, with one call (`text.h`). Core 1 keeps them on the TV while
   the app is busy. Its demo shows both widths, the time and the joystick. The generator and the font are
   vcs-rom-emulator's, the 32 columns' code PlusCart's.

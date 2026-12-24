@@ -80,7 +80,7 @@ static void show(uint32_t seconds, uint8_t stick) {
                 "Each pair of lines has a colour,", "and the screen a background",
                 "Each frame draws half of every", "letter: that is the flicker",
                 "Core 1 keeps this on the TV", "while the app does other work",
-                time, built, player, "The board's SELECT: one level up"},
+                time, built, player, "SELECT: one level up"},
       .background = backgrounds[console],
       .columns = WIDE};
   const TextScreen narrowScreen = {
@@ -96,9 +96,12 @@ static void show(uint32_t seconds, uint8_t stick) {
   shownStick = stick;
 }
 
-void textdemo_start(tv_standard_t standard) {
+bool textdemo_start(RomemulEntry* rom, const uint8_t* image,
+                    tv_standard_t standard) {
+  if (!text_start(rom, image)) return false;
   console = standard;
   show(0, NOTHING_HELD);
+  return true;
 }
 
 void textdemo_poll(void) {

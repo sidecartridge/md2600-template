@@ -44,8 +44,8 @@ The figures below are the template's ROMs' (312 and 262 lines). The frame's time
   `POWERON_TV_UNKNOWN` (not measured, or no settings); `poweronSettingValue(key)` reads any other
   global setting the same way. Their SDK-free forms, `poweronTvStandardIn(sector)` and
   `poweronSettingValueIn(sector, key)`, take the sector as an argument, for the host tests.
-- `rp/src/main.c` composes them: `servedRoms[choice][standard]` is the ROM served, and every value
-  the board writes into a ROM is indexed by the standard too (`screenBlue[standard]`).
+- `rp/src/main.c` composes them: `demo->rom[standard]` is the ROM served, and every value the board
+  writes into a ROM is indexed by the standard too (`hues[standard]` in `banksdemo.c`).
 - `vcsromTvStandard` holds the standard served (0 PAL, 1 NTSC), read over SWD with
   `swd.py word vcsromTvStandard --elf ELF`.
 

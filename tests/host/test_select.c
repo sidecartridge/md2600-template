@@ -108,6 +108,37 @@ static void press(uint32_t button, uint32_t us) {
     ups = resets = 0;        \
   } while (0)
 
+// The console's SELECT in every other input's company, 0 pressed.
+#define CONSOLE_UP 0xFFU
+#define CONSOLE_DOWN 0xFDU
+#define CONSOLE_RESET 0xFEU
+
+static void checkConsole(void) {
+  // Down at the start: ignored until released, however often it is seen.
+  select_console(CONSOLE_DOWN);
+  select_console(CONSOLE_DOWN);
+  loop(MS);
+  ASKED(0, 0);
+  select_console(CONSOLE_UP);
+  loop(MS);
+  ASKED(0, 0);
+  // A press asks when it is released, once, however long it was.
+  for (int i = 0; i < 1000; i++) {
+    select_console(CONSOLE_DOWN);
+    loop(20U * MS);
+  }
+  ASKED(0, 0);
+  select_console(CONSOLE_UP);
+  select_console(CONSOLE_UP);
+  loop(MS);
+  ASKED(1, 0);
+  // RESET is the program's.
+  select_console(CONSOLE_RESET);
+  select_console(CONSOLE_UP);
+  loop(MS);
+  ASKED(0, 0);
+}
+
 int main(void) {
   // Each button on its own pin.
   buttons_init(NULL);
@@ -235,5 +266,7 @@ int main(void) {
   CHECK_EQ(erasedAt, 0xFFF000);
   CHECK_EQ(erasedBytes, 4096);
   CHECK(erasedMasked && !masked);
+  checkConsole();
+
   TEST_END();
 }

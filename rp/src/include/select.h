@@ -38,4 +38,9 @@ void select_start(buttons_callback_t others);
 // blocks.
 uint32_t select_poll(void);
 
+// From the main loop, with the last inputs the console sent: its own SELECT
+// (SWCHB, input.h) asks one level up too, when it is released. It never
+// resets. One already down at the start is ignored until it is released.
+void select_console(uint8_t swchb);
+
 #endif  // SELECT_H

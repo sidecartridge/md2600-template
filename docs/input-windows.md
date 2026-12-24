@@ -57,10 +57,10 @@ the board wrote at `$F700`. A band that lights has gone from the player to the b
 TV, one frame later.
 
 From the top: player 0's right, left, down, up and fire, in red; player 1's, in blue; RESET, SELECT,
-black and white, left and right difficulty at B, in green. A switch left at B or at black and white
+black and white, left and right difficulty at B, in green. SELECT leaves the demo when it is released. A switch left at B or at black and white
 keeps its band lit.
 
-The app serves it as choice 3. With no board, from the repository's root, a picture with player 0
+In [the menu](menu.md) it is "The input windows", demo 3. With no board, from the repository's root, a picture with player 0
 holding up and fire:
 
 ```sh

@@ -21,6 +21,8 @@ RP2350B, launched by Booster. These pages say how to set up, build, flash and ch
   a set a frame; its demo.
 - [Bank switching](bank-switching.md): a program larger than 4 KB, and the moment each frame when the
   board can rewrite it; its demo.
+- [The menu](menu.md): many programs in one app, each an entry in a table; how to add yours, and how to
+  start your app from this one.
 - [Text](text.md): twelve lines of 32 or 12 columns, which stay on the TV while the app is busy; its
   demo.
 - [The board's buttons](buttons.md): SELECT, one level up in every demo, and a factory reset when it is
@@ -67,6 +69,6 @@ make check
 ```
 
 On the 6502 side, the 2600 programs live in `target/atari2600`; on the board's side, the
-firmware lives in `rp/src`; it serves the hand-over test ROM, a green screen, or a demo the kept word chooses. What Booster
+firmware lives in `rp/src`; it serves [the menu](menu.md) and the demos it starts. What Booster
 installs is built with `./build.sh` and sent with `make deploy` ([the app under
 Booster](booster.md)).

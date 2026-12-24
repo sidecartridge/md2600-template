@@ -31,30 +31,18 @@
 #include "build_id.h"
 #include "hardware/clocks.h"
 #include "hardware/watchdog.h"
-#include "include/banks_firmware.h"
-#include "include/banks_ntsc_firmware.h"
-#include "include/banksdemo.h"
 #include "include/benchtest.h"
-#include "include/capture_firmware.h"
-#include "include/capture_ntsc_firmware.h"
 #include "include/channel.h"
+#include "include/demos.h"
 #include "include/factoryreset.h"
 #include "include/frame.h"
-#include "include/hand_firmware.h"
-#include "include/hand_ntsc_firmware.h"
 #include "include/handover.h"
-#include "include/input_firmware.h"
-#include "include/input_ntsc_firmware.h"
-#include "include/inputdemo.h"
+#include "include/input.h"
 #include "include/keptword.h"
 #include "include/poweron.h"
 #include "include/romemul.h"
 #include "include/select.h"
 #include "include/startup.h"
-#include "include/text.h"
-#include "include/text_firmware.h"
-#include "include/text_ntsc_firmware.h"
-#include "include/textdemo.h"
 #include "include/tvsetting.h"
 #include "pico/stdlib.h"
 #if defined(VCSROM_BOOT_TRACE) && (VCSROM_BOOT_TRACE != 0)
@@ -70,53 +58,6 @@
 #define DPRINTF(fmt, ...)
 #endif
 
-// What the app serves, chosen at each start by the kept word: each choice's
-// ROM, in the set of the console's standard. A banked one's first 4 KB is the
-// bank the console starts in.
-enum {
-  CHOICE_GREEN = 0,    // the hand-over test ROM (handrom.asm), as built
-  CHOICE_BLUE = 1,     // the same ROM, its colour patched before serving
-  CHOICE_CAPTURE = 2,  // the capture's demo (capturerom.asm): docs/capture.md
-  CHOICE_INPUT = 3,    // the input windows' (inputrom.asm):
-                       // docs/input-windows.md
-  CHOICE_BANKS = 4,    // the bank switching's, 8 banks (banksrom.asm):
-                       // docs/bank-switching.md
-  CHOICE_TEXT = 5,     // the banked text's, 8 banks (textrom.asm):
-                       // docs/text.md
-  CHOICES = 6,
-  CHOICE_MENU = CHOICE_GREEN,  // where SELECT goes from a demo: there is no
-                               // menu yet, and the green screen stands for it
-};
-static const uint8_t* const servedRoms[CHOICES][TV_STANDARDS] = {
-    [CHOICE_GREEN] = {[TV_PAL] = hand_rom, [TV_NTSC] = hand_ntsc_rom},
-    [CHOICE_BLUE] = {[TV_PAL] = hand_rom, [TV_NTSC] = hand_ntsc_rom},
-    [CHOICE_CAPTURE] = {[TV_PAL] = capture_rom, [TV_NTSC] = capture_ntsc_rom},
-    [CHOICE_INPUT] = {[TV_PAL] = input_rom, [TV_NTSC] = input_ntsc_rom},
-    [CHOICE_BANKS] = {[TV_PAL] = banks_rom, [TV_NTSC] = banks_ntsc_rom},
-    [CHOICE_TEXT] = {[TV_PAL] = text_rom, [TV_NTSC] = text_ntsc_rom},
-};
-static_assert(HAND_ROM_SIZE == ROMEMUL_ROM_SIZE &&
-                  HAND_NTSC_ROM_SIZE == ROMEMUL_ROM_SIZE &&
-                  CAPTURE_ROM_SIZE == ROMEMUL_ROM_SIZE &&
-                  CAPTURE_NTSC_ROM_SIZE == ROMEMUL_ROM_SIZE &&
-                  INPUT_ROM_SIZE == ROMEMUL_ROM_SIZE &&
-                  INPUT_NTSC_ROM_SIZE == ROMEMUL_ROM_SIZE,
-              "a ROM must be 4 KB");
-static_assert(BANKS_ROM_SIZE == BANKSDEMO_ROM_SIZE &&
-                  BANKS_NTSC_ROM_SIZE == BANKSDEMO_ROM_SIZE &&
-                  TEXT_ROM_SIZE == BANKSDEMO_ROM_SIZE &&
-                  TEXT_NTSC_ROM_SIZE == BANKSDEMO_ROM_SIZE,
-              "a banked ROM must be 8 banks of 4 KB");
-
-// The blue, in each standard's palette, and where it goes: the operand of
-// handrom's `lda #COL_SCREEN` at $F04D (target/atari2600/build/pal/
-// handrom.lst; `make check` checks the byte is still there).
-#define SCREEN_COLOUR_OFFSET 0x04EU
-#define SCREEN_COLOUR_OPCODE_OFFSET 0x04DU
-#define LDA_IMMEDIATE 0xA9U
-static const uint8_t screenBlue[TV_STANDARDS] = {
-    [TV_PAL] = 0xB6, [TV_NTSC] = 0x86};
-
 // How often a debug build prints its heartbeat on the console.
 #define HEARTBEAT_PRINT_MS 1000
 
@@ -127,9 +68,8 @@ static const uint8_t screenBlue[TV_STANDARDS] = {
 #define ADDR_OFFSET_MASK (ROMEMUL_ROM_SIZE - 1U)
 
 // The ROM the engine serves, in SRAM crt0 does not zero: copied from flash
-// first thing, before the engine starts. Room for the largest: a banked ROM's
-// banks, one after the other.
-static RomemulEntry __uninitialized_ram(romSram)[BANKSDEMO_ROM_SIZE]
+// first thing, before the engine starts. Room for the largest.
+static RomemulEntry __uninitialized_ram(romSram)[DEMOS_ROM_MAX]
     __attribute__((aligned(ROMEMUL_BANK_BYTES)));
 
 // Read over SWD. vcsromReadyUs: the timer's microseconds when the engine was
@@ -157,11 +97,12 @@ volatile uint32_t vcsromBackToBooster = 0;
 // Booster writes (tvsetting.h): TV_PAL or TV_NTSC.
 volatile uint32_t vcsromTvStandard = 0;
 
-// The choice this start serves (the kept word's, or 0), and the next one: the
-// main loop hands the console over and reboots into the app with
-// vcsromNextChoice kept when SWD writes 1 to vcsromHandoverAsk (`swd.py
-// handover --ask`).
+// The demo this start serves, its number in demos.c's table (the kept word's,
+// or the menu), the one left for it, and the next one: the main loop hands the
+// console over and reboots into the app with vcsromNextChoice kept when
+// demos_goTo() or SWD writes 1 to vcsromHandoverAsk (`swd.py handover --ask`).
 volatile uint32_t vcsromChoice = 0;
+volatile uint32_t vcsromCameFrom = DEMOS_MENU;
 volatile uint32_t vcsromNextChoice = 0;
 
 // The kept word, in SRAM crt0 does not zero (keptword.h).
@@ -177,7 +118,11 @@ static volatile KeptWord __uninitialized_ram(keptWord);
 // The record is in SRAM a watchdog reboot keeps, with a mark: at a power-on
 // it is noise, and main() zeroes it. The outcomes are numbered as Booster's;
 // tools/dev/swd.py handover reads it.
-#define HANDOVER_WAIT_US 100000U  // five frames: the trigger comes within two
+//
+// The trigger comes within two frames, but from handrom.asm, which reads the go
+// word from its frame 60 on: 1.2 s on PAL. A SELECT before that must not be
+// lost.
+#define HANDOVER_WAIT_US 1300000U
 #define HANDOVER_RECORD_MARK 0x48414E44U  // "HAND"
 enum {
   HANDOVER_PENDING = 0,    // asked, not decided yet
@@ -194,6 +139,11 @@ typedef struct {
 } VcsromHandover;
 volatile uint32_t vcsromHandoverAsk = 0;
 volatile VcsromHandover __uninitialized_ram(vcsromHandover);
+
+void demos_goTo(uint32_t number) {
+  vcsromNextChoice = number;
+  vcsromHandoverAsk = 1;
+}
 
 // The cold-boot race, read over SWD: the first FIRST_ADDRS addresses (A0-A11)
 // the console put on the bus with CE high after the engine started, and the
@@ -246,7 +196,7 @@ static void __attribute__((noreturn)) rebootInto(next_t next, uint32_t choice) {
   if (next == NEXT_BOOSTER) {
     poweronSetFlag();
   } else if (next == NEXT_APP) {
-    keptword_set(&keptWord, choice);
+    keptword_set(&keptWord, choice, vcsromChoice);
   }
   watchdog_reboot(0, 0, 0);
   while (true) tight_loop_contents();
@@ -298,16 +248,15 @@ int main(void) {
   }
 
   // Serve first: the 6507 reads its reset vector as soon as it is powered.
-  // The program chosen by the kept word, then the copy, then the engine.
+  // The demo chosen by the kept word, then the copy, then the engine.
   // The standard from Booster's global setting, PAL unless it says NTSC.
   const tv_standard_t standard = tvsetting_standard(poweronTvStandard());
   vcsromTvStandard = (uint32_t)standard;
-  vcsromChoice = keptword_take(&keptWord, CHOICES, CHOICE_GREEN);
-  memcpy(romSram, servedRoms[vcsromChoice][standard], ROMEMUL_ROM_SIZE);
-  if (vcsromChoice == CHOICE_BLUE &&
-      romSram[SCREEN_COLOUR_OPCODE_OFFSET] == LDA_IMMEDIATE) {
-    romSram[SCREEN_COLOUR_OFFSET] = screenBlue[standard];
-  }
+  uint32_t from = DEMOS_MENU;
+  vcsromChoice = keptword_take(&keptWord, demosCount, DEMOS_MENU, &from);
+  vcsromCameFrom = from;
+  const Demo* const demo = &demos[vcsromChoice];
+  memcpy(romSram, demo->rom[standard], ROMEMUL_ROM_SIZE);
 #if defined(VCSROM_BOOT_TRACE) && (VCSROM_BOOT_TRACE != 0)
   boottrace_copied();
 #endif
@@ -315,29 +264,19 @@ int main(void) {
   vcsromReadyUs = time_us_32();
 
   if (!vcsromLive) startup_fail(STARTUP_NO_ENGINE);
-  // The other banks and core 1 at the switching, before the 6507's first
-  // hotspot.
-  if (vcsromChoice == CHOICE_BANKS) {
-    if (!banksdemo_start(romSram, servedRoms[CHOICE_BANKS][standard],
-                         standard)) {
-      startup_fail(STARTUP_NO_BANKS);
-    }
-    bench_setBanks(BANKS_F4_COUNT);
+  // The demo's own start: a banked one's other banks, and core 1 at the
+  // switching, before the 6507's first hotspot.
+  if (demo->start != NULL && !demo->start(romSram, demo->rom[standard],
+                                          standard)) {
+    startup_fail(STARTUP_NO_BANKS);
   }
-  if (vcsromChoice == CHOICE_TEXT) {
-    if (!text_start(romSram, servedRoms[CHOICE_TEXT][standard])) {
-      startup_fail(STARTUP_NO_BANKS);
-    }
-    textdemo_start(standard);
-    bench_setBanks(BANKS_F4_COUNT);
-    // The inputs too: core 1's switching loop takes them.
-    bench_setChannel(channel_start(romSram, BANKS_F4_COUNT, false));
-  }
-  // Before the 6507's first command: the reply page's seed, and core 1 at the
-  // capture. Only for a ROM that keeps the channel's pages and the input
-  // windows free.
-  if (vcsromChoice == CHOICE_CAPTURE || vcsromChoice == CHOICE_INPUT) {
-    bench_setChannel(channel_start(romSram, 1U, true));
+  if (demo->banks > 1U) bench_setBanks(demo->banks);
+  // Before the 6507's first command: the reply page's seed, and the capture,
+  // on core 1 alone or in its switching loop.
+  if (demo->sends) {
+    const bool banked = demo->banks > 1U;
+    bench_setChannel(
+        channel_start(romSram, banked ? demo->banks : 1U, !banked));
   }
   captureFirstAddresses(FIRST_ADDRS_WAIT_US);
   // The hand-over's record: kept across the board's own reboot, not across a
@@ -362,8 +301,8 @@ int main(void) {
   DPRINTF("app %s, power-on check %lu after %lu us\n", CURRENT_APP_UUID_KEY,
           (unsigned long)vcsromPoweronReason,
           (unsigned long)(vcsromPoweronUs - vcsromMainUs));
-  DPRINTF("%s, choice %lu\n", tvFigures[standard].name,
-          (unsigned long)vcsromChoice);
+  DPRINTF("%s, demo %lu: %s\n", tvFigures[standard].name,
+          (unsigned long)vcsromChoice, demo->name);
   DPRINTF("ROM %s at %p, %lu us after the timer started\n",
           vcsromLive ? "served" : "NOT served (engine did not start)",
           (void*)romSram, (unsigned long)vcsromReadyUs);
@@ -385,13 +324,12 @@ int main(void) {
   while (true) {
     vcsromHeartbeat++;
     bench_poll(romSram);
-    if (frame_poll()) {
-      // A screen's work goes here (frame.h). The other ROMs draw their own.
-      if (vcsromChoice == CHOICE_INPUT) inputdemo_frame(romSram, standard);
-    }
+    if (frame_poll() && demo->frame != NULL) demo->frame(romSram, standard);
     // What the 6507 sent, commands and inputs; nothing until it is started.
     channel_poll();
-    if (vcsromChoice == CHOICE_TEXT) textdemo_poll();
+    InputSet inputs;
+    if (input_get(&inputs)) select_console(inputs.swchb);
+    if (demo->poll != NULL) demo->poll();
     if (vcsromBackToBooster != 0) {
       vcsromBackToBooster = 0;
       DPRINTF("back to Booster\n");
@@ -400,8 +338,7 @@ int main(void) {
     switch (select_poll()) {
       case SELECT_ASK_UP:
         DPRINTF("SELECT: one level up\n");
-        leave(vcsromChoice == CHOICE_MENU ? NEXT_BOOSTER : NEXT_APP,
-              CHOICE_MENU);
+        leave(vcsromChoice == DEMOS_MENU ? NEXT_BOOSTER : NEXT_APP, DEMOS_MENU);
         break;
       case SELECT_ASK_RESET:
         DPRINTF("SELECT held: factory reset\n");
@@ -415,7 +352,7 @@ int main(void) {
     }
     if (vcsromHandoverAsk != 0) {
       vcsromHandoverAsk = 0;
-      DPRINTF("hand-over into choice %lu\n", (unsigned long)vcsromNextChoice);
+      DPRINTF("hand-over into demo %lu\n", (unsigned long)vcsromNextChoice);
       handOverAndReboot(NEXT_APP, vcsromNextChoice);
     }
     if (vcsromPioClkdiv != clkdivApplied) {

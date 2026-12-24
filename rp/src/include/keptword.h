@@ -21,14 +21,16 @@
 typedef struct {
   uint32_t mark;    // KEPTWORD_MARK when set
   uint32_t choice;  // the program to serve
+  uint32_t from;    // the one that was served
 } KeptWord;
 
-// Keep `choice` for the next start.
-void keptword_set(volatile KeptWord* word, uint32_t choice);
+// Keep `choice` for the next start, and `from`, the program left for it.
+void keptword_set(volatile KeptWord* word, uint32_t choice, uint32_t from);
 
 // The choice kept, if it is marked and below `count`; otherwise `dflt`.
-// Clears the word either way.
-uint32_t keptword_take(volatile KeptWord* word, uint32_t count, uint32_t dflt);
+// The program left into `from`, by the same rule. Clears the word either way.
+uint32_t keptword_take(volatile KeptWord* word, uint32_t count, uint32_t dflt,
+                       uint32_t* from);
 
 // Forget a choice set for a reboot that did not happen.
 void keptword_clear(volatile KeptWord* word);

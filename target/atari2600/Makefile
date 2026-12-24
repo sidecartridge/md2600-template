@@ -14,7 +14,7 @@
 # hand-over test ROM, with its rules and checks; the documents' check, which
 # runs from the root's `make check`. Added: the check that the byte the
 # firmware patches for the screen's colour is still the operand of
-# `lda #COL_SCREEN` (rp/src/main.c's SCREEN_COLOUR_OFFSET), and the ROM with
+# `lda #COL_SCREEN` (tests/emu/app_test.py's SCREEN_COLOUR_OFFSET), and the ROM with
 # the other standard's VBLANK timer, which must fail on its line count; the
 # mark page's check and its faults (tools/dev/markpage_check.py); the demos'
 # ROMs, this repository's own, and their checks. Changed: the
@@ -108,8 +108,8 @@ $(BDIR):
 # back through the reset vector; one whose go word is another value, which
 # must stay; and three that tools/dev/handover_check.py must catch: a
 # cartridge read while the routine is away, a wait of one pass, and a return
-# through another vector (HANDROM_VARIANTS, above). The first is the ROM the
-# firmware serves first: its header.
+# through another vector (HANDROM_VARIANTS, above). The first is the
+# hand-over demo's: its header.
 $(BDIR)/handrom.bin: src/handrom.asm src/handover.inc | $(BDIR)
 	$(VCS2600) dasm src/handrom.asm $(DASM_INCLUDES) -Isrc $(TV_FLAGS) -f3 \
 		-o$@ -l$(BDIR)/handrom.lst -s$(BDIR)/handrom.sym \
@@ -202,7 +202,7 @@ check: all $(BDIR)/handrom-othertimer.bin
 		> $(BDIR)/check-handrom-go-agree.txt
 	grep -q 'the ROM is built with "go"' $(BDIR)/check-handrom-go-agree.txt
 	grep -qE '^[[:space:]]+[0-9]+[[:space:]]+f04d[[:space:]]+a9 [0-9a-f]{2}[[:space:]]+lda[[:space:]]+#COL_SCREEN' $(BDIR)/handrom.lst \
-		|| { echo "handrom: lda #COL_SCREEN is no longer at \$$F04D (rp/src/main.c's SCREEN_COLOUR_OFFSET)"; exit 1; }
+		|| { echo "handrom: lda #COL_SCREEN is no longer at \$$F04D (tests/emu/app_test.py's SCREEN_COLOUR_OFFSET)"; exit 1; }
 	python3 ../../tools/dev/markpage_check.py --tv $(TV) check $(BDIR)/handrom.bin
 	python3 ../../tools/dev/markpage_check.py --tv $(TV) selftest $(BDIR)/handrom.bin
 	python3 ../../tools/dev/handover_check.py --tv $(TV) stay $(BDIR)/handrom.bin

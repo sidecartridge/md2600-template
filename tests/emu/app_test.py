@@ -5,11 +5,11 @@ standard's ROM, hands the console over and refuses to start as it should.
     make emu-check
 
 builds mdfw.ini's .mdfw and runs it in emuMD2600's Stella with no window, for
-PAL and NTSC, then eight builds with one fault each, which must fail:
+PAL and NTSC, then nine builds with one fault each, which must fail:
 emu/always_pal.c the NTSC check, emu/blocking_loop.c the frames' one,
 emu/stray_byte.c the capture's, emu/crossing_index.c the inputs',
 emu/bare_reboot.c SELECT's, emu/written_hotspot.c and emu/slow_page_work.c the
-banks', emu/stale_setup.c the text's. Exit 0 when every check passes. A pass says
+banks', emu/stale_setup.c the text's, emu/wrong_entry.c the menu's. Exit 0 when every check passes. A pass says
 nothing about timing, nor about the bus engine, which is emuMD2600's model
 (docs/verification.md).
 
@@ -46,17 +46,22 @@ BARE = os.path.join(OUT, "bare-reboot.mdfw")
 WRITTEN = os.path.join(OUT, "written-hotspot.mdfw")
 SLOW = os.path.join(OUT, "slow-page-work.mdfw")
 STALE = os.path.join(OUT, "stale-setup.mdfw")
+WRONG = os.path.join(OUT, "wrong-entry.mdfw")
 NO_GO = os.path.join(OUT, "no-go-word.mdfw")
 UUID = re.search(r"^uuid = (\S+)", open(INI).read(), re.M).group(1)
 
 # The standards: vcsromTvStandard, the lines of a frame, the frame marks a
-# second, the ROM's header and array, and the screen's blue (main.c's
-# screenBlue), which the kept word's choice 1 serves.
-PAL = ("pal", 0, 312, (50, 51), "hand_firmware.h", "hand_rom", 0xB6)
-NTSC = ("ntsc", 1, 262, (59, 60, 61), "hand_ntsc_firmware.h", "hand_ntsc_rom", 0x86)
+# second, and the hand-over test ROM's header and array.
+PAL = ("pal", 0, 312, (50, 51), "hand_firmware.h", "hand_rom")
+NTSC = ("ntsc", 1, 262, (59, 60, 61), "hand_ntsc_firmware.h", "hand_ntsc_rom")
 CPU_HZ = {"pal": 1182298, "ntsc": 1193182}
-SCREEN_COLOUR_OFFSET = 0x04E
-CAPTURE = 2  # main.c's CHOICE_CAPTURE
+SCREEN_COLOUR_OFFSET = 0x04E  # handrom.asm's
+# The menu's list (demos.c, menu.c), and its colours, as the text's below.
+DEMOS = ["The hand-over", "The capture", "The input windows", "Bank switching", "Text"]
+MENU, HAND, CAPTURE, INPUT, BANKED, TEXT = range(6)
+MENU_ROWS = 8  # of a page
+MENU_COLOURS = {"pal": bytes.fromhex("2c0e 0e0e 0e9c d0"),
+                "ntsc": bytes.fromhex("1c0e 0e0e 0eac 80")}
 # capturerom.asm: its colours, a band each, and the lines they fill.
 RAINBOW = {
     "pal": bytes.fromhex("2848 6888 a8c8 d8b8 9878 5838"),
@@ -64,15 +69,14 @@ RAINBOW = {
 }
 BANDS = 12
 VISIBLE_LINES = {"pal": 228, "ntsc": 192}
+TO_HAND = "60 set vcsromNextChoice 1\n60 set vcsromHandoverAsk 1\n"
 TO_CAPTURE = "60 set vcsromNextChoice 2\n60 set vcsromHandoverAsk 1\n"
-INPUT = 3  # main.c's CHOICE_INPUT
 TO_INPUT = "60 set vcsromNextChoice 3\n60 set vcsromHandoverAsk 1\n"
 # inputrom.asm's picture: the lines above, of a band, and below; and
 # inputdemo.c's colours, one a group of five bands.
 INPUT_LINES = {"pal": (24, 12, 12), "ntsc": (12, 10, 18)}
 INPUT_COLOURS = {"pal": (0x66, 0xD6, 0x56), "ntsc": (0x46, 0x86, 0xC6)}
 INPUT_OFF = 0x02
-BANKED = 4  # main.c's CHOICE_BANKS
 TO_BANKS = "60 set vcsromNextChoice 4\n60 set vcsromHandoverAsk 1\n"
 # banksrom.asm's picture: the lines above the bands, and of one; and
 # banksdemo.c's colours, which move up a band every 8 frames.
@@ -80,7 +84,6 @@ BANKS = 8
 BANK_LINES = {"pal": (4, 28), "ntsc": (0, 24)}
 HUES = {"pal": bytes.fromhex("2848 6888 c8d8 9858"),
         "ntsc": bytes.fromhex("1828 4858 7888 a8c8")}
-TEXT = 5  # main.c's CHOICE_TEXT
 TO_TEXT = "60 set vcsromNextChoice 5\n60 set vcsromHandoverAsk 1\n100 p0 up fire\n"
 # textdemo.c's screens, after 4 seconds each: a time, the joystick; and its
 # colours, one for every two lines, then the background.
@@ -90,7 +93,7 @@ TEXTS = {
          "Each frame draws half of every", "letter: that is the flicker",
          "Core 1 keeps this on the TV", "while the app does other work",
          "Seconds: %d", "The last screen took 0 us", "Joystick:%s",
-         "The board's SELECT: one level up"],
+         "SELECT: one level up"],
     12: ["12 COLUMNS", "No flicker", "Colours", "by the pair", "Short lines,",
          "but steady", "Core 1 keeps", "it on the TV", "%d s", "0 us", "Joy%s",
          "SELECT: up"],
@@ -98,19 +101,20 @@ TEXTS = {
 TEXT_COLOURS = {"pal": bytes.fromhex("0e2c 5c9c 6c0e d0"),
                 "ntsc": bytes.fromhex("0e1c ccac 3c0e 80")}
 TEXT_BACKGROUND, TEXT_SETUP = 0xEF3, 0xEF8
-# Each input alone, for 3 frames; the switches are left as Stella starts them,
+# Each input alone, for 3 frames, but the console's SELECT, whose release leaves
+# the demo: it is held at the end. The switches are left as Stella starts them,
 # colour and both difficulties B.
 WALK = ["p0 right", "p0 left", "p0 down", "p0 up", "p0 fire", "p0",
         "p1 right", "p1 left", "p1 down", "p1 up", "p1 fire", "p1",
-        "console reset", "console select", "console", "tv bw", "tv color",
+        "console reset", "console", "tv bw", "tv color",
         "difficulty0 a", "difficulty0 b", "difficulty1 a", "difficulty1 b"]
 # What is held at the end, SWCHA, FIRE, SWCHB (but its unused bits), and the
 # bands lit, from the top.
 HELD = {
     "pal": (["p0 up fire", "p1 down", "tv bw", "console select"],
             (0xED, 0x40, 0x01), {3, 4, 7, 11, 12, 13, 14}),
-    "ntsc": (["p0 right", "p1 up left fire", "difficulty0 a", "console reset"],
-             (0x7A, 0x80, 0x4A), {0, 6, 8, 9, 10, 14}),
+    "ntsc": (["p0 right", "p1 up left fire", "difficulty0 a", "console reset select"],
+             (0x7A, 0x80, 0x48), {0, 6, 8, 9, 10, 11, 14}),
 }
 SWCHB_BITS = 0xCB
 # SELECT held from frame 60: the reset's frame, 10 s later.
@@ -194,7 +198,7 @@ def frames(j, standard, least=295):
 
 
 def served(tmp, name, what, standard, *options, console=None):
-    """The app starts and serves `standard`'s ROM, in a console of the same
+    """The app starts and serves `standard`'s menu, in a console of the same
     standard or of `console`'s."""
     tv, number, lines = standard[:3]
     console = console or tv
@@ -205,11 +209,19 @@ def served(tmp, name, what, standard, *options, console=None):
         == (1, RUN_APP, 0), v
     # The 6507's first reads are its reset vector's; the EMUL LED is on.
     assert (v["vcsromFirstAddr[0]"], v["vcsromFirstAddr[1]"]) == (0xFFC, 0xFFD), v
-    assert (v["vcsromChoice"], v["mdfw.emul_led"], v["vcsromFailMarks"]) == (0, 1, 0), v
-    assert (j["lines"], png(shot)) == rom(tmp, name + "-rom", standard, console), \
-        "not the ROM's own lines and picture"
-    # In a console of the other standard Stella cuts the frames its own way.
-    if console == tv:
+    assert (v["vcsromChoice"], v["mdfw.emul_led"], v["vcsromFailMarks"]) == (MENU, 1, 0), v
+    # In a console of the other standard Stella cuts the frames its own way, and
+    # a picture may have a piece of each of the two frames of 32 columns.
+    if console != tv:
+        halves = [menu(tmp, name + "-rom", standard, 0, console=console, count=300, variant=i)[1]
+                  for i in range(2)]
+        shape, pixels = png(shot)[:2], png(shot)[2]
+        assert shape == halves[0][:2] == halves[1][:2], shape
+        row = shape[0] * 3
+        assert all(pixels[y:y + row] in (halves[0][2][y:y + row], halves[1][2][y:y + row])
+                   for y in range(0, len(pixels), row)), "not the menu"
+    else:
+        assert png(shot) == menu(tmp, name + "-rom", standard, 0, j)[1], "not the menu"
         assert set(j["lines"][2:]) == {lines}, "lines a frame: %s" % sorted(set(j["lines"][2:]))
         frames(j, standard)
 
@@ -229,7 +241,7 @@ def check_setting(name, value, standard, console):
 
 def check_handover(standard):
     """Asked as tools/dev/swd.py asks: the console handed over, the board
-    rebooted into the app, and the kept word's choice served."""
+    rebooted into the app, and the kept word's demo served."""
     def check(tmp):
         name = "handover-" + standard[0]
         j, shot, _ = run(tmp, name, APP, standard[0], script="60 set vcsromNextChoice 1\n"
@@ -238,11 +250,57 @@ def check_handover(standard):
         assert (v["vcsromHandover.asked"], v["vcsromHandover.triggered"],
                 v["vcsromHandover.timeouts"]) == (1, 1, 0), v
         assert (v["vcsromChoice"], v["vcsromTvStandard"], v["vcsromFailMarks"]) \
-            == (1, standard[1], 0), v
+            == (HAND, standard[1], 0), v
         assert set(j["lines"][-100:]) == {standard[2]}, j["lines"]
-        assert png(shot) == rom(tmp, name + "-rom", standard, standard[0],
-                                 colour=standard[6])[1], \
-            "not the blue screen"
+        assert png(shot) == rom(tmp, name + "-rom", standard, standard[0])[1], \
+            "not the green screen"
+    return check
+
+
+def started(tmp, name, what, standard, entry):
+    """The menu's cursor taken down to `entry` with the joystick, and fire: that
+    demo served, by one hand-over with no read of a cartridge that serves
+    nothing."""
+    script, at = "", 30
+    for _ in range(entry):
+        script += "%d p0 down\n%d p0\n" % (at, at + 4)
+        at += 8
+    script += "%d p0 fire\n%d p0\n" % (at, at + 4)
+    j, _, _ = run(tmp, name, what, standard[0], script=script, count=at + 120)
+    v = j["variables"]
+    assert (v["vcsromHandover.asked"], v["vcsromHandover.triggered"], v["mdfw.dark_reads"]) \
+        == (1, 1, 0), v
+    assert v["vcsromChoice"] == entry + 1, \
+        "%s: demo %d served" % (DEMOS[entry], v["vcsromChoice"])
+    assert set(j["lines"][-40:]) == {standard[2]}, j["lines"]
+
+
+def check_menu(standard):
+    """Every demo started from the menu, then Booster, one up from the first."""
+    def check(tmp):
+        for entry in range(len(DEMOS)):
+            started(tmp, "menu-%s-%d" % (standard[0], entry), APP, standard, entry)
+        name = "menu-booster-" + standard[0]
+        _, image = settings_flash(tmp, name, standard)
+        j, _, _ = run(tmp, name, APP, standard[0], image, status=JUMPED_TO_BOOSTER,
+                      script="30 p0 up\n34 p0\n40 p0 fire\n44 p0\n")
+        v = j["variables"]
+        assert "0x108001f5" in j["board"]["why"], j["board"]
+        assert (v["vcsromPoweronReason"], v["vcsromHandover.asked"],
+                v["vcsromHandover.triggered"], v["mdfw.dark_reads"]) == (FLAG, 1, 1, 0), v
+    return check
+
+
+def check_wrong_entry(standard):
+    """The build whose fire starts the demo above the cursor."""
+    def check(tmp):
+        try:
+            started(tmp, "wrong-" + standard[0], WRONG, standard, 2)
+        except AssertionError as e:
+            assert str(e) == "The input windows: demo 2 served", \
+                "failed for another reason: %s" % e
+            return
+        raise AssertionError("the build with the fault passed")
     return check
 
 
@@ -406,16 +464,13 @@ def check_banks_fault(name, what, said, standard):
     return check
 
 
-def written(tmp, name, standard, columns, seconds, stick, variant):
-    """The picture the text's demo must show, made without the app's code: the
-    ROM by itself, with the pages, the setup and the background put in here,
-    the pages by txttool.py."""
-    tv = standard[0]
-    suffix = "_ntsc" if tv == "ntsc" else ""
+def written(tmp, name, console, standard, columns, lines, shades, variant, count=60):
+    """The run of a screen of text made without the app's code: the ROM by
+    itself, with the pages, the setup and the background put in here, the pages
+    by txttool.py. Its report and its picture."""
+    suffix = "_ntsc" if standard[0] == "ntsc" else ""
     data = firmware("text%s_firmware.h" % suffix, "text%s_rom" % suffix, 32768)
-    lines = list(TEXTS[columns])
-    lines[8], lines[10] = lines[8] % seconds, lines[10] % stick
-    *colours, background = TEXT_COLOURS[tv]
+    *colours, background = shades
     for bank, colour in enumerate(colours, 1):
         txttool.TEXT_COLOUR = colour
         page = txttool.bank_page(lines, variant, columns, bank)
@@ -425,7 +480,31 @@ def written(tmp, name, standard, columns, seconds, stick, variant):
     path = os.path.join(tmp, name + ".bin")
     with open(path, "wb") as f:
         f.write(data)
-    return png(run(tmp, name, path, tv, count=60)[1])
+    j, shot, _ = run(tmp, name, path, console, count=count)
+    return j, png(shot)
+
+
+def drawn_last(j):
+    """Which of the two frames of 32 columns a run's picture is."""
+    return ((j["ram"][2] | j["ram"][3] << 8) - 1) % 2
+
+
+def menu(tmp, name, standard, cursor, j=None, console=None, count=60, variant=None):
+    """The run of the menu with its cursor on line `cursor`, at the frame of the
+    run `j`, or at the one of the two that `variant` says."""
+    with open(os.path.join(REPO, "version.txt")) as f:
+        version = f.read().strip()
+    entries = DEMOS + ["Back to Booster"]
+    page, pages = cursor // MENU_ROWS, (len(entries) + MENU_ROWS - 1) // MENU_ROWS
+    lines = ["SidecarTridge Multi-device 2600", ""]
+    lines += ["%s %s" % (">" if i == cursor else " ", entry)
+              for i, entry in enumerate(entries) if i // MENU_ROWS == page]
+    lines += [""] * (10 - len(lines)) + ["Fire: start  SELECT: Booster",
+                                         "%s %s" % (version, standard[0].upper())]
+    if pages > 1:
+        lines[-1] += "  < page %d of %d >" % (page + 1, pages)
+    return written(tmp, name, console or standard[0], standard, 32, lines,
+                   MENU_COLOURS[standard[0]], drawn_last(j) if j else variant, count)
 
 
 def around(tmp, name, standard, shot):
@@ -468,9 +547,11 @@ def texted(tmp, name, what, standard, count, columns, blocked=False):
         == (7 * sent + 1, 0, 0, sent + 1, 0), (v, sent)
     assert set(j["lines"][-100:]) == {standard[2]}, j["lines"]
     # A frame shows what was written before it began.
-    assert png(shot) == written(tmp, name + "-rom", standard, columns, (sent - 1) // rate,
-                                " up fire" if columns == 32 else " U F", (sent - 1) % 2), \
-        "not the text"
+    lines = list(TEXTS[columns])
+    lines[8] %= (sent - 1) // rate
+    lines[10] %= " up fire" if columns == 32 else " U F"
+    assert png(shot) == written(tmp, name + "-rom", standard[0], standard, columns, lines,
+                                TEXT_COLOURS[standard[0]], drawn_last(j))[1], "not the text"
     around(tmp, name + "-plain", standard, shot)
 
 
@@ -520,21 +601,26 @@ def settings_flash(tmp, name, standard):
         [("BOOT_FEATURE", UUID), ("TV_STANDARD", standard[0].upper())], booster=True)
 
 
-def one_up(tmp, name, what, demo, standard):
-    """A short press of the board's SELECT in a demo: the green screen, the
-    menu's stand-in, with no read of a cartridge that serves nothing."""
-    j, shot, _ = run(tmp, name, what, standard[0], script=demo + "150 board select\n160 board\n")
+def one_up(tmp, name, what, demo, standard, press="board", at=150):
+    """A short press of the board's SELECT in a demo, or of the console's: the
+    menu, its cursor on the demo left, with no read of a cartridge that serves
+    nothing. The joystick stays as `demo` holds it."""
+    j, shot, _ = run(tmp, name, what, standard[0],
+                     script=demo + "%d %s select\n%d %s\n" % (at, press, at + 10, press))
     v = j["variables"]
     assert v["mdfw.dark_reads"] == 0, "dark reads: %d" % v["mdfw.dark_reads"]
-    assert (v["vcsromChoice"], v["vcsromTvStandard"]) == (0, standard[1]), v
+    assert (v["vcsromChoice"], v["vcsromTvStandard"]) == (MENU, standard[1]), v
     assert (v["vcsromHandover.asked"], v["vcsromHandover.triggered"]) == (2, 2), v
     # Steady in the demo and after it; no frames in the hand-over's wait.
-    assert set(j["lines"][80:150]) == set(j["lines"][-100:]) == {standard[2]}, j["lines"]
-    assert png(shot) == rom(tmp, name + "-rom", standard, standard[0])[1], "not the green screen"
+    assert set(j["lines"][80:at]) == set(j["lines"][-100:]) == {standard[2]}, j["lines"]
+    left = int(re.search(r"vcsromNextChoice (\d+)", demo).group(1))
+    assert png(shot) == menu(tmp, name + "-rom", standard, left - 1, j)[1], \
+        "not the menu"
 
 
-def check_one_up(demo, script, standard):
-    return lambda tmp: one_up(tmp, "up-%s-%s" % (demo, standard[0]), APP, script, standard)
+def check_one_up(demo, script, standard, press="board", at=150):
+    return lambda tmp: one_up(tmp, "up-%s-%s-%s-%d" % (press, demo, standard[0], at), APP, script,
+                              standard, press, at)
 
 
 def check_two_up(standard):
@@ -597,8 +683,8 @@ def check_no_trigger(standard, script, presses, erased):
                 v["vcsromHandover.timeouts"], v["mdfw.dark_reads"]) == (1, 0, 1, 0), v
         assert tuple(v["vcsromButtons.button[%s" % k] for k in (
             "0].shortPresses", "0].longPresses", "1].shortPresses", "2].shortPresses")) == presses, v
-        lines, picture = rom(tmp, name + "-rom", standard, standard[0], count=800)
-        assert (j["lines"], png(shot)) == (lines, picture), "the picture changed"
+        alone, picture = menu(tmp, name + "-rom", standard, 0, j, count=800)
+        assert (j["lines"], png(shot)) == (alone["lines"], picture), "the picture changed"
     return check
 
 
@@ -686,8 +772,26 @@ CHECKS = [
     ("TV_STANDARD empty, NTSC console: PAL", check_setting("tv-empty", "", PAL, "ntsc")),
     ("TV_STANDARD unknown, NTSC console: PAL", check_setting("tv-unknown", "SECAM", PAL, "ntsc")),
     ("TV_STANDARD NTSC, PAL console: NTSC", check_setting("tv-other", "NTSC", NTSC, "pal")),
-    ("the hand-over into the other colour, PAL", check_handover(PAL)),
-    ("the hand-over into the other colour, NTSC", check_handover(NTSC)),
+    ("the hand-over into its demo, PAL", check_handover(PAL)),
+    ("the hand-over into its demo, NTSC", check_handover(NTSC)),
+    ("the menu: every demo, and Booster, PAL", check_menu(PAL)),
+    ("the menu: every demo, and Booster, NTSC", check_menu(NTSC)),
+    ("the build whose fire starts another demo, PAL", check_wrong_entry(PAL)),
+    ("the build whose fire starts another demo, NTSC", check_wrong_entry(NTSC)),
+    ("the console's SELECT in the inputs: the menu, PAL",
+     check_one_up("input", TO_INPUT, PAL, "console")),
+    ("the console's SELECT in the inputs: the menu, NTSC",
+     check_one_up("input", TO_INPUT, NTSC, "console")),
+    ("the console's SELECT in the text: the menu, PAL",
+     check_one_up("text", TO_TEXT, PAL, "console")),
+    ("the console's SELECT in the text: the menu, NTSC",
+     check_one_up("text", TO_TEXT, NTSC, "console")),
+    ("SELECT in the hand-over's demo: the menu, PAL", check_one_up("hand", TO_HAND, PAL)),
+    ("SELECT in the hand-over's demo: the menu, NTSC", check_one_up("hand", TO_HAND, NTSC)),
+    ("SELECT before that demo reads the go word: the menu, PAL",
+     check_one_up("hand", TO_HAND, PAL, at=90)),
+    ("SELECT before that demo reads the go word: the menu, NTSC",
+     check_one_up("hand", TO_HAND, NTSC, at=90)),
     ("the capture: a command a frame, the colours back, PAL", check_captured(PAL)),
     ("the capture: a command a frame, the colours back, NTSC", check_captured(NTSC)),
     ("back to Booster with the console running", check_back),
@@ -701,8 +805,8 @@ CHECKS = [
     ("the banks: a band from each, the page work in time, NTSC", check_banked(NTSC)),
     ("back to Booster from the banks, PAL", check_back_from("banks", TO_BANKS, PAL)),
     ("back to Booster from the banks, NTSC", check_back_from("banks", TO_BANKS, NTSC)),
-    ("SELECT in the banks: the green screen, PAL", check_one_up("banks", TO_BANKS, PAL)),
-    ("SELECT in the banks: the green screen, NTSC", check_one_up("banks", TO_BANKS, NTSC)),
+    ("SELECT in the banks: the menu, PAL", check_one_up("banks", TO_BANKS, PAL)),
+    ("SELECT in the banks: the menu, NTSC", check_one_up("banks", TO_BANKS, NTSC)),
 ] + [
     ("the text: %d columns%s, %s" % (columns, what, standard[0].upper()),
      check_text(count, columns, standard))
@@ -715,10 +819,10 @@ CHECKS = [
     ("the build whose players do not follow the text's width, NTSC", check_stale(NTSC)),
     ("back to Booster from the text, PAL", check_back_from("text", TO_TEXT, PAL)),
     ("back to Booster from the text, NTSC", check_back_from("text", TO_TEXT, NTSC)),
-    ("SELECT in the text: the green screen, PAL", check_one_up("text", TO_TEXT, PAL)),
-    ("SELECT in the text: the green screen, NTSC", check_one_up("text", TO_TEXT, NTSC)),
-    ("SELECT in the capture: the green screen, PAL", check_one_up("capture", TO_CAPTURE, PAL)),
-    ("SELECT in the inputs: the green screen, PAL", check_one_up("input", TO_INPUT, PAL)),
+    ("SELECT in the text: the menu, PAL", check_one_up("text", TO_TEXT, PAL)),
+    ("SELECT in the text: the menu, NTSC", check_one_up("text", TO_TEXT, NTSC)),
+    ("SELECT in the capture: the menu, PAL", check_one_up("capture", TO_CAPTURE, PAL)),
+    ("SELECT in the inputs: the menu, PAL", check_one_up("input", TO_INPUT, PAL)),
     ("SELECT twice: Booster, PAL", check_two_up(PAL)),
     ("SELECT held 10 s: the settings erased, Booster, PAL",
      check_reset("held", "60 board select\n", SELECT_HELD, HELD_FRAMES["pal"], PAL)),
@@ -729,8 +833,8 @@ CHECKS = [
     ("SELECT held 10 s with no trigger: the app goes on, PAL",
      check_no_trigger(PAL, "60 board select\n", (0, 1, 0, 0), True)),
     ("the build that reboots with no hand-over, PAL", check_bare(PAL)),
-    ("SELECT in the capture: the green screen, NTSC", check_one_up("capture", TO_CAPTURE, NTSC)),
-    ("SELECT in the inputs: the green screen, NTSC", check_one_up("input", TO_INPUT, NTSC)),
+    ("SELECT in the capture: the menu, NTSC", check_one_up("capture", TO_CAPTURE, NTSC)),
+    ("SELECT in the inputs: the menu, NTSC", check_one_up("input", TO_INPUT, NTSC)),
     ("SELECT twice: Booster, NTSC", check_two_up(NTSC)),
     ("SELECT held 10 s: the settings erased, Booster, NTSC",
      check_reset("held", "60 board select\n", SELECT_HELD, HELD_FRAMES["ntsc"], NTSC)),
@@ -807,6 +911,7 @@ def build():
                             (faulty("rp/src/main.c", "emu/written_hotspot.c"), WRITTEN),
                             (faulty("rp/src/banksdemo.c", "emu/slow_page_work.c"), SLOW),
                             (faulty("rp/src/text.c", "emu/stale_setup.c"), STALE),
+                            (faulty("rp/src/menu.c", "emu/wrong_entry.c"), WRONG),
                             (faulty("rp/src/main.c", "emu/no_go_word.c"), NO_GO)):
         r = subprocess.run([MDFW, "build", "-f", project, "-o", output])
         if r.returncode:

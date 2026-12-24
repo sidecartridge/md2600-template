@@ -22,9 +22,9 @@ import sys
 
 SRAM = 0x2  # an address's top digit
 USES_FLASH = re.compile(r"\.word\s+0x1[0-9a-f]{7}\b|_veneer>")
-# In flash or using it, whatever the build: main(), the ROMs main.c chooses
-# from, and the bench's run(), which is in SRAM and calls into flash.
-KNOWN = (("in_sram", "main"), ("no_flash", "run"), ("data", "servedRoms"))
+# In flash or using it, whatever the build: main(), the table of demos, and
+# the bench's run(), which is in SRAM and calls into flash.
+KNOWN = (("in_sram", "main"), ("no_flash", "run"), ("data", "demos"))
 
 
 def symbols(elf: str) -> dict[str, int]:
@@ -62,6 +62,9 @@ def main() -> int:
     found = []
     for elf in args.elf:
         table = symbols(elf)
+        # A name that is not there would be refused for that alone.
+        found += [f"self-test: {name} is not in {elf}"
+                  for _, name in KNOWN if name not in table]
         found += [f"self-test: {name} was not refused in {elf}"
                   for kind, name in KNOWN if not problems(elf, table, kind, name)]
         for kind in ("in_sram", "no_flash", "data"):

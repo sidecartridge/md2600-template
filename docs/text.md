@@ -32,7 +32,7 @@ The text has a colour for every two lines, on one background. At each side stay 
 `target/atari2600/src/textrom.asm` and `rp/src/textdemo.c`: four seconds of 32 columns, four of 12. It
 shows the seconds, how long the board took to write the screen before, and what player 0 holds.
 
-The app serves it as choice 5. With no board, from the repository's root:
+In [the menu](menu.md) it is "Text", demo 5. With no board, from the repository's root:
 
 ```sh
 emu/emumd2600/tools/mdfw build -f mdfw.ini -o build/emu/app.mdfw

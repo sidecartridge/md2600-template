@@ -39,7 +39,7 @@ of code.
 draws what comes back, a colour a band, read straight from the reply page. A rainbow that moves
 means the commands are answered; a black screen means no answer.
 
-The app serves it as choice 2. With no board, from the repository's root:
+In [the menu](menu.md) it is "The capture", demo 2. With no board, from the repository's root:
 
 ```sh
 emu/emumd2600/tools/mdfw build -f mdfw.ini -o build/emu/app.mdfw

@@ -23,6 +23,8 @@
 #error "BUTTONS_LONG_MS=10000 is needed: SELECT held that long erases settings"
 #endif
 
+#define SWCHB_SELECT 0x02U  // 0 is pressed
+
 volatile uint32_t vcsromSelectAsk = SELECT_ASK_NONE;
 
 static buttons_callback_t otherButtons = NULL;
@@ -75,4 +77,13 @@ uint32_t select_poll(void) {
   const uint32_t ask = vcsromSelectAsk;
   if (ask != SELECT_ASK_NONE) vcsromSelectAsk = SELECT_ASK_NONE;
   return ask;
+}
+
+void select_console(uint8_t swchb) {
+  static bool seenUp = false;
+  static bool wasDown = false;
+  const bool down = (swchb & SWCHB_SELECT) == 0U;
+  if (!down && wasDown) vcsromSelectAsk = SELECT_ASK_UP;
+  if (!down) seenUp = true;
+  wasDown = down && seenUp;
 }

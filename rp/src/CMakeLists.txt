@@ -65,6 +65,9 @@ pico_sdk_init()
 
 add_executable(${PROJECT_NAME}
         main.c
+        demos.c
+        menu.c
+        joystick.c
         poweron.c
         romemul.c
         banks.c
