@@ -27,8 +27,8 @@ when there are more than eight lines, fire starts. The last line of the list goe
 | In a demo | The menu, with the cursor on that demo |
 | In the menu | Booster |
 
-The console's works where the program sends [the inputs](input-windows.md): the menu, the input windows and
-the text. The others leave with [the board's](buttons.md).
+The console's works where the program sends [the inputs](input-windows.md): the menu, the input windows,
+the text and the framebuffer. The others leave with [the board's](buttons.md).
 
 With no board, from the repository's root, the third demo chosen with the joystick:
 
@@ -104,7 +104,7 @@ as the first entry only. Take the checks of what you remove out of `tests/emu/ap
    the cursor on the demo left, fire and the stick held from before. `test_select.c` has the console's SELECT, and
    `test_joystick.c` is Booster's.
 2. **On emuMD2600**, PAL and NTSC, in `tests/emu/app_test.py`: the menu's exact picture; every demo started with
-   the joystick, and Booster; back from each one with the board's SELECT, and from two with the console's, to
+   the joystick, and Booster; back from each one with the board's SELECT, and from three with the console's, to
    the menu with its cursor there. A build whose fire starts another demo must fail (`emu/wrong_entry.c`).
 
 **Left to the board**, and not run on it yet: the time to serve with this image, and the changes of demo on a

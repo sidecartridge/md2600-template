@@ -34,8 +34,8 @@ the UF2 and the descriptor in `dist/`; `make deploy` sends the DEV APP's build t
 Fi. It keeps the `vcsrom*` names the tools taken from vcs-rom-emulator read. `target/atari2600`
 holds the 2600 programs, the hand-over test ROM and the demos', checked on Stella for PAL and
 NTSC; their headers are in `rp/src/include`. `mdfw.ini`, `emu/` and `tests/emu` run the app itself
-on emuMD2600 (a submodule pinned to v1.2.1), with no board. A menu and five demos: the
-hand-over, the capture, the input windows, the bank switching and the text.
+on emuMD2600 (a submodule pinned to v1.2.1), with no board. A menu and six demos: the
+hand-over, the capture, the input windows, the bank switching, the text and the framebuffer.
 
 ## Building and checking
 
@@ -78,6 +78,9 @@ hand-over, the capture, the input windows, the bank switching and the text.
   uses nothing in flash, its functions in the `Makefile`'s `SRAM_ONLY`, its tables in `SRAM_DATA`.
 - **Text** (`docs/text.md`): `text_show()` writes a screen's pages on core 0 and core 1 copies them in; nothing
   else writes in the banks. `txtgen.c` and `txttool.py` write the same bytes: both change at their source.
+- **The framebuffer** (`docs/framebuffer.md`): the app draws in `fbPicture` and calls `fb_show()`; `fb_copy()` first thing
+  when `frame_poll()` says yes, never later: the screen tears. `fbrom.asm` serves any picture; its layout
+  header comes from its symbols.
 - **The menu** (`docs/menu.md`): a demo is an entry at the end of `demos.c`'s table, and `main.c` knows none
   by its name. Its number is its place. The console's SELECT goes one level up as the board's; RESET is the
   game's. A demo never gives core 1, a PIO or a DMA channel back: the reboot does.

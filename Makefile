@@ -43,6 +43,7 @@ check: host-tests target-checks emu-check firmware sram-check lint docs
 host-tests:
 	$(MAKE) -C tests/host test known-bugs
 	python3 tools/dev/chancore_test.py
+	python3 tools/dev/fbconv_test.py
 
 target-checks:
 	$(MAKE) -C target/atari2600 check
