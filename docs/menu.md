@@ -68,14 +68,14 @@ With a window, and the keyboard as the joystick, the last line is
 - `vcsromSelectAsk = SELECT_ASK_UP`: one level up, as SELECT.
 - `vcsromCameFrom`: the entry that was left for this one.
 
-**To add a demo**: its ROM in `target/atari2600/Makefile`, for both standards (`grep -n INPUT` there shows
+**To add a demo**: its ROM in `target/atari2600/demos.mk`, for both standards (`grep -ni input` there shows
 every place for one ROM), its two headers in `demos.c`, its sources in `rp/src/CMakeLists.txt` and `mdfw.ini`,
 its entry **at the end of the table**, and its name in `DEMOS` in `tests/emu/app_test.py`. The menu shows it
 by itself.
 
-**To start your app from this one**, remove the entries you do not need with their files, or replace the menu's
-entry with your program's: a power-on starts it at once, and SELECT goes from it to Booster. The menu works
-as the first entry only. Take the checks of what you remove out of `tests/emu/app_test.py` too.
+**To start your app from this one**, `examples/hello/apply.sh` takes the menu and the demos out, and leaves a
+table with one entry, yours: a power-on starts it at once, and SELECT goes from it to Booster
+([Making your game](your-game.md)). The menu works as the first entry only.
 
 ## The rules
 

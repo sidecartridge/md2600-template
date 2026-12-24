@@ -46,9 +46,8 @@ On the emulator the board's work takes no time: the meter is empty until fire is
 On the board, with the console running: `swd.py word vcsromNextChoice --set 6 --elf ELF`, then
 `swd.py word vcsromHandoverAsk --set 1 --elf ELF`.
 
-**To start your own** from it, write your `fbdemo.c` and leave the rest: `fbrom.asm` shows any picture, and
-sends [the inputs](input-windows.md) too. The checks of this demo's picture go with it, and yours take their
-place: `demo()` in `tests/host/test_fb.c`, `fb_picture()` in `tests/emu/app_test.py`, and `emu/late_copy.c`.
+**To start your own** from it: [Making your game](your-game.md), whose first screen is this one. `fbrom.asm` shows any
+picture, and sends [the inputs](input-windows.md) too.
 
 ## The interface
 
@@ -90,7 +89,8 @@ fb_show();
 - **A change in the kernel is a change of its timing.** Each store has a window, in `fbrom.asm`'s first lines.
   Keep to it, also when the checks pass: `fb_check.py` shows a store that is late, but the emulator let one
   pass that came a cycle early.
-- **A TV may hide the first rows and the last**, on NTSC above all: nothing the player needs goes there.
+- **A TV may hide the first rows and the last**, on NTSC above all, and a column or two at each side: nothing
+  the player needs goes there.
 
 ## What it costs
 
@@ -107,8 +107,8 @@ fb_show();
 
 All in `make check`, for PAL and NTSC:
 
-1. **On the host**: `tests/host/test_fb.c`: what `fb_show()` and `fb_copy()` write, where and when, and the
-   demo's meter. `fbconv_test.py`: the order of the bits in C and in Python agree.
+1. **On the host**: `tests/host/test_fb.c`: what `fb_show()` and `fb_copy()` write, where and when.
+   `tests/host/test_fbdemo.c`: the demo's pictures and its meter. `fbconv_test.py`: the order of the bits in C and in Python agree.
 2. **The ROM alone, on Stella**: `fb_check.py` compares each cell of a test picture. The same picture moved by one
    cell must fail, and so must a build with a store after its window (`BREAK_TIMING=1`).
 3. **The app on emuMD2600** (`framed()` in `tests/emu/app_test.py`): a picture shown and copied every frame, and the

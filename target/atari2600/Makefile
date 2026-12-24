@@ -14,10 +14,10 @@
 # hand-over test ROM, with its rules and checks; the documents' check, which
 # runs from the root's `make check`. Added: the check that the byte the
 # firmware patches for the screen's colour is still the operand of
-# `lda #COL_SCREEN` (tests/emu/app_test.py's SCREEN_COLOUR_OFFSET), and the ROM with
+# `lda #COL_SCREEN` (tests/emu/common.py's SCREEN_COLOUR_OFFSET), and the ROM with
 # the other standard's VBLANK timer, which must fail on its line count; the
-# mark page's check and its faults (tools/dev/markpage_check.py); the demos'
-# ROMs, this repository's own, and their checks. Changed: the
+# mark page's check and its faults (tools/dev/markpage_check.py); the text's
+# and the framebuffer's ROMs, this repository's own, and their checks. Changed: the
 # NTSC build writes its own headers too (hand_ntsc_firmware.h), so one image
 # holds both sets; the toolkit's image is pinned to a version, not `latest`.
 
@@ -39,16 +39,8 @@ ifeq ($(TV),NTSC)
 TV_FLAGS = -DTV_NTSC=1
 BDIR = build/ntsc
 HAND_HEADER = ../../rp/src/include/hand_ntsc_firmware.h
-CAPTURE_HEADER = ../../rp/src/include/capture_ntsc_firmware.h
-CAPTURE_NAME = capture_ntsc_rom
-INPUT_HEADER = ../../rp/src/include/input_ntsc_firmware.h
-INPUT_NAME = input_ntsc_rom
-BANKS_HEADER = ../../rp/src/include/banks_ntsc_firmware.h
-BANKS_NAME = banks_ntsc_rom
 TEXT_HEADER = ../../rp/src/include/text_ntsc_firmware.h
 TEXT_NAME = text_ntsc_rom
-COMMAND_HEADER = ../../rp/src/include/command_ntsc_firmware.h
-COMMAND_NAME = command_ntsc_rom
 FB_HEADER = ../../rp/src/include/fb_ntsc_firmware.h
 FB_NAME = fb_ntsc_rom
 FB_LAYOUT = ../../rp/src/include/fb_ntsc_layout.h
@@ -59,16 +51,8 @@ else ifeq ($(TV),PAL)
 TV_FLAGS =
 BDIR = build/pal
 HAND_HEADER = ../../rp/src/include/hand_firmware.h
-CAPTURE_HEADER = ../../rp/src/include/capture_firmware.h
-CAPTURE_NAME = capture_rom
-INPUT_HEADER = ../../rp/src/include/input_firmware.h
-INPUT_NAME = input_rom
-BANKS_HEADER = ../../rp/src/include/banks_firmware.h
-BANKS_NAME = banks_rom
 TEXT_HEADER = ../../rp/src/include/text_firmware.h
 TEXT_NAME = text_rom
-COMMAND_HEADER = ../../rp/src/include/command_firmware.h
-COMMAND_NAME = command_rom
 FB_HEADER = ../../rp/src/include/fb_firmware.h
 FB_NAME = fb_rom
 FB_LAYOUT = ../../rp/src/include/fb_layout.h
@@ -112,11 +96,8 @@ HANDOVER_STAY = python3 -c "import sys; sys.path.insert(0, '../../tools/dev'); \
 
 .PHONY: all clean check
 all: $(BDIR)/handrom.bin $(HANDROM_VARIANTS:%=$(BDIR)/handrom-%.bin) \
-		$(HAND_HEADER) $(BDIR)/capturerom.bin $(CAPTURE_HEADER) \
-		$(BDIR)/inputrom.bin $(BDIR)/inputrom-cross.bin $(INPUT_HEADER) \
-		$(BDIR)/banksrom.bin $(BANKS_HEADER) \
+		$(HAND_HEADER) \
 		$(TEXTROMS:%=$(BDIR)/%.bin) $(TEXT_HEADER) $(TEXT_LAYOUT) $(TXT_FONT) \
-		$(BDIR)/commandrom.bin $(COMMAND_HEADER) \
 		$(FBROMS:%=$(BDIR)/%.bin) $(FB_HEADER) $(FB_LAYOUT)
 
 $(BDIR):
@@ -144,36 +125,6 @@ $(BDIR)/handrom-%.bin: src/handrom.asm src/handover.inc | $(BDIR)
 		-s$(BDIR)/handrom-$*.sym > $(BDIR)/handrom-$*.log \
 		|| { cat $(BDIR)/handrom-$*.log; exit 1; }
 
-# The capture's demo (src/capturerom.asm), and its header.
-$(BDIR)/capturerom.bin: src/capturerom.asm src/handover.inc | $(BDIR)
-	$(VCS2600) dasm src/capturerom.asm $(DASM_INCLUDES) -Isrc $(TV_FLAGS) -f3 \
-		-o$@ -l$(BDIR)/capturerom.lst -s$(BDIR)/capturerom.sym \
-		> $(BDIR)/capturerom.log || { cat $(BDIR)/capturerom.log; exit 1; }
-
-$(CAPTURE_HEADER): $(BDIR)/capturerom.bin firmware.py
-	python3 firmware.py $< $@ $(CAPTURE_NAME)
-
-# The input windows' demo (src/inputrom.asm), its header, and the build that
-# sends through an index that crosses a page, which input_check.py must refuse.
-INPUTROM_SOURCES = src/inputrom.asm src/handover.inc src/windows.inc
-$(BDIR)/inputrom-cross.bin: INPUTROM_FLAGS = -DBREAK_CROSS=1
-$(BDIR)/inputrom.bin $(BDIR)/inputrom-cross.bin: $(INPUTROM_SOURCES) | $(BDIR)
-	$(VCS2600) dasm src/inputrom.asm $(DASM_INCLUDES) -Isrc $(TV_FLAGS) \
-		$(INPUTROM_FLAGS) -f3 -o$@ -l$(@:.bin=.lst) -s$(@:.bin=.sym) \
-		> $(@:.bin=.log) || { cat $(@:.bin=.log); exit 1; }
-
-$(INPUT_HEADER): $(BDIR)/inputrom.bin firmware.py
-	python3 firmware.py $< $@ $(INPUT_NAME)
-
-# The bank switching's demo (src/banksrom.asm), 32 KB, and its header.
-$(BDIR)/banksrom.bin: src/banksrom.asm src/handover.inc | $(BDIR)
-	$(VCS2600) dasm src/banksrom.asm $(DASM_INCLUDES) -Isrc $(TV_FLAGS) -f3 \
-		-o$@ -l$(BDIR)/banksrom.lst -s$(BDIR)/banksrom.sym \
-		> $(BDIR)/banksrom.log || { cat $(BDIR)/banksrom.log; exit 1; }
-
-$(BANKS_HEADER): $(BDIR)/banksrom.bin firmware.py
-	python3 firmware.py $< $@ $(BANKS_NAME)
-
 # The banked text's demo (src/textrom.asm), 32 KB: its pages and their players
 # from txttool.py, empty in the ROM the firmware serves; its header, and the
 # layout both sides share.
@@ -196,10 +147,6 @@ define empty_text_rom
 endef
 $(BDIR)/textrom.bin: $(TEXTROM_SOURCES) | $(BDIR)
 	$(empty_text_rom)
-# The command channel's demo: the same program, with the commands.
-$(BDIR)/commandrom.bin: TEXTROM_FLAGS = -DCOMMANDS=1
-$(BDIR)/commandrom.bin: $(TEXTROM_SOURCES) src/command.inc src/commanddemo.inc | $(BDIR)
-	$(empty_text_rom)
 $(BDIR)/textrom-32.bin: $(TEXTROM_SOURCES) | $(BDIR)
 	$(call text_rom,32,0,python3 txttool.py bankpages 32 0 $(basename $@)/txtpages.inc)
 $(BDIR)/textrom-32odd.bin: $(TEXTROM_SOURCES) | $(BDIR)
@@ -209,9 +156,6 @@ $(BDIR)/textrom-12.bin: $(TEXTROM_SOURCES) | $(BDIR)
 
 $(TEXT_HEADER): $(BDIR)/textrom.bin firmware.py
 	python3 firmware.py $< $@ $(TEXT_NAME)
-
-$(COMMAND_HEADER): $(BDIR)/commandrom.bin firmware.py
-	python3 firmware.py $< $@ $(COMMAND_NAME)
 
 $(TEXT_LAYOUT): $(BDIR)/textrom.bin txttool.py
 	python3 txttool.py banklayout $(BDIR)/textrom.sym $@
@@ -251,6 +195,10 @@ $(FB_HEADER): $(BDIR)/fbrom.bin firmware.py
 		echo "// The rest of its layout is fb_layout.h's."; echo "#pragma once"; echo; \
 		sed -n 's/define FB_ROWS /define FB_NTSC_ROWS /p' build/ntsc/fb_layout.h; } > $@
 
+# The ROMs that only the template's demos use, with their checks. An app without
+# the demos has no such file.
+-include demos.mk
+
 # The mistake a developer makes first: a frame's timer from the other
 # standard. A copy of the ROM with the other standard's VBLANK timer patched
 # into its `lda #VBLANK_TIM` (found in the listing; the source is unchanged):
@@ -264,7 +212,7 @@ check: all $(BDIR)/handrom-othertimer.bin
 		> $(BDIR)/check-handrom-go-agree.txt
 	grep -q 'the ROM is built with "go"' $(BDIR)/check-handrom-go-agree.txt
 	grep -qE '^[[:space:]]+[0-9]+[[:space:]]+f04d[[:space:]]+a9 [0-9a-f]{2}[[:space:]]+lda[[:space:]]+#COL_SCREEN' $(BDIR)/handrom.lst \
-		|| { echo "handrom: lda #COL_SCREEN is no longer at \$$F04D (tests/emu/app_test.py's SCREEN_COLOUR_OFFSET)"; exit 1; }
+		|| { echo "handrom: lda #COL_SCREEN is no longer at \$$F04D (tests/emu/common.py's SCREEN_COLOUR_OFFSET)"; exit 1; }
 	python3 ../../tools/dev/markpage_check.py --tv $(TV) check $(BDIR)/handrom.bin
 	python3 ../../tools/dev/markpage_check.py --tv $(TV) selftest $(BDIR)/handrom.bin
 	python3 ../../tools/dev/handover_check.py --tv $(TV) stay $(BDIR)/handrom.bin
@@ -285,25 +233,6 @@ check: all $(BDIR)/handrom-othertimer.bin
 		$(BDIR)/handrom-othertimer.bin > $(BDIR)/check-handrom-othertimer.txt
 	grep -q 'frame: $(OTHER_TIMER_LINES) lines' $(BDIR)/check-handrom-othertimer.txt \
 		|| { cat $(BDIR)/check-handrom-othertimer.txt; exit 1; }
-	python3 ../../tools/dev/handover_check.py agree $(BDIR)/capturerom.sym
-	$(HANDOVER_STAY) --tv $(TV) stay $(BDIR)/capturerom.bin
-	python3 ../../tools/dev/markpage_check.py --tv $(TV) check $(BDIR)/capturerom.bin
-	python3 ../../tools/dev/channel_check.py --tv $(TV) check $(BDIR)/capturerom.bin
-	python3 ../../tools/dev/channel_check.py --tv $(TV) selftest $(BDIR)/capturerom.bin
-	python3 ../../tools/dev/windows_check.py
-	python3 ../../tools/dev/handover_check.py agree $(BDIR)/inputrom.sym
-	$(HANDOVER_STAY) --tv $(TV) stay $(BDIR)/inputrom.bin
-	python3 ../../tools/dev/markpage_check.py --tv $(TV) check $(BDIR)/inputrom.bin
-	python3 ../../tools/dev/input_check.py --tv $(TV) $(BDIR)/inputrom.bin
-	! python3 ../../tools/dev/input_check.py --tv $(TV) \
-		$(BDIR)/inputrom-cross.bin > $(BDIR)/check-inputrom-cross.txt
-	grep -q 'dummy reads of $$FA' $(BDIR)/check-inputrom-cross.txt \
-		|| { cat $(BDIR)/check-inputrom-cross.txt; exit 1; }
-	python3 ../../tools/dev/handover_check.py agree $(BDIR)/banksrom.sym
-	$(HANDOVER_STAY) --tv $(TV) stay $(BDIR)/banksrom.bin
-	python3 ../../tools/dev/markpage_check.py --tv $(TV) check $(BDIR)/banksrom.bin
-	python3 ../../tools/dev/banks_check.py --tv $(TV) check $(BDIR)/banksrom.bin
-	python3 ../../tools/dev/banks_check.py --tv $(TV) selftest $(BDIR)/banksrom.bin
 	python3 ../../tools/dev/txtgen_test.py
 	python3 ../../tools/dev/handover_check.py agree $(BDIR)/textrom.sym
 	$(HANDOVER_STAY) --tv $(TV) stay $(BDIR)/textrom.bin
@@ -317,12 +246,6 @@ check: all $(BDIR)/handrom-othertimer.bin
 		> $(BDIR)/check-textrom-odd.txt
 	grep -q 'FAIL: picture: differs from the reference' $(BDIR)/check-textrom-odd.txt \
 		|| { cat $(BDIR)/check-textrom-odd.txt; exit 1; }
-	python3 ../../tools/dev/handover_check.py agree $(BDIR)/commandrom.sym
-	$(HANDOVER_STAY) --tv $(TV) stay $(BDIR)/commandrom.bin
-	python3 ../../tools/dev/markpage_check.py --tv $(TV) check $(BDIR)/commandrom.bin
-	python3 ../../tools/dev/input_check.py --tv $(TV) $(BDIR)/commandrom.bin
-	python3 ../../tools/dev/banks_check.py --tv $(TV) --sends check $(BDIR)/commandrom.bin
-	python3 ../../tools/dev/channel_check.py --tv $(TV) check $(BDIR)/commandrom.bin
 	python3 ../../tools/dev/handover_check.py agree $(BDIR)/fbrom.sym
 	$(HANDOVER_STAY) --tv $(TV) stay $(BDIR)/fbrom.bin
 	python3 ../../tools/dev/markpage_check.py --tv $(TV) check $(BDIR)/fbrom.bin

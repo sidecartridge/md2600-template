@@ -127,8 +127,8 @@ runs, or show it: the demo shows the first 32.
 All in `make check`, for PAL and NTSC:
 
 1. **On the host**: `tests/host/test_commands.c` sends commands as the 6507 does: which function gets each number,
-   an answer of 253 bytes, a payload of the wrong size, and the two counts with every command done twice. The
-   protocol has [its own test](capture.md#how-it-is-checked).
+   and an answer of 253 bytes. `tests/host/test_commanddemo.c`: a payload of the wrong size, and the two counts with every
+   command done twice. The protocol has [its own test](capture.md#how-it-is-checked).
 2. **The ROM alone, on Stella**: `channel_check.py`, for a program that never gets an answer: whole commands, and
    the silence between them. It presses nothing: a program that asks only when
    the player does something fails with "no command sent". Also the checks of a ROM with [text](text.md#how-it-is-checked) and inputs.

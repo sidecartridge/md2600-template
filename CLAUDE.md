@@ -2,6 +2,11 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+**Two readers.** To make a game, a demo or an app **from** this template, start with the `md2600-app`
+skill's first list and [Making your game](docs/your-game.md): `examples/hello/apply.sh` takes the demos
+out, and puts the app's own `CLAUDE.md` in place of this one. Everything below is for work **on** the
+template itself; its rules about branches, the backlog and Diego are not an app's.
+
 ## What this repository is
 
 **md2600-template**: the template to develop microfirmware apps for the SidecarTridge
@@ -36,7 +41,7 @@ holds the 2600 programs, the hand-over test ROM and the demos', checked on Stell
 NTSC; their headers are in `rp/src/include`. `mdfw.ini`, `emu/` and `tests/emu` run the app itself
 on emuMD2600 (a submodule pinned to v1.2.1), with no board. A menu and seven demos: the
 hand-over, the capture, the input windows, the bank switching, the text, the framebuffer and the
-command channel.
+command channel. `examples/hello` takes them out and leaves a small game with its checks.
 
 ## Building and checking
 
@@ -91,6 +96,9 @@ command channel.
 - **The buttons** (`docs/buttons.md`): SELECT goes one level up from every demo, through `leave()`; held
   10 s, a factory reset, the one time the app erases Booster's settings; held at power-on, Booster, by
   the power-on check. `select_poll()` on every turn; UP and DOWN are the app's.
+- **An app of one's own** (`docs/your-game.md`): `examples/hello/apply.sh` moves out the files in `demos.txt` and puts
+  in those of `examples/hello/app/`. A demo's new file goes in `demos.txt`, whatever an app keeps does not name a demo, and
+  `make example-check` (in `make check`) applies it to a copy and checks the app it leaves.
 - **A demo's 2600 program is written here**, short, after vcs-rom-emulator's; the board's code is
   taken from it unchanged. It is served through an entry in `demos.c`.
 - **An app under Booster** (`docs/booster.md`, the `md2600-app` skill): `poweronCheck()` first in

@@ -73,7 +73,7 @@ text_show(&screen);
     [the figure below](#what-it-costs). If your app also uses `frame_poll()`, call it when that has just
     said yes, or a frame's start may go by.
 - `lines`: ASCII, cut at the width. A character outside 32 to 126 is a space.
-- `colours`: one for every two lines, from the console's own palette ([PAL and NTSC](pal-and-ntsc.md)).
+- `colours`: one for every two lines, from the console's own palette ([the colours](pal-and-ntsc.md#the-colours)).
 - [The inputs](input-windows.md) come with it: `channel_start(romSram, 8, false)` after `text_start()`,
   `channel_poll()` in the main loop, and `input_get()`.
 

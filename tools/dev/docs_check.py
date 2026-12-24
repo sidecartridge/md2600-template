@@ -27,6 +27,10 @@ References to what is not in this repository (the SDK's own files, the
 sibling repositories, the emulator's commands) pass only through ALLOWED
 below, each with its reason, and only when they do not resolve here.
 
+An app made with examples/hello/apply.sh has lost the demos' files, and the
+pages still describe them. There, a path of its taken-out.txt is no problem, nor is a
+symbol that is not found in the template's pages and skills.
+
 Not checked: reference-style links (`[text][ref]`), and whether a symbol is
 code or only a comment.
 
@@ -41,7 +45,7 @@ is this one; ALLOWED starts empty and holds this repository's own entries;
 the documents taken whole from a sibling (TAKEN) are checked for planning
 names and links only;
 CLAUDE.md is not checked for planning names, as the release check leaves it
-out.
+out; an app without the demos is known.
 """
 
 from __future__ import annotations
@@ -70,6 +74,7 @@ ALLOWED: dict[str, str] = {
     "release/vX.Y.Z": "the release branches' pattern",
     "dist/": "build output (build.sh)",
     "vX.Y.Z": "the release branches' pattern",
+    "demos.bak/": "ignored: what examples/hello/apply.sh took out",
     # The local backlog: ignored, never committed (CLAUDE.md says where it is).
     "docs/epics/": "ignored: the local backlog",
     "./docs/epics/cockpit.sh": "ignored: the local backlog's dashboard",
@@ -99,6 +104,10 @@ TAKEN = {
     ".claude/skills/console-test/SKILL.md": "vcs-rom-emulator's skill",
 }
 
+# What examples/hello/apply.sh takes out, and the documents that still name it.
+DEMOS = "examples/hello/taken-out.txt"
+DESCRIBE_DEMOS = ("docs/", ".claude/skills/", "tools/dev/README.md", "CHANGELOG.md")
+
 TEXT_SUFFIXES = {".c", ".h", ".S", ".s", ".pio", ".py", ".sh", ".asm", ".inc",
                  ".cmake", ".txt", ".ld", ".json", ".gdb", ".cfg", ""}
 PATH_SUFFIXES = (".c", ".h", ".S", ".pio", ".py", ".sh", ".asm", ".inc",
@@ -108,7 +117,11 @@ BUILD_DIRS = ("build/", "target/atari2600/build/")
 BUILD_OUTPUTS = ("build/pal/", "build/ntsc/", "target/atari2600/build/pal/",
                  "target/atari2600/build/ntsc/")
 SOURCE_ROOTS = ("rp/src/", "rp/src/include/", "target/atari2600/",
-                "target/atari2600/src/", "tools/dev/", "rp/")
+                "target/atari2600/src/", "tools/dev/", "rp/",
+                "examples/hello/app/")  # where apply.sh puts them from
+
+# A document written to be put somewhere else: its links are that place's.
+PLACED = {"examples/hello/CLAUDE.app.md": "CLAUDE.md"}
 
 # Planning names. Decisions are cited D-nn; the constraints' C-nn is left out,
 # as it reads like ordinary text (a C-64).
@@ -192,15 +205,25 @@ def allowance(tok: str) -> str | None:
     return None
 
 
+def demos_out(files: list[str]) -> list[str]:
+    """The demos' files that are not here, in a tree they were taken out of."""
+    if DEMOS not in files:
+        return []
+    return [f for f in (REPO / DEMOS).read_text().split() if f not in files]
+
+
 def rom_names() -> set[str]:
-    """The ROMs the 6502 side's Makefile builds, by name (X for X.bin)."""
-    make = (REPO / "target/atari2600/Makefile").read_text()
+    """The ROMs the 6502 side's Makefiles build, by name (X for X.bin)."""
+    make = "".join(f.read_text() for f in (REPO / "target/atari2600").iterdir()
+                   if f.name in ("Makefile", "demos.mk"))
     return set(re.findall(r"([A-Za-z0-9][\w-]*)\.bin", make))
 
 
 class Checker:
     def __init__(self, files: list[str], sources_words: set[str],
-                 read=None, roms: set[str] | None = None):
+                 read=None, roms: set[str] | None = None, gone=()):
+        self.gone = set(gone)
+        files = files + [f for f in gone if f not in files]
         self.files = set(files)
         self.dirs = set()
         for f in files:
@@ -217,7 +240,7 @@ class Checker:
         self.used: set[str] = set()
         self.counts = dict(links=0, anchors=0, pinned=0, external=0, paths=0,
                            paths_built=0, paths_allowed=0, symbols=0,
-                           symbols_allowed=0, planning=0)
+                           symbols_allowed=0, planning=0, gone=0)
 
     def allow(self, kind: str, *toks: str) -> bool:
         for tok in toks:
@@ -310,8 +333,8 @@ class Checker:
         self.counts["links"] += 1
         file, _, anchor = target.partition("#")
         if file:
-            dest = posixpath.normpath(posixpath.join(posixpath.dirname(path),
-                                                     file))
+            base = posixpath.dirname(PLACED.get(path, path))
+            dest = posixpath.normpath(posixpath.join(base, file))
             if dest.startswith(".."):
                 self.err(where, f"link outside the repository: {target}")
                 return
@@ -337,6 +360,9 @@ class Checker:
         if name in self.words:
             return
         if self.allow("symbols", tok, name):
+            return
+        if self.gone and where.startswith(DESCRIBE_DEMOS):
+            self.counts["gone"] += 1
             return
         self.err(where, f"no such symbol in the sources: {tok}")
 
@@ -479,12 +505,14 @@ def main() -> int:
     if args.self_test:
         return self_test()
     files = tracked()
-    c = Checker(files, source_words(files), roms=rom_names())
+    gone = demos_out(files)
+    c = Checker(files, source_words(files), gone=gone, roms=rom_names() | {
+        Path(f).stem for f in gone if f.endswith(".asm")})
     docs = documents(files)
     for f in docs:
         c.check_file(f, (REPO / f).read_text())
     for key in ALLOWED:
-        if key not in c.used:
+        if key not in c.used and not gone:
             c.err(SELF, f"allowed but no longer referenced (remove it): {key}")
     k = c.counts
     print(f"{len(docs)} documents: {k['links']} relative links "
@@ -494,6 +522,8 @@ def main() -> int:
           f"allowed as elsewhere); {k['symbols']} symbols "
           f"({k['symbols_allowed']} allowed as elsewhere); "
           f"{k['planning']} planning names")
+    if gone:
+        print(f"the demos are out: {k['gone']} symbols of theirs not looked for")
     for e in c.errors:
         print(e)
     print(f"docs_check: {len(c.errors)} problems")

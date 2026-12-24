@@ -31,7 +31,7 @@ changed or "unchanged".
 | `input_check.py` | vcs-rom-emulator `tools/dev/` | `3ad0d6d` | unchanged |
 | `windows_check.py` | vcs-rom-emulator `tools/dev/` | `3ad0d6d` | compares the channel's pages with `capturerom.asm`'s |
 | `markpage_check.py`, `channel_check.py`, `banks_check.py` | written here, on `emu_check.py`'s run of Stella | | |
-| `sram_check.py` | written here | | |
+| `sram_check.py`, `example_check.sh` | written here | | |
 | `txtgen_test.py`, `txt_check.py`, `fb_check.py` | vcs-rom-emulator `tools/dev/` | `fb74bc6` | unchanged |
 | `fbconv_test.py` | vcs-rom-emulator `tools/dev/` | `644535f` | unchanged |
 | `../uf2_check.py` | written here, from rp2350-booster-bootloader's account of its copy into the app slot | | |
@@ -42,7 +42,7 @@ changed or "unchanged".
 | `../../target/atari2600/` (`txttool.py`, `txtfont.py`, `fbtool.py`, `ref/`) | vcs-rom-emulator `target/atari2600/` | `fb74bc6` | unchanged |
 | `../../.clang-format`, `../../.clang-tidy`, `../../.clangd` | vcs-rom-emulator | `e8574f6` | unchanged |
 | `../../.github/workflows/build.yml` | rp2350-booster-bootloader | `9076077` | builds with `flash.sh` |
-| `../../mdfw.ini`, `../../emu/mdfw_app.c`, `../../tests/emu/app_test.py` | emuMD2600's hello example and its test of this app | `v1.0.0` | started from them: this app's sources, more checks |
+| `../../mdfw.ini`, `../../emu/mdfw_app.c`, `../../tests/emu/common.py`, `../../tests/emu/app_test.py` | emuMD2600's hello example and its test of this app | `v1.0.0` | started from them: this app's sources, more checks |
 
 The firmware keeps the names these tools read (`vcsromHeartbeat`, `vcsromMainUs`,
 `vcsromLive`, `vcsromReadyUs`, the first addresses and the marks), so the tools stay as their
@@ -242,7 +242,7 @@ emu/emumd2600/tools/mdfw run --tv ntsc --headless --frames 300 --screenshot last
 ```
 
 `mdfw.ini` says how the app's own C is built for the computer, and what is left out; `emu/` has
-the stand-ins for what is left out. `tests/emu/app_test.py` runs it: what it serves in each
+the stand-ins for what is left out. `tests/emu/app_test.py`, written with `common.py` beside it, runs it: what it serves in each
 standard and from each setting, the hand-over into the app and back to Booster, the refusals to
 start, the board's buttons, and the builds that must fail (`emu/always_pal.c`,
 `emu/blocking_loop.c`, `emu/stray_byte.c`, `emu/crossing_index.c`, `emu/bare_reboot.c`,
@@ -261,6 +261,7 @@ python3 tools/dev/stackdepth.py OUT_DIR/release roots main
 make sram-check                                        # the timed code (SRAM_FUNCTIONS) in SRAM in both builds;
                                                        # SRAM_ONLY and SRAM_DATA not in flash
 python3 tools/dev/docs_check.py [--self-test]          # the documents are true to the tree
+make example-check                                     # examples/hello/apply.sh on a copy: the app it leaves, and --undo
 tools/release_check.sh [TAG]                           # before a tag: nothing names the planning backlog
 python3 tools/uf2_check.py APP.uf2                     # whether Booster takes the UF2 into the app slot
 ```
