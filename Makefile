@@ -34,8 +34,8 @@ SRAM_FUNCTIONS = captureFirstAddresses waitByte waitReleased run \
 # Core 1's code that runs on while a factory reset erases the flash: in SRAM,
 # calling and reading nothing in flash. A page work of yours goes here, with
 # every function it calls; and in SRAM_DATA the tables it reads.
-SRAM_ONLY = switchLoop pageWorkLoop channel_captureStay moveBands
-SRAM_DATA = hues
+SRAM_ONLY = switchLoop pageWorkLoop channel_captureStay moveBands copyPages
+SRAM_DATA = hues sets
 
 check: host-tests target-checks emu-check firmware sram-check lint docs
 	@echo "check: everything this computer can check passes"

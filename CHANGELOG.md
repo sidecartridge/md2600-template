@@ -35,6 +35,9 @@ The first version of the template for the SidecarTridge Multi-device for Atari 2
   called once a frame while nothing switches (`banks.h`). Its demo draws a band from each bank, in
   colours the board writes into their code. `banks_check.py` checks a ROM's banks and how it switches,
   and `make sram-check` that core 1's code and its tables are not in flash.
+- **Text**: twelve lines of 32 or 12 columns, with one call (`text.h`). Core 1 keeps them on the TV while
+  the app is busy. Its demo shows both widths, the time and the joystick. The generator and the font are
+  vcs-rom-emulator's, the 32 columns' code PlusCart's.
 - **The board's buttons**: SELECT goes one level up from every demo, through the hand-over, and held
   10 s it is a factory reset, as on the Atari ST (`select.h`); UP and DOWN are the app's.
 - **The app checked with no board**: its own C runs as the cartridge of a console in emuMD2600

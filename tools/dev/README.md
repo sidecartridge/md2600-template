@@ -32,11 +32,13 @@ changed or "unchanged".
 | `windows_check.py` | vcs-rom-emulator `tools/dev/` | `3ad0d6d` | compares the channel's pages with `capturerom.asm`'s |
 | `markpage_check.py`, `channel_check.py`, `banks_check.py` | written here, on `emu_check.py`'s run of Stella | | |
 | `sram_check.py` | written here | | |
+| `txtgen_test.py`, `txt_check.py`, `fb_check.py` | vcs-rom-emulator `tools/dev/` | `fb74bc6` | unchanged (`fb_check.py` is here for its reading of a picture) |
 | `../uf2_check.py` | written here, from rp2350-booster-bootloader's account of its copy into the app slot | | |
 | `../../build.sh`, `../../desc/app.json` | md-framebuffer-template | `35c7ef0` | the shape: its arguments, `dist/`, the MD5, the descriptor's placeholders |
 | `make deploy` (`../../Makefile`) | rp2350-booster-bootloader `docs/DEPLOY-API.md` | `8918a56` | the DEV APP's build in `dist/` |
 | `../../tests/host/` (`Makefile`, `test.h`) | rp2350-booster-bootloader `tests/host/` | `417a118` | the firmware is `rp/src`; the Python tests' rule from md-console |
 | `../../target/atari2600/` (`Makefile`, `firmware.py`, `src/handrom.asm`, `src/handover.inc`) | vcs-rom-emulator `target/atari2600/` | `e8574f6` | the Makefile holds the hand-over test ROM and the demos', which are written here |
+| `../../target/atari2600/` (`txttool.py`, `txtfont.py`, `fbtool.py`, `ref/`) | vcs-rom-emulator `target/atari2600/` | `fb74bc6` | unchanged |
 | `../../.clang-format`, `../../.clang-tidy`, `../../.clangd` | vcs-rom-emulator | `e8574f6` | unchanged |
 | `../../.github/workflows/build.yml` | rp2350-booster-bootloader | `9076077` | builds with `flash.sh` |
 | `../../mdfw.ini`, `../../emu/mdfw_app.c`, `../../tests/emu/app_test.py` | emuMD2600's hello example and its test of this app | `v1.0.0` | started from them: this app's sources, more checks |
@@ -225,7 +227,8 @@ the builds that must fail fail for their own reason. `handover_check.py` runs th
 ROM (`stay` and `go`), `markpage_check.py` its use of [the mark page](../../docs/frame.md),
 `channel_check.py` [what a ROM sends the board](../../docs/capture.md), `input_check.py`
 [the inputs it sends](../../docs/input-windows.md), `windows_check.py` that both sides name the same
-pages, `banks_check.py` [how it switches its banks](../../docs/bank-switching.md);
+pages, `banks_check.py` [how it switches its banks](../../docs/bank-switching.md), `txtgen_test.py` and
+`txt_check.py` [the text](../../docs/text.md);
 `emu_check.py` is what they run Stella with.
 
 ## The app on emuMD2600

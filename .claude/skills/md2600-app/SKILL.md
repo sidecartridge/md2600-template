@@ -79,13 +79,24 @@ When it is larger than 4 KB (`docs/bank-switching.md`; `banksrom.asm` and `banks
 - [ ] Every switch is one read, `bit $FFF4+k`, never a store; no code, data or index on `$FFF4`-`$FFFB` in
       any bank.
 - [ ] The code around a hotspot, the reset's code and the vectors at the same addresses in every bank;
-      each bank's first byte is its number.
+      no two banks the same.
 - [ ] `$FE00`-`$FEFF` empty in every bank, and read with bank 0 mapped only.
 - [ ] From each switch to bank 0 until the page work is over: no hotspot, and nothing sent.
 - [ ] The page work never blocks, runs on core 1, and is in SRAM with all it calls and reads; its
       functions are named in the `Makefile`'s `SRAM_ONLY`, its tables in `SRAM_DATA`.
-- [ ] `banks_check.py check` passes on it, for PAL and NTSC, and `app_test.py` sees `vcsromPageWork.late`
+- [ ] `banks_check.py check` passes on it, for PAL and NTSC, with `--sends` when it sends, and `app_test.py` sees `vcsromPageWork.late`
       and `vcsromBanks.strays` 0.
+
+To put text on the screen (`docs/text.md`), no ROM is written: `textrom.asm` is served as it is.
+
+- [ ] The app fills a `TextScreen` and calls `text_show()` when something changes, not every frame.
+- [ ] Nothing else writes in the banks: the 6507 runs them, and a page half written jams it.
+- [ ] With `frame_poll()` in the same app, `text_show()` is called when it has just said yes: it takes
+      longer than a turn should.
+- [ ] While the app waits, nothing reads the board's SELECT or the inputs: keep the waits short, or tell the
+      player on the screen.
+- [ ] 12 columns for what is read for long, 32 for lists. On NTSC the first line and the last may be hidden.
+- [ ] Its screen is the one to show while the app waits for the card or the radio.
 
 A demo's ROM is written here, short, after vcs-rom-emulator's; `inputrom.asm` and `inputdemo.c` are
 the model: a new choice in `main.c`, its two headers from the `Makefile`, its checks beside the others.

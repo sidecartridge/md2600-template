@@ -82,6 +82,10 @@ add_executable(${PROJECT_NAME}
         handover.c
         keptword.c
         tvsetting.c
+        text.c
+        textdemo.c
+        txtgen.c
+        fbconv.c
 )
 # The hand-over (handover.h): the bench's pulses for it (benchtest.c) are a
 # PWM slice's; the change of image is a reboot through the watchdog.

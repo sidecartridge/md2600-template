@@ -9,7 +9,8 @@ all of:
 
 - the names: the frame mark's and the go word's in the ROM's symbols, at the
   header's addresses; any other name the ROM has on the page, in the header
-  too (MARKPAGE_X is the ROM's MARK_X, MARKPAGE_GO its HANDOVER_GO);
+  too (MARKPAGE_X is the ROM's MARK_X, MARKPAGE_GO its HANDOVER_GO, a
+  MARKPAGE_TEXT_X its TEXT_X; MARKPAGE_X_BYTES says X is that many bytes);
 - the image: the page's bytes with no name empty ($00, or the assembler's
   $FF), so no code and no data;
 - the reads, over FRAMES frames on emuMD2600's Stella, by any of the page's
@@ -49,8 +50,20 @@ def header() -> dict[str, int]:
     text = "".join((REPO / "rp/src/include" / name).read_text()
                    for name in ("handover.h", "markpage.h"))
     values = dict(re.findall(r"^\s*#\s*define\s+(\w+)\s+(\w+)", text, re.M))
-    return {name[len("MARKPAGE_"):]: int(values.get(value, value).rstrip("Uu"), 0)
+    page = {name[len("MARKPAGE_"):]: int(values.get(value, value).rstrip("Uu"), 0)
             for name, value in values.items() if name.startswith("MARKPAGE_")}
+    # X_BYTES makes X a run of bytes: X, X+1, X+2...
+    for name in [n for n in page if n.endswith("_BYTES")]:
+        first, count = name[:-len("_BYTES")], page.pop(name)
+        page.update({f"{first}+{i}": page[first] + i for i in range(1, count)})
+    return page
+
+
+def in_rom(name: str) -> str:
+    """The ROM's name for one of the header's."""
+    if name == "GO":
+        return "HANDOVER_GO"
+    return name if name.startswith("TEXT_") else "MARK_" + name
 
 
 def symbols(text: str) -> dict[str, int]:
@@ -68,8 +81,7 @@ def names(page: dict, sym: dict) -> list[str]:
         problems.append("two names of markpage.h on one byte")
     problems += [f"MARKPAGE_{n} is not on the mark page"
                  for n, offset in page.items() if offset & ~0xFF != PAGE]
-    asm = {"HANDOVER_GO" if n == "GO" else "MARK_" + n: 0xF000 | offset
-           for n, offset in page.items()}
+    asm = {in_rom(n): 0xF000 | offset for n, offset in page.items()}
     for name, address in asm.items():
         if name in sym and sym[name] != address:
             problems.append(f"{name}: the ROM's ${sym[name]:04X}, the board's "

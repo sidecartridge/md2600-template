@@ -51,6 +51,10 @@
 #include "include/romemul.h"
 #include "include/select.h"
 #include "include/startup.h"
+#include "include/text.h"
+#include "include/text_firmware.h"
+#include "include/text_ntsc_firmware.h"
+#include "include/textdemo.h"
 #include "include/tvsetting.h"
 #include "pico/stdlib.h"
 #if defined(VCSROM_BOOT_TRACE) && (VCSROM_BOOT_TRACE != 0)
@@ -77,7 +81,9 @@ enum {
                        // docs/input-windows.md
   CHOICE_BANKS = 4,    // the bank switching's, 8 banks (banksrom.asm):
                        // docs/bank-switching.md
-  CHOICES = 5,
+  CHOICE_TEXT = 5,     // the banked text's, 8 banks (textrom.asm):
+                       // docs/text.md
+  CHOICES = 6,
   CHOICE_MENU = CHOICE_GREEN,  // where SELECT goes from a demo: there is no
                                // menu yet, and the green screen stands for it
 };
@@ -87,6 +93,7 @@ static const uint8_t* const servedRoms[CHOICES][TV_STANDARDS] = {
     [CHOICE_CAPTURE] = {[TV_PAL] = capture_rom, [TV_NTSC] = capture_ntsc_rom},
     [CHOICE_INPUT] = {[TV_PAL] = input_rom, [TV_NTSC] = input_ntsc_rom},
     [CHOICE_BANKS] = {[TV_PAL] = banks_rom, [TV_NTSC] = banks_ntsc_rom},
+    [CHOICE_TEXT] = {[TV_PAL] = text_rom, [TV_NTSC] = text_ntsc_rom},
 };
 static_assert(HAND_ROM_SIZE == ROMEMUL_ROM_SIZE &&
                   HAND_NTSC_ROM_SIZE == ROMEMUL_ROM_SIZE &&
@@ -96,8 +103,10 @@ static_assert(HAND_ROM_SIZE == ROMEMUL_ROM_SIZE &&
                   INPUT_NTSC_ROM_SIZE == ROMEMUL_ROM_SIZE,
               "a ROM must be 4 KB");
 static_assert(BANKS_ROM_SIZE == BANKSDEMO_ROM_SIZE &&
-                  BANKS_NTSC_ROM_SIZE == BANKSDEMO_ROM_SIZE,
-              "the banked ROM must be 8 banks of 4 KB");
+                  BANKS_NTSC_ROM_SIZE == BANKSDEMO_ROM_SIZE &&
+                  TEXT_ROM_SIZE == BANKSDEMO_ROM_SIZE &&
+                  TEXT_NTSC_ROM_SIZE == BANKSDEMO_ROM_SIZE,
+              "a banked ROM must be 8 banks of 4 KB");
 
 // The blue, in each standard's palette, and where it goes: the operand of
 // handrom's `lda #COL_SCREEN` at $F04D (target/atari2600/build/pal/
@@ -315,6 +324,15 @@ int main(void) {
     }
     bench_setBanks(BANKS_F4_COUNT);
   }
+  if (vcsromChoice == CHOICE_TEXT) {
+    if (!text_start(romSram, servedRoms[CHOICE_TEXT][standard])) {
+      startup_fail(STARTUP_NO_BANKS);
+    }
+    textdemo_start(standard);
+    bench_setBanks(BANKS_F4_COUNT);
+    // The inputs too: core 1's switching loop takes them.
+    bench_setChannel(channel_start(romSram, BANKS_F4_COUNT, false));
+  }
   // Before the 6507's first command: the reply page's seed, and core 1 at the
   // capture. Only for a ROM that keeps the channel's pages and the input
   // windows free.
@@ -373,6 +391,7 @@ int main(void) {
     }
     // What the 6507 sent, commands and inputs; nothing until it is started.
     channel_poll();
+    if (vcsromChoice == CHOICE_TEXT) textdemo_poll();
     if (vcsromBackToBooster != 0) {
       vcsromBackToBooster = 0;
       DPRINTF("back to Booster\n");

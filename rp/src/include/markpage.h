@@ -15,7 +15,9 @@
  *                         first; the checks on the emulator, all three
  *   $FE40, $FE50, $FE60   the fail mark: read the same way, by a ROM that
  *                         checks itself and has failed
+ *   $FEF3                 the text's background, the board's (text.h)
  *   $FEF4                 the go word, the board's (handover.h)
+ *   $FEF8-$FEFF           the text's players, the board's (text.h)
  *
  * Offsets are A0-A11, from the start of the 4 KB bank.
  */
@@ -32,5 +34,8 @@
 #define MARKPAGE_FAIL_2 0xE50U
 #define MARKPAGE_FAIL_3 0xE60U
 #define MARKPAGE_GO HANDOVER_GO_OFFSET
+#define MARKPAGE_TEXT_BACKGROUND 0xEF3U
+#define MARKPAGE_TEXT_SETUP 0xEF8U
+#define MARKPAGE_TEXT_SETUP_BYTES 8U
 
 #endif  // MARKPAGE_H

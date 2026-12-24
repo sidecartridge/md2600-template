@@ -44,7 +44,7 @@ The app serves it as choice 2. With no board, from the repository's root:
 ```sh
 emu/emumd2600/tools/mdfw build -f mdfw.ini -o build/emu/app.mdfw
 printf '60 set vcsromNextChoice 2\n60 set vcsromHandoverAsk 1\n' > build/emu/capture.txt
-emu/emumd2600/tools/mdfw run --tv pal --script build/emu/capture.txt build/emu/app.mdfw
+emu/emumd2600/tools/mdfw run --headless --tv pal --script build/emu/capture.txt --screenshot build/emu/capture.png build/emu/app.mdfw
 ```
 
 On the board, with the console running: `swd.py word vcsromNextChoice --set 2 --elf ELF`,
