@@ -10,10 +10,15 @@
 #ifndef TEXTDEMO_H
 #define TEXTDEMO_H
 
+#include <stdbool.h>
+#include <stdint.h>
+
+#include "romemul.h"
 #include "tvsetting.h"
 
-// The first screen, once text_start() has answered.
-void textdemo_start(tv_standard_t standard);
+// The table's start (demos.h): the text's, and the first screen.
+bool textdemo_start(RomemulEntry* rom, const uint8_t* image,
+                    tv_standard_t standard);
 
 // On any turn of the main loop: the screen again when what it says has changed.
 // It needs no frame_poll(): core 1 puts a screen on the TV between two frames.

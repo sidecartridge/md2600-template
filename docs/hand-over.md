@@ -31,15 +31,16 @@ side: `handover_go()`, `handover_waitTrigger()`) and `target/atari2600/src/hando
 
 - `leave(next, choice)`: call this one. The hand-over when a console runs the ROM (its frame marks
   came in the last 100 ms), the reboot at once when none does. `next` is what starts then:
-  `NEXT_APP`, the app with `choice` kept; `NEXT_BOOSTER`; `NEXT_SETUP`, Booster after a factory
+  `NEXT_APP`, the app with `choice` kept, a number in [the demos' table](menu.md); `NEXT_BOOSTER`; `NEXT_SETUP`, Booster after a factory
   reset.
 - `handOverAndReboot(next, choice)`, which it calls: the go word, the watch for the trigger, then
-  Booster's flag or the kept word, and the reboot. With no trigger in 100 ms the go word goes back
-  and it returns.
+  Booster's flag or the kept word, and the reboot. With no trigger in 1.3 s the go word goes back
+  and it returns: this page's demo reads the go word from its frame 60 only, 1.2 s on PAL.
 - **The kept word** (`rp/src/include/keptword.h`): which program to serve at the next start, in
-  SRAM a watchdog reboot keeps, with a mark against a power-on's noise. `keptword_set()` before the
+  SRAM a watchdog reboot keeps, with a mark against a power-on's noise, and which one was left. `keptword_set()` before the
   reboot, `keptword_take()` after the power-on check and before serving (it clears the word).
-- **Who asks**: the board's SELECT, in every demo ([the buttons](buttons.md)). Over SWD,
+- **Who asks**: SELECT ([the buttons](buttons.md)), and [the menu](menu.md), where "The hand-over" is
+  a green screen and nothing else. Over SWD,
   `vcsromNextChoice` and `vcsromHandoverAsk` (`swd.py handover --ask`) change program, and
   `vcsromBackToBooster` goes back to Booster.
 
@@ -76,7 +77,7 @@ Measured on this firmware on 2026-12-20, in a PAL console:
    trigger seen once it has held, an address passed over, another address, no trigger);
    `tests/host/test_keptword.c` (the kept word's mark, range and default).
 3. **emuMD2600**: `make emu-check` asks the app for it in a PAL and an NTSC console: the reboot into
-   the app serves the kept word's colour, and the way back jumps to Booster. `handover.c`'s wait
+   the app serves the kept word's demo, and the way back jumps to Booster. `handover.c`'s wait
    is not run there: emuMD2600's model sees the trigger, and its times are not the board's.
 4. **The bench**, the board out of the console: `swd.py handover --not-in-console --pulse-ns 400
    --ask` makes the board read the trigger's address itself; the kept word must come through the

@@ -33,7 +33,7 @@ code of its own bank. The page work rewrites one byte of every bank's code, the 
 bands move up. Bands in the wrong order mean a bank mapped late; bands that stand still mean the page
 work does not run.
 
-The app serves it as choice 4. With no board, from the repository's root:
+In [the menu](menu.md) it is "Bank switching", demo 4. With no board, from the repository's root:
 
 ```sh
 emu/emumd2600/tools/mdfw build -f mdfw.ini -o build/emu/app.mdfw

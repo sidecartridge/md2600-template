@@ -14,9 +14,14 @@
 
 #include "pico/stdlib.h"
 
+#define BANKS_DEMO 4U  // its number in demos.c
+
+extern volatile uint32_t vcsromChoice;
+
 static void copyWithFault(uint8_t* rom, const uint8_t* from, size_t size) {
   static const uint8_t hop[] = {0x2C, 0xF5, 0xFF};  // bit $FFF5
   memcpy(rom, from, size);
+  if (vcsromChoice != BANKS_DEMO) return;  // the menu is banked too
   for (size_t at = 0; at + sizeof(hop) <= size; at++) {
     if (memcmp(rom + at, hop, sizeof(hop)) == 0) rom[at] = 0x8D;  // sta
   }

@@ -99,14 +99,28 @@ To put text on the screen (`docs/text.md`), no ROM is written: `textrom.asm` is 
 - [ ] Its screen is the one to show while the app waits for the card or the radio.
 
 A demo's ROM is written here, short, after vcs-rom-emulator's; `inputrom.asm` and `inputdemo.c` are
-the model: a new choice in `main.c`, its two headers from the `Makefile`, its checks beside the others.
+the model.
+
+## A new demo, or the app's own program
+
+`docs/menu.md`. `main.c` does not change:
+
+- [ ] Its two headers from `target/atari2600/Makefile` (`grep -n INPUT` there shows every place), included
+      in `demos.c`; its sources in `rp/src/CMakeLists.txt` and `mdfw.ini`.
+- [ ] An entry at the end of `demos[]` in `rp/src/demos.c`: a number is a place, and the pages and tests use it.
+- [ ] `.sends` only when the ROM sends and keeps `$F800`-`$FDFF` free; `.start` for a banked one.
+- [ ] `poll()` never blocks; `frame()` ends in the time a frame leaves.
+- [ ] It may take core 1, a PIO, the DMA; it never stops them for another demo: `demos_goTo()` reboots.
+- [ ] Large arrays in `__uninitialized_ram`: what crt0 clears delays every demo's serving.
+- [ ] RESET for the game's restart. SELECT leaves.
+- [ ] Its name in `DEMOS` in `tests/emu/app_test.py`, and its checks beside the others.
 
 ## The board's buttons
 
 `docs/buttons.md`. Every demo leaves on the board's SELECT, and none writes code for it:
 
-- Keep `select_poll()` in the main loop and what `main.c` does with its answer. A new demo is a choice,
-  and SELECT already takes it to `CHOICE_MENU`.
+- Keep `select_poll()` in the main loop and what `main.c` does with its answer: SELECT already takes a new
+  demo to the menu.
 - Leave with `leave()`, never with a reboot of your own: the 6507 would jam until a power cycle.
 - UP and DOWN are the app's: give `select_start()` a function. It must not block.
 - Never move, delay or weaken `poweronCheck()`: SELECT held at power-on is the user's way out of a
@@ -130,8 +144,8 @@ Every ROM exists for both standards, and the app serves the console's (`docs/pal
 - No PAL constant on the board's side: lines, rates, frame counts, colours and the 6507's clock
   from `tvFigures` (`tvsetting.h`) or a table indexed by the standard; an address or value that
   differs between a ROM's builds from that standard's header.
-- A new ROM's two headers both linked, and chosen by `standard` before serving, beside
-  `servedRoms`.
+- A new ROM's two headers both linked, in its entry of `demos[]` (`demos.c`): `main.c` serves the
+  standard's.
 - The standard comes from Booster's `TV_STANDARD` setting, read in place by `poweronTvStandard()`
   (`poweron.h`); PAL unless it says NTSC (`tvsetting_standard()`). Never save the global
   settings, and never measure the standard in the app.

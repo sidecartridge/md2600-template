@@ -12,12 +12,13 @@ app's.
 | Pressed for less than 10 s | One level up, when it is released: from a demo to the menu, from the menu to Booster |
 | Held for 10 s | A factory reset: the Wi-Fi and Booster's other settings are erased, and Booster opens its first setup. The microSD card is not touched |
 
-There is no menu yet: the green screen, choice 0, stands for it (`CHOICE_MENU` in `rp/src/main.c`).
+The console's own SELECT goes one level up too, from a program that sends [the
+inputs](input-windows.md), and never resets anything.
 
 1. **`buttons.c` finds the presses**: an interrupt notes each edge, and `buttons_poll()`, from the main
    loop, waits until the level is steady and tells a short press from a long one. A press that came and
    went while the loop was busy is seen too, but not one made whole while interrupts are off: the
-   hand-over's 100 ms at most, and the erase. It is vcs-rom-emulator's.
+   hand-over's 1.3 s at most, and the erase. It is vcs-rom-emulator's.
 2. **`select.c` says what SELECT asks**: `select_poll()` answers one level up, the reset, or nothing.
 3. **`main.c` does it**, through [the hand-over](hand-over.md) when a console runs, at once when none
    does.
@@ -29,6 +30,7 @@ There is no menu yet: the green screen, choice 0, stands for it (`CHOICE_MENU` i
 - `select_start(others)`: once, after serving. `others` is your function for UP and DOWN, or `NULL`.
 - `select_poll()`: on every turn of the main loop. It returns `SELECT_ASK_UP`, `SELECT_ASK_RESET` or
   `SELECT_ASK_NONE`, once for each press.
+- `select_console(swchb)`: the console's switches, with each set of inputs. `main.c` calls it.
 
 ```c
 static void onButton(uint32_t button, bool longPress) {
@@ -86,8 +88,8 @@ emu/emumd2600/tools/mdfw run --headless --tv pal --script build/emu/select.txt -
 ## How it is checked
 
 - `tests/host/test_select.c`: the presses on simulated pins: short, 10 s, a bounce, one that came while
-  the loop was away, a button already down at the start; and what the reset erases.
-- `tests/emu/app_test.py`, PAL and NTSC: SELECT in each demo goes to the green screen, and from there to
+  the loop was away, a button already down at the start; the console's SELECT; and what the reset erases.
+- `tests/emu/app_test.py`, PAL and NTSC: SELECT in each demo goes to the menu, and from there to
   Booster; held 10 s, only the settings' sector is erased and the frames stay steady; with no trigger
   the picture never changes. A build that reboots with no hand-over (`emu/bare_reboot.c`) must fail.
 - **Left to the board**, and not run on it yet: a real finger, the bounce of a real button, and the
