@@ -38,7 +38,7 @@ The app serves it as choice 4. With no board, from the repository's root:
 ```sh
 emu/emumd2600/tools/mdfw build -f mdfw.ini -o build/emu/app.mdfw
 printf '60 set vcsromNextChoice 4\n60 set vcsromHandoverAsk 1\n' > build/emu/banks.txt
-emu/emumd2600/tools/mdfw run --tv pal --script build/emu/banks.txt build/emu/app.mdfw
+emu/emumd2600/tools/mdfw run --headless --tv pal --script build/emu/banks.txt --screenshot build/emu/banks.png build/emu/app.mdfw
 ```
 
 On the board, with the console running: `swd.py word vcsromNextChoice --set 4 --elf ELF`, then
@@ -64,7 +64,7 @@ picture: change the figures at the top of `tests/emu/app_test.py` with it.
   [error 3](booster.md#the-start-on-the-emul-led).
 - With [the capture](capture.md) or [the inputs](input-windows.md) in the same program, also
   `channel_start(romSram, 8, false)`: the switching loop takes the bytes too. Every bank then keeps
-  `$F800`-`$FDFF` free. No demo here does it yet.
+  `$F800`-`$FDFF` free. [The text's demo](text.md) does it.
 
 `banks_start()` also takes F8 (2 banks), F6 (4) and others, but the rest of this app is F4's: `main.c`,
 the bench and `banks_check.py`. Use F4, and leave the banks you do not need empty.
@@ -95,8 +95,8 @@ and the **late** ones, not over when the program switched again.
   ([the hand-over](hand-over.md)).
 - **Every bank has the reset's code**, at the same address: which bank is mapped at a reset is not the
   program's choice.
-- **Each bank's first byte is its number.** The board's bench tells the banks apart by a byte that
-  differs; with none, it never ends.
+- **No two banks the same**: the board's bench tells them apart by a byte that differs, below the
+  hotspots; with none, it never ends. In this demo each bank's first byte is its number.
 - **Core 1 belongs to the switching** while it runs, and so do two state machines of pio2.
 
 ## What it costs
@@ -113,9 +113,9 @@ and the **late** ones, not over when the program switched again.
 
 All in `make check`, for PAL and NTSC:
 
-1. **The ROM alone, on Stella**: `banks_check.py check` looks at each bank's number, reset and mark page,
+1. **The ROM alone, on Stella**: `banks_check.py check` looks at each bank's bytes, reset and mark page,
    then at every access to the hotspots: reads only, and at least 1 ms of quiet after each switch to
-   bank 0. `selftest` puts seven faults into the ROM, and each must be caught for its own reason.
+   bank 0. With `--sends`, what the program sends counts too. `selftest` puts seven faults into the ROM, and each must be caught for its own reason.
 2. **The app on emuMD2600** (`banked()` in `tests/emu/app_test.py`): eight switches a frame, the page
    work once a frame and never late, and a band from each bank in the colours the board wrote. Two builds
    must fail: one writes a hotspot (`emu/written_hotspot.c`), one has a page work of 9 ms

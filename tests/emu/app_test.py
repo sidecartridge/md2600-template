@@ -5,12 +5,13 @@ standard's ROM, hands the console over and refuses to start as it should.
     make emu-check
 
 builds mdfw.ini's .mdfw and runs it in emuMD2600's Stella with no window, for
-PAL and NTSC, then seven builds with one fault each, which must fail:
+PAL and NTSC, then eight builds with one fault each, which must fail:
 emu/always_pal.c the NTSC check, emu/blocking_loop.c the frames' one,
 emu/stray_byte.c the capture's, emu/crossing_index.c the inputs',
 emu/bare_reboot.c SELECT's, emu/written_hotspot.c and emu/slow_page_work.c the
-banks'. Exit 0 when every check passes. A pass says nothing about timing, nor about the bus engine,
-which is emuMD2600's model (docs/verification.md).
+banks', emu/stale_setup.c the text's. Exit 0 when every check passes. A pass says
+nothing about timing, nor about the bus engine, which is emuMD2600's model
+(docs/verification.md).
 
 Started from emuMD2600 (github.com/sidecartridge/emuMD2600)
 tests/md2600-template/template_test.py at v1.0.0, GPL-3.0-or-later; its
@@ -33,6 +34,8 @@ if not os.path.isfile(os.path.join(EMU, "tools", "mdfw")):
              "  git submodule update --init emu/emumd2600")
 sys.path.insert(0, os.path.join(EMU, "tests"))
 from run_test import MDFW, check_all, png  # noqa: E402
+sys.path.insert(0, os.path.join(REPO, "target", "atari2600"))
+import txttool  # noqa: E402
 
 APP = os.path.join(OUT, "app.mdfw")
 FAULTY = os.path.join(OUT, "always-pal.mdfw")
@@ -42,6 +45,7 @@ CROSSING = os.path.join(OUT, "crossing-index.mdfw")
 BARE = os.path.join(OUT, "bare-reboot.mdfw")
 WRITTEN = os.path.join(OUT, "written-hotspot.mdfw")
 SLOW = os.path.join(OUT, "slow-page-work.mdfw")
+STALE = os.path.join(OUT, "stale-setup.mdfw")
 NO_GO = os.path.join(OUT, "no-go-word.mdfw")
 UUID = re.search(r"^uuid = (\S+)", open(INI).read(), re.M).group(1)
 
@@ -76,6 +80,24 @@ BANKS = 8
 BANK_LINES = {"pal": (4, 28), "ntsc": (0, 24)}
 HUES = {"pal": bytes.fromhex("2848 6888 c8d8 9858"),
         "ntsc": bytes.fromhex("1828 4858 7888 a8c8")}
+TEXT = 5  # main.c's CHOICE_TEXT
+TO_TEXT = "60 set vcsromNextChoice 5\n60 set vcsromHandoverAsk 1\n100 p0 up fire\n"
+# textdemo.c's screens, after 4 seconds each: a time, the joystick; and its
+# colours, one for every two lines, then the background.
+TEXTS = {
+    32: ["TWELVE LINES OF 32 COLUMNS", "The board writes them as code",
+         "Each pair of lines has a colour,", "and the screen a background",
+         "Each frame draws half of every", "letter: that is the flicker",
+         "Core 1 keeps this on the TV", "while the app does other work",
+         "Seconds: %d", "The last screen took 0 us", "Joystick:%s",
+         "The board's SELECT: one level up"],
+    12: ["12 COLUMNS", "No flicker", "Colours", "by the pair", "Short lines,",
+         "but steady", "Core 1 keeps", "it on the TV", "%d s", "0 us", "Joy%s",
+         "SELECT: up"],
+}
+TEXT_COLOURS = {"pal": bytes.fromhex("0e2c 5c9c 6c0e d0"),
+                "ntsc": bytes.fromhex("0e1c ccac 3c0e 80")}
+TEXT_BACKGROUND, TEXT_SETUP = 0xEF3, 0xEF8
 # Each input alone, for 3 frames; the switches are left as Stella starts them,
 # colour and both difficulties B.
 WALK = ["p0 right", "p0 left", "p0 down", "p0 up", "p0 fire", "p0",
@@ -136,15 +158,20 @@ def run(tmp, name, what, tv, *options, script=None, status=0, count=300):
         return json.load(f), shot, r.stdout
 
 
-def rom(tmp, name, standard, console, colour=None, count=300):
-    """The hand-over test ROM run by itself, with no app, its screen in
-    `colour` when there is one: its frames' lines and its last picture."""
-    header, array = standard[4:6]
+def firmware(header, array, size):
+    """A ROM as the app has it, from its header."""
     with open(os.path.join(REPO, "rp", "src", "include", header)) as f:
         text = re.sub(r"//.*|/\*.*?\*/", "", f.read())
     body = re.search(array + r"\[[^=]*=\s*\{([^}]*)\}", text).group(1)
     data = bytearray(int(b, 0) for b in body.replace(",", " ").split())
-    assert len(data) == 4096, len(data)
+    assert len(data) == size, len(data)
+    return data
+
+
+def rom(tmp, name, standard, console, colour=None, count=300):
+    """The hand-over test ROM run by itself, with no app, its screen in
+    `colour` when there is one: its frames' lines and its last picture."""
+    data = firmware(*standard[4:6], 4096)
     if colour is not None:
         data[SCREEN_COLOUR_OFFSET] = colour
     path = os.path.join(tmp, name + ".bin")
@@ -379,6 +406,97 @@ def check_banks_fault(name, what, said, standard):
     return check
 
 
+def written(tmp, name, standard, columns, seconds, stick, variant):
+    """The picture the text's demo must show, made without the app's code: the
+    ROM by itself, with the pages, the setup and the background put in here,
+    the pages by txttool.py."""
+    tv = standard[0]
+    suffix = "_ntsc" if tv == "ntsc" else ""
+    data = firmware("text%s_firmware.h" % suffix, "text%s_rom" % suffix, 32768)
+    lines = list(TEXTS[columns])
+    lines[8], lines[10] = lines[8] % seconds, lines[10] % stick
+    *colours, background = TEXT_COLOURS[tv]
+    for bank, colour in enumerate(colours, 1):
+        txttool.TEXT_COLOUR = colour
+        page = txttool.bank_page(lines, variant, columns, bank)
+        data[bank * 4096:bank * 4096 + len(page)] = bytes(page)
+    data[TEXT_BACKGROUND] = background
+    data[TEXT_SETUP:TEXT_SETUP + 8] = bytes(txttool.setup(columns, variant))
+    path = os.path.join(tmp, name + ".bin")
+    with open(path, "wb") as f:
+        f.write(data)
+    return png(run(tmp, name, path, tv, count=60)[1])
+
+
+def around(tmp, name, standard, shot):
+    """What is round the text, which written() cannot tell, as it runs the same
+    ROM: 12 pixels of black at each side, then the background's colour, down to
+    the last visible line. The colour is the hand-over test ROM's screen in it."""
+    width, height, pixels = png(shot)
+    plain = rom(tmp, name, standard, standard[0], TEXT_COLOURS[standard[0]][-1], count=60)[1][2]
+    row, pixel = width * 3, width * 3 // 160  # one of the 2600's 160
+    seen = [y for y in range(height) if max(plain[y * row:(y + 1) * row]) > 16]
+    assert len(seen) == VISIBLE_LINES[standard[0]], len(seen)
+    for y in seen:
+        line, colour = pixels[y * row:(y + 1) * row], plain[y * row:y * row + pixel]
+        black = line[:12 * pixel] + line[-12 * pixel:]
+        assert max(black) <= 16, "line %d: the border is not black" % y
+        assert line[12 * pixel:13 * pixel] == line[-13 * pixel:-12 * pixel] == colour, \
+            "line %d: not the background" % y
+
+
+def texted(tmp, name, what, standard, count, columns, blocked=False):
+    """The banked text's demo, reached by the hand-over: the pages put in once
+    a frame and in time, a set of inputs a frame, and the text on the TV. With
+    `blocked` the main loop stops for longer than a frame, again and again."""
+    j, shot, _ = run(tmp, name, what, standard[0], script=TO_TEXT, count=count)
+    v = j["variables"]
+    assert (v["vcsromChoice"], v["vcsromTvStandard"]) == (TEXT, standard[1]), v
+    sent = j["ram"][2] | j["ram"][3] << 8
+    rate = {"pal": 50, "ntsc": 60}[standard[0]]
+    if blocked:
+        assert v["vcsromFramesMissed"] > sent - 10, v
+    else:
+        frames(j, standard, least=150)
+        assert (v["vcsromInput.sets"], v["vcsromInput.partial"],
+                v["vcsromChannel.stats.bytes"]) == (sent, 0, 0), v
+        # Again for each second, and for the joystick.
+        assert v["vcsromText.shown"] == sent // rate + 2, v
+    # The reset's switch to bank 0 is one more, with its pages put in.
+    assert (v["vcsromBanks.switches"], v["vcsromBanks.strays"], v["vcsromPageWork.late"],
+            v["vcsromText.copies"], v["vcsromText.refused"]) \
+        == (7 * sent + 1, 0, 0, sent + 1, 0), (v, sent)
+    assert set(j["lines"][-100:]) == {standard[2]}, j["lines"]
+    # A frame shows what was written before it began.
+    assert png(shot) == written(tmp, name + "-rom", standard, columns, (sent - 1) // rate,
+                                " up fire" if columns == 32 else " U F", (sent - 1) % 2), \
+        "not the text"
+    around(tmp, name + "-plain", standard, shot)
+
+
+def check_text(count, columns, standard):
+    return lambda tmp: texted(tmp, "text-%s-%d" % (standard[0], count), APP, standard, count,
+                              columns)
+
+
+def check_blocked(count, columns, standard):
+    """The same with a main loop that is late to nearly every frame."""
+    return lambda tmp: texted(tmp, "blocked-" + standard[0], BLOCKING, standard, count, columns,
+                              blocked=True)
+
+
+def check_stale(standard):
+    """The build whose players stay as 32 columns need them."""
+    def check(tmp):
+        try:
+            texted(tmp, "stale-" + standard[0], STALE, standard, 320, 12)
+        except AssertionError as e:
+            assert str(e) == "not the text", "failed for another reason: %s" % e
+            return
+        raise AssertionError("the build with the fault passed")
+    return check
+
+
 def check_back_from(demo, script, standard):
     """The same from a demo that keeps core 1 at the capture."""
     def check(tmp):
@@ -585,6 +703,20 @@ CHECKS = [
     ("back to Booster from the banks, NTSC", check_back_from("banks", TO_BANKS, NTSC)),
     ("SELECT in the banks: the green screen, PAL", check_one_up("banks", TO_BANKS, PAL)),
     ("SELECT in the banks: the green screen, NTSC", check_one_up("banks", TO_BANKS, NTSC)),
+] + [
+    ("the text: %d columns%s, %s" % (columns, what, standard[0].upper()),
+     check_text(count, columns, standard))
+    for count, columns, what in ((250, 32, ", a frame"), (251, 32, ", the next"), (320, 12, ""))
+    for standard in (PAL, NTSC)
+] + [
+    ("the text with the main loop stopped at every frame, PAL", check_blocked(290, 12, PAL)),
+    ("the text with the main loop stopped at every frame, NTSC", check_blocked(290, 32, NTSC)),
+    ("the build whose players do not follow the text's width, PAL", check_stale(PAL)),
+    ("the build whose players do not follow the text's width, NTSC", check_stale(NTSC)),
+    ("back to Booster from the text, PAL", check_back_from("text", TO_TEXT, PAL)),
+    ("back to Booster from the text, NTSC", check_back_from("text", TO_TEXT, NTSC)),
+    ("SELECT in the text: the green screen, PAL", check_one_up("text", TO_TEXT, PAL)),
+    ("SELECT in the text: the green screen, NTSC", check_one_up("text", TO_TEXT, NTSC)),
     ("SELECT in the capture: the green screen, PAL", check_one_up("capture", TO_CAPTURE, PAL)),
     ("SELECT in the inputs: the green screen, PAL", check_one_up("input", TO_INPUT, PAL)),
     ("SELECT twice: Booster, PAL", check_two_up(PAL)),
@@ -674,6 +806,7 @@ def build():
                             (faulty("rp/src/main.c", "emu/bare_reboot.c"), BARE),
                             (faulty("rp/src/main.c", "emu/written_hotspot.c"), WRITTEN),
                             (faulty("rp/src/banksdemo.c", "emu/slow_page_work.c"), SLOW),
+                            (faulty("rp/src/text.c", "emu/stale_setup.c"), STALE),
                             (faulty("rp/src/main.c", "emu/no_go_word.c"), NO_GO)):
         r = subprocess.run([MDFW, "build", "-f", project, "-o", output])
         if r.returncode:

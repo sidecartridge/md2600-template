@@ -63,6 +63,7 @@ use:
 | --- | --- | --- |
 | `$FE10`, `$FE20`, `$FE30` | The program reads | The frame mark, in this order, once a frame. The board watches the first; the check on the emulator, all three |
 | `$FE40`, `$FE50`, `$FE60` | The program reads | The fail mark: a ROM that checks itself has failed |
+| `$FEF3`, `$FEF8`-`$FEFF` | The board writes, the program reads | [The text's](text.md) background and players |
 | `$FEF4` | The board writes, the program reads | The go word ([the hand-over](hand-over.md)) |
 
 ## The interface

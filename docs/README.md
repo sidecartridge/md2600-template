@@ -21,6 +21,8 @@ RP2350B, launched by Booster. These pages say how to set up, build, flash and ch
   a set a frame; its demo.
 - [Bank switching](bank-switching.md): a program larger than 4 KB, and the moment each frame when the
   board can rewrite it; its demo.
+- [Text](text.md): twelve lines of 32 or 12 columns, which stay on the TV while the app is busy; its
+  demo.
 - [The board's buttons](buttons.md): SELECT, one level up in every demo, and a factory reset when it is
   held; UP and DOWN for the app.
 - [PAL and NTSC](pal-and-ntsc.md): one app for both consoles: both builds of every ROM, the

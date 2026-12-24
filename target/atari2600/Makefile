@@ -45,6 +45,8 @@ INPUT_HEADER = ../../rp/src/include/input_ntsc_firmware.h
 INPUT_NAME = input_ntsc_rom
 BANKS_HEADER = ../../rp/src/include/banks_ntsc_firmware.h
 BANKS_NAME = banks_ntsc_rom
+TEXT_HEADER = ../../rp/src/include/text_ntsc_firmware.h
+TEXT_NAME = text_ntsc_rom
 HAND_NAME = hand_ntsc_rom
 OTHER_VBLANK_TIM = 52
 OTHER_TIMER_LINES = 270
@@ -58,6 +60,8 @@ INPUT_HEADER = ../../rp/src/include/input_firmware.h
 INPUT_NAME = input_rom
 BANKS_HEADER = ../../rp/src/include/banks_firmware.h
 BANKS_NAME = banks_rom
+TEXT_HEADER = ../../rp/src/include/text_firmware.h
+TEXT_NAME = text_rom
 HAND_NAME = hand_rom
 OTHER_VBLANK_TIM = 43
 OTHER_TIMER_LINES = 304
@@ -65,12 +69,23 @@ else
 $(error TV must be PAL or NTSC)
 endif
 
+COMMA = ,
+
 HANDROM_VARIANTS = go notgo read wait vector
 HANDROM_go_FLAGS = -DGO=1
 HANDROM_notgo_FLAGS = -DGO=2
 HANDROM_read_FLAGS = -DGO=1 -DBREAK_READ=1
 HANDROM_wait_FLAGS = -DGO=1 -DBREAK_WAIT=1
 HANDROM_vector_FLAGS = -DGO=1 -DBREAK_VECTOR=1
+
+# The banked text's demo, and the same program with vcs-rom-emulator's sample
+# text in its pages, whose pictures ref/ has: 32 columns, the even frame and
+# the odd one, and 12.
+TEXTROMS = textrom textrom-32 textrom-32odd textrom-12
+TEXT_LAYOUT = ../../rp/src/include/text_layout.h
+TXT_FONT = ../../rp/src/include/txt_font.h
+TXT_CHECK = python3 ../../tools/dev/txt_check.py --tv $(TV) --banked
+TXT_REF = $(1)-$(if $(filter NTSC,$(TV)),ntsc,pal).png
 
 # A demo reads the go word from its first frame; the hand-over test ROM, which
 # handover_check.py is written for, from frame 60.
@@ -81,7 +96,8 @@ HANDOVER_STAY = python3 -c "import sys; sys.path.insert(0, '../../tools/dev'); \
 all: $(BDIR)/handrom.bin $(HANDROM_VARIANTS:%=$(BDIR)/handrom-%.bin) \
 		$(HAND_HEADER) $(BDIR)/capturerom.bin $(CAPTURE_HEADER) \
 		$(BDIR)/inputrom.bin $(BDIR)/inputrom-cross.bin $(INPUT_HEADER) \
-		$(BDIR)/banksrom.bin $(BANKS_HEADER)
+		$(BDIR)/banksrom.bin $(BANKS_HEADER) \
+		$(TEXTROMS:%=$(BDIR)/%.bin) $(TEXT_HEADER) $(TEXT_LAYOUT) $(TXT_FONT)
 
 $(BDIR):
 	mkdir -p $@
@@ -138,6 +154,41 @@ $(BDIR)/banksrom.bin: src/banksrom.asm src/handover.inc | $(BDIR)
 $(BANKS_HEADER): $(BDIR)/banksrom.bin firmware.py
 	python3 firmware.py $< $@ $(BANKS_NAME)
 
+# The banked text's demo (src/textrom.asm), 32 KB: its pages and their players
+# from txttool.py, empty in the ROM the firmware serves; its header, and the
+# layout both sides share.
+# text_rom COLUMNS, PARITY, the call that writes the pages
+define text_rom
+	mkdir -p $(basename $@)
+	python3 txttool.py setup $(1) $(2) $(basename $@)/txtsetup.inc
+	python3 txttool.py bankshape $(basename $@)/txtshape.inc
+	$(3) > $(basename $@)/txttool.log
+	$(VCS2600) dasm src/textrom.asm $(DASM_INCLUDES) -Isrc -I$(basename $@) \
+		$(TV_FLAGS) -f3 -o$@ -l$(basename $@).lst -s$(basename $@).sym \
+		> $(basename $@).log || { cat $(basename $@).log; exit 1; }
+endef
+
+TEXTROM_SOURCES = src/textrom.asm src/handover.inc src/windows.inc \
+	txttool.py txtfont.py
+$(BDIR)/textrom.bin: $(TEXTROM_SOURCES) | $(BDIR)
+	$(call text_rom,32,0,python3 -c "import txttool as t; \
+		open('$(basename $@)/txtpages.inc'$(COMMA) 'w').write(t.bank_pages([''] * 12$(COMMA) 0$(COMMA) 32))")
+$(BDIR)/textrom-32.bin: $(TEXTROM_SOURCES) | $(BDIR)
+	$(call text_rom,32,0,python3 txttool.py bankpages 32 0 $(basename $@)/txtpages.inc)
+$(BDIR)/textrom-32odd.bin: $(TEXTROM_SOURCES) | $(BDIR)
+	$(call text_rom,32,1,python3 txttool.py bankpages 32 1 $(basename $@)/txtpages.inc)
+$(BDIR)/textrom-12.bin: $(TEXTROM_SOURCES) | $(BDIR)
+	$(call text_rom,12,0,python3 txttool.py bankpages 12 0 $(basename $@)/txtpages.inc)
+
+$(TEXT_HEADER): $(BDIR)/textrom.bin firmware.py
+	python3 firmware.py $< $@ $(TEXT_NAME)
+
+$(TEXT_LAYOUT): $(BDIR)/textrom.bin txttool.py
+	python3 txttool.py banklayout $(BDIR)/textrom.sym $@
+
+$(TXT_FONT): txttool.py txtfont.py
+	python3 txttool.py font $@
+
 # The mistake a developer makes first: a frame's timer from the other
 # standard. A copy of the ROM with the other standard's VBLANK timer patched
 # into its `lda #VBLANK_TIM` (found in the listing; the source is unchanged):
@@ -191,6 +242,19 @@ check: all $(BDIR)/handrom-othertimer.bin
 	python3 ../../tools/dev/markpage_check.py --tv $(TV) check $(BDIR)/banksrom.bin
 	python3 ../../tools/dev/banks_check.py --tv $(TV) check $(BDIR)/banksrom.bin
 	python3 ../../tools/dev/banks_check.py --tv $(TV) selftest $(BDIR)/banksrom.bin
+	python3 ../../tools/dev/txtgen_test.py
+	python3 ../../tools/dev/handover_check.py agree $(BDIR)/textrom.sym
+	$(HANDOVER_STAY) --tv $(TV) stay $(BDIR)/textrom.bin
+	python3 ../../tools/dev/markpage_check.py --tv $(TV) check $(BDIR)/textrom.bin
+	python3 ../../tools/dev/input_check.py --tv $(TV) $(BDIR)/textrom.bin
+	python3 ../../tools/dev/banks_check.py --tv $(TV) --sends check $(BDIR)/textrom.bin
+	$(TXT_CHECK) $(BDIR)/textrom-32.bin $(call TXT_REF,ref/txtbank)
+	$(TXT_CHECK) $(BDIR)/textrom-32odd.bin $(call TXT_REF,ref/txtbank-odd)
+	$(TXT_CHECK) $(BDIR)/textrom-12.bin --glyphs 12
+	! $(TXT_CHECK) $(BDIR)/textrom-32.bin $(call TXT_REF,ref/txtbank-odd) \
+		> $(BDIR)/check-textrom-odd.txt
+	grep -q 'FAIL: picture: differs from the reference' $(BDIR)/check-textrom-odd.txt \
+		|| { cat $(BDIR)/check-textrom-odd.txt; exit 1; }
 	@echo "check: with the other standard's VBLANK timer the $(TV) frame has"
 	@echo "       $(OTHER_TIMER_LINES) lines, and the check fails: a frame's timers are the standard's"
 	@echo "check: the hand-over test ROM stays and goes as the contract says, and"

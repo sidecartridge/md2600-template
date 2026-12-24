@@ -9,5 +9,9 @@
 
 #define __no_inline_not_in_flash_func(name) name
 #define __not_in_flash_func(name) name
+#define __uninitialized_ram(name) name
+#ifndef __force_inline
+#define __force_inline inline __attribute__((always_inline))
+#endif
 
 #endif
