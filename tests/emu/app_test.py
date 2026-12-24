@@ -5,10 +5,11 @@ standard's ROM, hands the console over and refuses to start as it should.
     make emu-check
 
 builds mdfw.ini's .mdfw and runs it in emuMD2600's Stella with no window, for
-PAL and NTSC, then five builds with one fault each, which must fail:
+PAL and NTSC, then seven builds with one fault each, which must fail:
 emu/always_pal.c the NTSC check, emu/blocking_loop.c the frames' one,
 emu/stray_byte.c the capture's, emu/crossing_index.c the inputs',
-emu/bare_reboot.c SELECT's. Exit 0 when every check passes. A pass says nothing about timing, nor about the bus engine,
+emu/bare_reboot.c SELECT's, emu/written_hotspot.c and emu/slow_page_work.c the
+banks'. Exit 0 when every check passes. A pass says nothing about timing, nor about the bus engine,
 which is emuMD2600's model (docs/verification.md).
 
 Started from emuMD2600 (github.com/sidecartridge/emuMD2600)
@@ -39,6 +40,8 @@ BLOCKING = os.path.join(OUT, "blocking-loop.mdfw")
 STRAY = os.path.join(OUT, "stray-byte.mdfw")
 CROSSING = os.path.join(OUT, "crossing-index.mdfw")
 BARE = os.path.join(OUT, "bare-reboot.mdfw")
+WRITTEN = os.path.join(OUT, "written-hotspot.mdfw")
+SLOW = os.path.join(OUT, "slow-page-work.mdfw")
 NO_GO = os.path.join(OUT, "no-go-word.mdfw")
 UUID = re.search(r"^uuid = (\S+)", open(INI).read(), re.M).group(1)
 
@@ -65,6 +68,14 @@ TO_INPUT = "60 set vcsromNextChoice 3\n60 set vcsromHandoverAsk 1\n"
 INPUT_LINES = {"pal": (24, 12, 12), "ntsc": (12, 10, 18)}
 INPUT_COLOURS = {"pal": (0x66, 0xD6, 0x56), "ntsc": (0x46, 0x86, 0xC6)}
 INPUT_OFF = 0x02
+BANKED = 4  # main.c's CHOICE_BANKS
+TO_BANKS = "60 set vcsromNextChoice 4\n60 set vcsromHandoverAsk 1\n"
+# banksrom.asm's picture: the lines above the bands, and of one; and
+# banksdemo.c's colours, which move up a band every 8 frames.
+BANKS = 8
+BANK_LINES = {"pal": (4, 28), "ntsc": (0, 24)}
+HUES = {"pal": bytes.fromhex("2848 6888 c8d8 9858"),
+        "ntsc": bytes.fromhex("1828 4858 7888 a8c8")}
 # Each input alone, for 3 frames; the switches are left as Stella starts them,
 # colour and both difficulties B.
 WALK = ["p0 right", "p0 left", "p0 down", "p0 up", "p0 fire", "p0",
@@ -330,6 +341,44 @@ def check_crossing(standard):
     return check
 
 
+def banked(tmp, name, what, standard):
+    """The bank switching's demo, reached by the hand-over: every bank mapped
+    once a frame, the page work run once a frame and over in time, and a band
+    from each bank on the TV in the colours the board wrote."""
+    j, shot, _ = run(tmp, name, what, standard[0], script=TO_BANKS)
+    v = j["variables"]
+    assert (v["vcsromChoice"], v["vcsromTvStandard"]) == (BANKED, standard[1]), v
+    assert v["vcsromPageWork.late"] == 0, "late page works: %d" % v["vcsromPageWork.late"]
+    frames(j, standard, least=200)
+    drawn_frames = v["vcsromFrameMarks"]
+    # The reset's switch to bank 0 is one more, with its page work.
+    assert (v["vcsromBanks.switches"], v["vcsromBanks.strays"], v["vcsromPageWork.calls"]) \
+        == (BANKS * drawn_frames + 1, 0, drawn_frames + 1), (v, drawn_frames)
+    assert set(j["lines"][-100:]) == {standard[2]}, j["lines"]
+    above, tall = BANK_LINES[standard[0]]
+    first = drawn_frames // 8 % BANKS
+    hues = HUES[standard[0]]
+    assert png(shot) == drawn(tmp, name + "-rom", standard, [(0, above)] + [
+        (hues[(first + bank) % BANKS], tall) for bank in range(BANKS)]), \
+        "not a band from each bank, in the board's colours"
+
+
+def check_banked(standard):
+    return lambda tmp: banked(tmp, "banks-" + standard[0], APP, standard)
+
+
+def check_banks_fault(name, what, said, standard):
+    """A build with a fault in the bank switching, which must fail for it."""
+    def check(tmp):
+        try:
+            banked(tmp, name + "-" + standard[0], what, standard)
+        except AssertionError as e:
+            assert re.search(said, str(e)), "failed for another reason: %s" % e
+            return
+        raise AssertionError("the build with the fault passed")
+    return check
+
+
 def check_back_from(demo, script, standard):
     """The same from a demo that keeps core 1 at the capture."""
     def check(tmp):
@@ -530,6 +579,12 @@ CHECKS = [
     ("the inputs: a set a frame, each bit both ways, the bands, NTSC", check_inputs(NTSC)),
     ("back to Booster from the inputs, PAL", check_back_from("input", TO_INPUT, PAL)),
     ("back to Booster from the inputs, NTSC", check_back_from("input", TO_INPUT, NTSC)),
+    ("the banks: a band from each, the page work in time, PAL", check_banked(PAL)),
+    ("the banks: a band from each, the page work in time, NTSC", check_banked(NTSC)),
+    ("back to Booster from the banks, PAL", check_back_from("banks", TO_BANKS, PAL)),
+    ("back to Booster from the banks, NTSC", check_back_from("banks", TO_BANKS, NTSC)),
+    ("SELECT in the banks: the green screen, PAL", check_one_up("banks", TO_BANKS, PAL)),
+    ("SELECT in the banks: the green screen, NTSC", check_one_up("banks", TO_BANKS, NTSC)),
     ("SELECT in the capture: the green screen, PAL", check_one_up("capture", TO_CAPTURE, PAL)),
     ("SELECT in the inputs: the green screen, PAL", check_one_up("input", TO_INPUT, PAL)),
     ("SELECT twice: Booster, PAL", check_two_up(PAL)),
@@ -567,6 +622,14 @@ CHECKS = [
     ("the build that sends a stray byte gets no answer, NTSC", check_stray(NTSC)),
     ("the build whose index crosses a page sends no whole set, PAL", check_crossing(PAL)),
     ("the build whose index crosses a page sends no whole set, NTSC", check_crossing(NTSC)),
+] + [
+    (what + ", " + standard[0].upper(), check_banks_fault(name, build, said, standard))
+    for what, name, build, said in (
+        ("the build that writes a hotspot fights the bus", "written", WRITTEN,
+         r"^status 11, not 0:[\s\S]*the 6507 wrote to \$FFF5, which the board drives"),
+        ("the build whose page work is too long switches late", "slow", SLOW,
+         r"^late page works: [1-9]\d*$"))
+    for standard in (PAL, NTSC)
 ]
 
 
@@ -609,6 +672,8 @@ def build():
                             (faulty("rp/src/main.c", "emu/stray_byte.c"), STRAY),
                             (faulty("rp/src/main.c", "emu/crossing_index.c"), CROSSING),
                             (faulty("rp/src/main.c", "emu/bare_reboot.c"), BARE),
+                            (faulty("rp/src/main.c", "emu/written_hotspot.c"), WRITTEN),
+                            (faulty("rp/src/banksdemo.c", "emu/slow_page_work.c"), SLOW),
                             (faulty("rp/src/main.c", "emu/no_go_word.c"), NO_GO)):
         r = subprocess.run([MDFW, "build", "-f", project, "-o", output])
         if r.returncode:

@@ -69,6 +69,7 @@ be told apart with no probe and no console (`rp/src/include/startup.h`):
 | --- | --- | --- |
 | 1 | `STARTUP_NO_BOOSTER` | The power-on check said Booster runs instead, but no Booster is in flash: nothing is served |
 | 2 | `STARTUP_NO_ENGINE` | The bus engine did not start: nothing is served |
+| 3 | `STARTUP_NO_BANKS` | The [bank switching](bank-switching.md) did not start: only bank 0 is served |
 
 Nothing else in the critical path drives the LEDs; driving them as part of an app is a sample of
 its own. A new error an app can meet at its start gets the next number here.

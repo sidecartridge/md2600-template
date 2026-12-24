@@ -22,8 +22,8 @@ launched by Booster 3.0.
 
 **The developer tools and an app Booster starts, serving a ROM.** `rp/src` is the app's firmware:
 linked at `0x10000000` with Booster's boot stage 2, the power-on check first in `main()`, then the
-ROM the kept word chooses (the hand-over test ROM, green or blue, the capture's demo or the input
-windows') served by the bus engine taken from vcs-rom-emulator, with its bench and boot trace; the hand-over before every reboot with a console running
+ROM the kept word chooses (the hand-over test ROM, green or blue, the capture's demo, the input
+windows' or the bank switching's) served by the bus engine taken from vcs-rom-emulator, with its bench and boot trace; the hand-over before every reboot with a console running
 (to Booster, or into the app with a kept word choosing what it serves), asked by the board's SELECT or
 over SWD; a heartbeat
 for the tools, the console's frames followed one by one (`frame.h`), the build ID in flash and,
@@ -34,8 +34,8 @@ the UF2 and the descriptor in `dist/`; `make deploy` sends the DEV APP's build t
 Fi. It keeps the `vcsrom*` names the tools taken from vcs-rom-emulator read. `target/atari2600`
 holds the 2600 programs, the hand-over test ROM and the demos', checked on Stella for PAL and
 NTSC; their headers are in `rp/src/include`. `mdfw.ini`, `emu/` and `tests/emu` run the app itself
-on emuMD2600 (a submodule pinned to v1.2.1), with no board. Two demos, the capture and the
-input windows; no menu.
+on emuMD2600 (a submodule pinned to v1.2.1), with no board. Three demos, the capture, the
+input windows and the bank switching; no menu.
 
 ## Building and checking
 
@@ -73,6 +73,9 @@ input windows; no menu.
 - **The input windows** (`docs/input-windows.md`): the joysticks, fire and the console's switches, sent
   once a frame, the frame counter last; `input_get()` has the set. `$F800`-`$FBFF` free in every ROM
   served with the capture running.
+- **Bank switching** (`docs/bank-switching.md`): F4, core 1 switching; the page work runs on core 1 after
+  each switch to bank 0. A hotspot (`$FFF4`-`$FFFB`) is read, never written; the page work never blocks and
+  uses nothing in flash, its functions in the `Makefile`'s `SRAM_ONLY`, its tables in `SRAM_DATA`.
 - **The buttons** (`docs/buttons.md`): SELECT goes one level up from every demo, through `leave()`; held
   10 s, a factory reset, the one time the app erases Booster's settings; held at power-on, Booster, by
   the power-on check. `select_poll()` on every turn; UP and DOWN are the app's.

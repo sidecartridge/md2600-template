@@ -31,6 +31,10 @@ The first version of the template for the SidecarTridge Multi-device for Atari 2
 - **The input windows**: the joysticks, the fire buttons and the console's switches reach the board once
   a frame, a whole set or none (`input.h`). Its demo lights a band for each input held, drawn by the
   board.
+- **Bank switching**: a program of 8 banks of 4 KB, switched by core 1, and a function of the app's
+  called once a frame while nothing switches (`banks.h`). Its demo draws a band from each bank, in
+  colours the board writes into their code. `banks_check.py` checks a ROM's banks and how it switches,
+  and `make sram-check` that core 1's code and its tables are not in flash.
 - **The board's buttons**: SELECT goes one level up from every demo, through the hand-over, and held
   10 s it is a factory reset, as on the Atari ST (`select.h`); UP and DOWN are the app's.
 - **The app checked with no board**: its own C runs as the cartridge of a console in emuMD2600
