@@ -8,5 +8,6 @@
 #include "boards/include/boards/sidecartridge_vcs_16mb_rp2350b.h"
 
 #define __no_inline_not_in_flash_func(name) name
+#define __not_in_flash_func(name) name
 
 #endif

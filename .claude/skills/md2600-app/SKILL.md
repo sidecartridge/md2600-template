@@ -77,6 +77,19 @@ When the player controls it (`docs/input-windows.md`):
 A demo's ROM is written here, short, after vcs-rom-emulator's; `inputrom.asm` and `inputdemo.c` are
 the model: a new choice in `main.c`, its two headers from the `Makefile`, its checks beside the others.
 
+## The board's buttons
+
+`docs/buttons.md`. Every demo leaves on the board's SELECT, and none writes code for it:
+
+- Keep `select_poll()` in the main loop and what `main.c` does with its answer. A new demo is a choice,
+  and SELECT already takes it to `CHOICE_MENU`.
+- Leave with `leave()`, never with a reboot of your own: the 6507 would jam until a power cycle.
+- UP and DOWN are the app's: give `select_start()` a function. It must not block.
+- Never move, delay or weaken `poweronCheck()`: SELECT held at power-on is the user's way out of a
+  broken app.
+- SELECT held 10 s erases Booster's settings. Never give it another meaning, never shorten it, and on
+  the board never ask for it (`vcsromSelectAsk` 2) without the owner's word.
+
 ## The board's work in a frame
 
 - Once a turn, `frame_poll()` (`frame.h`): when it is true, first put in the frame drawn last, in

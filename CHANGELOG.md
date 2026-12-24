@@ -31,6 +31,8 @@ The first version of the template for the SidecarTridge Multi-device for Atari 2
 - **The input windows**: the joysticks, the fire buttons and the console's switches reach the board once
   a frame, a whole set or none (`input.h`). Its demo lights a band for each input held, drawn by the
   board.
+- **The board's buttons**: SELECT goes one level up from every demo, through the hand-over, and held
+  10 s it is a factory reset, as on the Atari ST (`select.h`); UP and DOWN are the app's.
 - **The app checked with no board**: its own C runs as the cartridge of a console in emuMD2600
   (`make emu-check`, in `make check`), for PAL and NTSC: what it serves, the settings, the
   hand-over and the ways it refuses to start. The board and the console are for before a release.

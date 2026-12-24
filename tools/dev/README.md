@@ -239,8 +239,8 @@ emu/emumd2600/tools/mdfw run --tv ntsc --headless --frames 300 --screenshot last
 `mdfw.ini` says how the app's own C is built for the computer, and what is left out; `emu/` has
 the stand-ins for what is left out. `tests/emu/app_test.py` runs it: what it serves in each
 standard and from each setting, the hand-over into the app and back to Booster, the refusals to
-start, and the builds that must fail (`emu/always_pal.c`,
-`emu/blocking_loop.c`, `emu/stray_byte.c`, `emu/crossing_index.c`). A variable listed in `mdfw.ini` is in a
+start, the board's buttons, and the builds that must fail (`emu/always_pal.c`,
+`emu/blocking_loop.c`, `emu/stray_byte.c`, `emu/crossing_index.c`, `emu/bare_reboot.c`). A variable listed in `mdfw.ini` is in a
 run's report, and a script sets it (`--script`), as `swd.py word NAME --set` does on the board. The
 options, the scripts and the films are in
 [emuMD2600's guide](https://github.com/sidecartridge/emuMD2600/blob/v1.2.1/docs/GUIDE.md). A run

@@ -26,12 +26,13 @@ first, and decides at once whether Booster runs instead: that is **the power-on 
   is in flash.
 - `poweronTvStandard()` and `poweronSettingValue(key)`: the global settings read in place, safe
   before serving: the console's TV standard as Booster last measured it ([PAL and
-  NTSC](pal-and-ntsc.md)), and any other setting. An app never writes them.
+  NTSC](pal-and-ntsc.md)), and any other setting. An app never writes them; it
+  erases them only for [the factory reset](buttons.md).
 - `poweronSetFlag()` then `watchdog_reboot(0, 0, 0)`: the way back. The next start finds the flag
   and enters Booster, by the same path as a power-on with SELECT held.
 
-`rp/src/main.c` does exactly this; `vcsromBackToBooster` asks for the way back over SWD until the
-board's SELECT and the hand-over do it.
+`rp/src/main.c` does exactly this. The board's SELECT asks for the way back ([the
+buttons](buttons.md)), and `vcsromBackToBooster` does over SWD.
 
 The app's UUID is `CURRENT_APP_UUID_KEY`, from `APP_UUID_KEY` in the environment (`build.sh`
 passes it), by default the developer API's DEV APP, `44444444-4444-4444-8444-444444444444`. It is

@@ -24,7 +24,8 @@ launched by Booster 3.0.
 linked at `0x10000000` with Booster's boot stage 2, the power-on check first in `main()`, then the
 ROM the kept word chooses (the hand-over test ROM, green or blue, the capture's demo or the input
 windows') served by the bus engine taken from vcs-rom-emulator, with its bench and boot trace; the hand-over before every reboot with a console running
-(to Booster, or into the app with a kept word choosing what it serves), asked over SWD; a heartbeat
+(to Booster, or into the app with a kept word choosing what it serves), asked by the board's SELECT or
+over SWD; a heartbeat
 for the tools, the console's frames followed one by one (`frame.h`), the build ID in flash and,
 in a debug build, the debug console. One image holds the PAL and the NTSC build of every ROM, and
 serves the one Booster's `TV_STANDARD` setting names (PAL when absent), read in place before
@@ -72,6 +73,9 @@ input windows; no menu.
 - **The input windows** (`docs/input-windows.md`): the joysticks, fire and the console's switches, sent
   once a frame, the frame counter last; `input_get()` has the set. `$F800`-`$FBFF` free in every ROM
   served with the capture running.
+- **The buttons** (`docs/buttons.md`): SELECT goes one level up from every demo, through `leave()`; held
+  10 s, a factory reset, the one time the app erases Booster's settings; held at power-on, Booster, by
+  the power-on check. `select_poll()` on every turn; UP and DOWN are the app's.
 - **A demo's 2600 program is written here**, short, after vcs-rom-emulator's; the board's code is
   taken from it unchanged. A demo is a choice of `main.c`'s, picked by the kept word.
 - **An app under Booster** (`docs/booster.md`, the `md2600-app` skill): `poweronCheck()` first in
