@@ -17,6 +17,9 @@
 #include "include/banksdemo.h"
 #include "include/capture_firmware.h"
 #include "include/capture_ntsc_firmware.h"
+#include "include/fb_firmware.h"
+#include "include/fb_ntsc_firmware.h"
+#include "include/fbdemo.h"
 #include "include/hand_firmware.h"
 #include "include/hand_ntsc_firmware.h"
 #include "include/input_firmware.h"
@@ -32,7 +35,9 @@ static_assert(HAND_ROM_SIZE == ROMEMUL_ROM_SIZE &&
                   CAPTURE_ROM_SIZE == ROMEMUL_ROM_SIZE &&
                   CAPTURE_NTSC_ROM_SIZE == ROMEMUL_ROM_SIZE &&
                   INPUT_ROM_SIZE == ROMEMUL_ROM_SIZE &&
-                  INPUT_NTSC_ROM_SIZE == ROMEMUL_ROM_SIZE,
+                  INPUT_NTSC_ROM_SIZE == ROMEMUL_ROM_SIZE &&
+                  FB_ROM_SIZE == ROMEMUL_ROM_SIZE &&
+                  FB_NTSC_ROM_SIZE == ROMEMUL_ROM_SIZE,
               "a ROM must be 4 KB");
 static_assert(BANKS_ROM_SIZE == DEMOS_ROM_MAX &&
                   BANKS_NTSC_ROM_SIZE == DEMOS_ROM_MAX &&
@@ -75,5 +80,13 @@ const Demo demos[] = {
      .sends = true,
      .start = textdemo_start,
      .poll = textdemo_poll},
+    // docs/framebuffer.md
+    {.name = "The framebuffer",
+     .rom = {[TV_PAL] = fb_rom, [TV_NTSC] = fb_ntsc_rom},
+     .banks = 1,
+     .sends = true,
+     .start = fbdemo_start,
+     .frame = fbdemo_frame,
+     .poll = fbdemo_poll},
 };
 const uint32_t demosCount = sizeof(demos) / sizeof(demos[0]);

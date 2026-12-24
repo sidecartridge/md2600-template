@@ -5,13 +5,13 @@ standard's ROM, hands the console over and refuses to start as it should.
     make emu-check
 
 builds mdfw.ini's .mdfw and runs it in emuMD2600's Stella with no window, for
-PAL and NTSC, then nine builds with one fault each, which must fail:
+PAL and NTSC, then ten builds with one fault each, which must fail:
 emu/always_pal.c the NTSC check, emu/blocking_loop.c the frames' one,
 emu/stray_byte.c the capture's, emu/crossing_index.c the inputs',
 emu/bare_reboot.c SELECT's, emu/written_hotspot.c and emu/slow_page_work.c the
-banks', emu/stale_setup.c the text's, emu/wrong_entry.c the menu's. Exit 0 when every check passes. A pass says
-nothing about timing, nor about the bus engine, which is emuMD2600's model
-(docs/verification.md).
+banks', emu/stale_setup.c the text's, emu/wrong_entry.c the menu's, emu/late_copy.c the
+framebuffer's. Exit 0 when every check passes. A pass says nothing about
+timing, nor about the bus engine, which is emuMD2600's model (docs/verification.md).
 
 Started from emuMD2600 (github.com/sidecartridge/emuMD2600)
 tests/md2600-template/template_test.py at v1.0.0, GPL-3.0-or-later; its
@@ -47,6 +47,7 @@ WRITTEN = os.path.join(OUT, "written-hotspot.mdfw")
 SLOW = os.path.join(OUT, "slow-page-work.mdfw")
 STALE = os.path.join(OUT, "stale-setup.mdfw")
 WRONG = os.path.join(OUT, "wrong-entry.mdfw")
+LATE = os.path.join(OUT, "late-copy.mdfw")
 NO_GO = os.path.join(OUT, "no-go-word.mdfw")
 UUID = re.search(r"^uuid = (\S+)", open(INI).read(), re.M).group(1)
 
@@ -57,8 +58,9 @@ NTSC = ("ntsc", 1, 262, (59, 60, 61), "hand_ntsc_firmware.h", "hand_ntsc_rom")
 CPU_HZ = {"pal": 1182298, "ntsc": 1193182}
 SCREEN_COLOUR_OFFSET = 0x04E  # handrom.asm's
 # The menu's list (demos.c, menu.c), and its colours, as the text's below.
-DEMOS = ["The hand-over", "The capture", "The input windows", "Bank switching", "Text"]
-MENU, HAND, CAPTURE, INPUT, BANKED, TEXT = range(6)
+DEMOS = ["The hand-over", "The capture", "The input windows", "Bank switching", "Text",
+         "The framebuffer"]
+MENU, HAND, CAPTURE, INPUT, BANKED, TEXT, FRAMEBUFFER = range(7)
 MENU_ROWS = 8  # of a page
 MENU_COLOURS = {"pal": bytes.fromhex("2c0e 0e0e 0e9c d0"),
                 "ntsc": bytes.fromhex("1c0e 0e0e 0eac 80")}
@@ -101,6 +103,11 @@ TEXTS = {
 TEXT_COLOURS = {"pal": bytes.fromhex("0e2c 5c9c 6c0e d0"),
                 "ntsc": bytes.fromhex("0e1c ccac 3c0e 80")}
 TEXT_BACKGROUND, TEXT_SETUP = 0xEF3, 0xEF8
+TO_FB = "60 set vcsromNextChoice 6\n60 set vcsromHandoverAsk 1\n"
+# fbrom.asm's rows; fbdemo.c's colours are HUES, then the meter's when
+# the copy is late, and its scale's.
+FB_ROWS = {"pal": 113, "ntsc": 95}
+FB_LATE, FB_SCALE = {"pal": 0x66, "ntsc": 0x46}, 0x06
 # Each input alone, for 3 frames, but the console's SELECT, whose release leaves
 # the demo: it is held at the end. The switches are left as Stella starts them,
 # colour and both difficulties B.
@@ -332,10 +339,11 @@ def rainbow(tmp, name, standard, sent):
     return drawn(tmp, name, standard, [(c, tall) for c in colours[first:] + colours[:first]])
 
 
-def drawn(tmp, name, standard, rows):
+def drawn(tmp, name, standard, rows, cells=None):
     """The picture of `rows`, each a colour and its lines, from the first
     visible line to the last, made without the demos' ROMs: a colour's lines
-    are those of the hand-over test ROM in that colour."""
+    are those of the hand-over test ROM in that colour. With `cells`, a list for
+    each line, those that are 0 are black."""
     bright = RAINBOW[standard[0]][0]
     seen = {colour: rom(tmp, name, standard, standard[0], colour, count=60)[1]
             for colour in {bright} | {colour for colour, _ in rows}}
@@ -346,8 +354,13 @@ def drawn(tmp, name, standard, rows):
     assert len(visible) == VISIBLE_LINES[standard[0]] == len(colours), \
         (len(visible), len(colours))
     out = bytearray(pixels)
-    for y, colour in zip(visible, colours):
+    for line, (y, colour) in enumerate(zip(visible, colours)):
         out[y * row:(y + 1) * row] = seen[colour][2][y * row:(y + 1) * row]
+        for column, lit in enumerate(cells[line] if cells else ()):
+            if not lit:
+                wide = row // len(cells[line])
+                at = y * row + column * wide
+                out[at:at + wide] = seen[0][2][at:at + wide]
     return width, height, bytes(out)
 
 
@@ -573,6 +586,78 @@ def check_stale(standard):
             texted(tmp, "stale-" + standard[0], STALE, standard, 320, 12)
         except AssertionError as e:
             assert str(e) == "not the text", "failed for another reason: %s" % e
+            return
+        raise AssertionError("the build with the fault passed")
+    return check
+
+
+def bounce(n, span):
+    return span - abs(n % (2 * span) - span)
+
+
+def fb_picture(tmp, name, standard, number, late):
+    """The demo's picture `number` on the TV, made without its ROM and without
+    the app's code. On the emulator the board's work takes no time, so the meter
+    is empty, or full when `late`."""
+    rows = FB_ROWS[standard[0]]
+    field = rows - 7
+    bar, across = bounce(number, 37), 5 + bounce(number // 3, 29)
+    down = 18 + bounce(number, field - 37)
+    cells = [[0] * 40 for _ in range(rows)]
+    colours = [0] * rows
+    for row in range(field):
+        colours[row] = HUES[standard[0]][(row + number // 4) // 8 % 8]
+        for column in range(40):
+            ball = (row - down) ** 2 + 14 * (column - across) ** 2 <= 18 ** 2
+            cells[row][column] = int((bar <= column < bar + 3) != ball)
+    for row in range(field + 1, field + 5):
+        cells[row], colours[row] = [int(late)] * 40, FB_LATE[standard[0]]
+    cells[-1], colours[-1] = [1] * 40, FB_SCALE
+    # Two black lines, then two for each row.
+    return drawn(tmp, name, standard, [(0, 2)] + [(c, 2) for c in colours],
+                 [[0] * 40] * 2 + [row for row in cells for _ in range(2)])
+
+
+def framed(tmp, name, what, standard, fire=False):
+    """The framebuffer's demo, reached by the hand-over: a new picture every
+    frame, whole. With `fire` held each one is put in at half the frame: the
+    screen has the one before down to a line, and the new one from there."""
+    script = TO_FB + ("120 p0 fire\n" if fire else "")
+    j, shot, _ = run(tmp, name, what, standard[0], script=script)
+    v = j["variables"]
+    assert (v["vcsromChoice"], v["vcsromTvStandard"]) == (FRAMEBUFFER, standard[1]), v
+    frames(j, standard, least=200)
+    sent = v["vcsromFrameMarks"]
+    assert (v["vcsromFb.shown"], v["vcsromFb.copied"]) == (sent + 1, sent), (v, sent)
+    assert (v["vcsromInput.sets"], v["vcsromInput.partial"]) == (sent, 0), v
+    assert set(j["lines"][-100:]) == {standard[2]}, j["lines"]
+    # The picture 0 is drawn at the start, and put in at the first mark.
+    new = fb_picture(tmp, name + "-new", standard, sent - 1, fire)
+    if not fire:
+        assert png(shot) == new, "not the picture"
+        return
+    old = fb_picture(tmp, name + "-old", standard, sent - 2, fire)
+    width, height, pixels = png(shot)
+    row = width * 3
+    # The line drawn at that moment may have a piece of each.
+    torn = [y for y in range(height) if pixels[:y * row] == old[2][:y * row]
+            and pixels[(y + 1) * row:] == new[2][(y + 1) * row:]]
+    assert torn and height // 4 < torn[0] < height * 3 // 4 and pixels not in (old[2], new[2]), \
+        "no tear in the middle: %s" % torn
+
+
+def check_framed(standard, fire=False):
+    return lambda tmp: framed(tmp, "fb-%s%s" % (standard[0], "-fire" if fire else ""), APP,
+                              standard, fire)
+
+
+def check_late_copy(standard):
+    """The build that puts every picture in at half the frame."""
+    def check(tmp):
+        try:
+            framed(tmp, "late-" + standard[0], LATE, standard)
+        except AssertionError as e:
+            assert str(e) == "not the picture", "failed for another reason: %s" % e
             return
         raise AssertionError("the build with the fault passed")
     return check
@@ -821,6 +906,17 @@ CHECKS = [
     ("back to Booster from the text, NTSC", check_back_from("text", TO_TEXT, NTSC)),
     ("SELECT in the text: the menu, PAL", check_one_up("text", TO_TEXT, PAL)),
     ("SELECT in the text: the menu, NTSC", check_one_up("text", TO_TEXT, NTSC)),
+] + [
+    ("the framebuffer: " + what + standard[0].upper(), check(standard))
+    for standard in (PAL, NTSC)
+    for what, check in (
+        ("a whole picture every frame, ", check_framed),
+        ("torn in the middle with fire held, ", lambda s: check_framed(s, fire=True)),
+        ("the build that copies too late, ", check_late_copy),
+        ("SELECT, to the menu, ", lambda s: check_one_up("fb", TO_FB, s)),
+        ("the console's SELECT, to the menu, ", lambda s: check_one_up("fb", TO_FB, s, "console")),
+        ("back to Booster, ", lambda s: check_back_from("fb", TO_FB, s)))
+] + [
     ("SELECT in the capture: the menu, PAL", check_one_up("capture", TO_CAPTURE, PAL)),
     ("SELECT in the inputs: the menu, PAL", check_one_up("input", TO_INPUT, PAL)),
     ("SELECT twice: Booster, PAL", check_two_up(PAL)),
@@ -912,6 +1008,7 @@ def build():
                             (faulty("rp/src/banksdemo.c", "emu/slow_page_work.c"), SLOW),
                             (faulty("rp/src/text.c", "emu/stale_setup.c"), STALE),
                             (faulty("rp/src/menu.c", "emu/wrong_entry.c"), WRONG),
+                            (faulty("rp/src/fbdemo.c", "emu/late_copy.c"), LATE),
                             (faulty("rp/src/main.c", "emu/no_go_word.c"), NO_GO)):
         r = subprocess.run([MDFW, "build", "-f", project, "-o", output])
         if r.returncode:

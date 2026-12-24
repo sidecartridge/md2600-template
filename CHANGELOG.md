@@ -41,6 +41,9 @@ The first version of the template for the SidecarTridge Multi-device for Atari 2
 - **Text**: twelve lines of 32 or 12 columns, with one call (`text.h`). Core 1 keeps them on the TV while
   the app is busy. Its demo shows both widths, the time and the joystick. The generator and the font are
   vcs-rom-emulator's, the 32 columns' code PlusCart's.
+- **The framebuffer**: a picture of 40 cells by 113 rows (95 on NTSC), a colour a row, drawn in C and shown
+  by the 2600's playfield, a new one every frame (`fb.h`). Its demo shows the time it took, and what a
+  picture put in too late looks like. The kernel is vcs-rom-emulator's.
 - **The board's buttons**: SELECT goes one level up from every demo, through the hand-over, and held
   10 s it is a factory reset, as on the Atari ST (`select.h`); UP and DOWN are the app's.
 - **The app checked with no board**: its own C runs as the cartridge of a console in emuMD2600

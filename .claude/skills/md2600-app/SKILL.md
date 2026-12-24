@@ -98,6 +98,16 @@ To put text on the screen (`docs/text.md`), no ROM is written: `textrom.asm` is 
 - [ ] 12 columns for what is read for long, 32 for lists. On NTSC the first line and the last may be hidden.
 - [ ] Its screen is the one to show while the app waits for the card or the radio.
 
+To draw a picture that moves (`docs/framebuffer.md`), no ROM is written either: `fbrom.asm` is served as it is,
+with `.sends` true.
+
+- [ ] `fb_start()` in the entry's `start`, then the first picture and `fb_show()`; in its `frame`, `fb_copy()`
+      first, then draw in `fbPicture`, then `fb_show()`. Never `fb_copy()` anywhere else.
+- [ ] Rows from `fb_rows()`, colours from a table for each standard.
+- [ ] The arrays' places from `fb_layout.h`, never a constant.
+- [ ] `app_test.py` compares the last picture with one made without the ROM (`drawn()`, with its `cells`), and
+      `vcsromFb.copied` is the frames.
+
 A demo's ROM is written here, short, after vcs-rom-emulator's; `inputrom.asm` and `inputdemo.c` are
 the model.
 

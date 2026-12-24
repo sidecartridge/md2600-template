@@ -32,7 +32,8 @@ changed or "unchanged".
 | `windows_check.py` | vcs-rom-emulator `tools/dev/` | `3ad0d6d` | compares the channel's pages with `capturerom.asm`'s |
 | `markpage_check.py`, `channel_check.py`, `banks_check.py` | written here, on `emu_check.py`'s run of Stella | | |
 | `sram_check.py` | written here | | |
-| `txtgen_test.py`, `txt_check.py`, `fb_check.py` | vcs-rom-emulator `tools/dev/` | `fb74bc6` | unchanged (`fb_check.py` is here for its reading of a picture) |
+| `txtgen_test.py`, `txt_check.py`, `fb_check.py` | vcs-rom-emulator `tools/dev/` | `fb74bc6` | unchanged |
+| `fbconv_test.py` | vcs-rom-emulator `tools/dev/` | `644535f` | unchanged |
 | `../uf2_check.py` | written here, from rp2350-booster-bootloader's account of its copy into the app slot | | |
 | `../../build.sh`, `../../desc/app.json` | md-framebuffer-template | `35c7ef0` | the shape: its arguments, `dist/`, the MD5, the descriptor's placeholders |
 | `make deploy` (`../../Makefile`) | rp2350-booster-bootloader `docs/DEPLOY-API.md` | `8918a56` | the DEV APP's build in `dist/` |
@@ -228,7 +229,8 @@ ROM (`stay` and `go`), `markpage_check.py` its use of [the mark page](../../docs
 `channel_check.py` [what a ROM sends the board](../../docs/capture.md), `input_check.py`
 [the inputs it sends](../../docs/input-windows.md), `windows_check.py` that both sides name the same
 pages, `banks_check.py` [how it switches its banks](../../docs/bank-switching.md), `txtgen_test.py` and
-`txt_check.py` [the text](../../docs/text.md);
+`txt_check.py` [the text](../../docs/text.md), `fbconv_test.py` and `fb_check.py`
+[the framebuffer](../../docs/framebuffer.md);
 `emu_check.py` is what they run Stella with.
 
 ## The app on emuMD2600
