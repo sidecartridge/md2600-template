@@ -2,7 +2,8 @@
 #
 #   make check   the host tests and the known bugs, the 2600 programs' checks
 #                for PAL and NTSC, the app on emuMD2600, both firmware builds,
-#                their timed code in SRAM and their lint, and the documents
+#                their timed code in SRAM and their lint, the documents, and
+#                the example applied to a copy
 #   make emu-check   the app on emuMD2600 only
 #   make tag     the release check, then the tag of version.txt's version,
 #                pushed
@@ -25,7 +26,8 @@ DEVICE ?= sidecart.local
 DEV_UUID = 44444444-4444-4444-8444-444444444444
 UF2 = dist/$(DEV_UUID)-$(VERSION).uf2
 
-.PHONY: check host-tests target-checks emu-check firmware sram-check lint docs tag deploy upload launch
+.PHONY: check host-tests target-checks emu-check firmware sram-check lint docs \
+        example-check tag deploy upload launch
 
 # Code timed against the bus, which must run from SRAM: a flash fetch can
 # stall it for microseconds. Each name is checked in both builds' ELFs.
@@ -37,7 +39,7 @@ SRAM_FUNCTIONS = captureFirstAddresses waitByte waitReleased run \
 SRAM_ONLY = switchLoop pageWorkLoop channel_captureStay moveBands copyPages
 SRAM_DATA = hues sets
 
-check: host-tests target-checks emu-check firmware sram-check lint docs
+check: host-tests target-checks emu-check firmware sram-check lint docs example-check
 	@echo "check: everything this computer can check passes"
 
 host-tests:
@@ -69,6 +71,10 @@ lint: firmware
 docs:
 	python3 tools/dev/docs_check.py --self-test
 	python3 tools/dev/docs_check.py
+
+# The demos taken out of a copy of the tree, and the app that is left.
+example-check:
+	tools/dev/example_check.sh
 
 ## Tag this version
 tag:

@@ -63,6 +63,9 @@ build/
 dist/
 target/atari2600/build/
 
+# What examples/hello/apply.sh takes out
+demos.bak/
+
 # Host-side developer tools: builds, cached ELFs, console logs
 tools/dev/builds/
 tools/dev/logs/

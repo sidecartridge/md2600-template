@@ -47,6 +47,9 @@ The first version of the template for the SidecarTridge Multi-device for Atari 2
 - **The framebuffer**: a picture of 40 cells by 113 rows (95 on NTSC), a colour a row, drawn in C and shown
   by the 2600's playfield, a new one every frame (`fb.h`). Its demo shows the time it took, and what a
   picture put in too late looks like. The kernel is vcs-rom-emulator's.
+- **An app of your own**: `examples/hello/apply.sh` takes the demos out and leaves a small game with its checks,
+  for a person and for an agent to start from (`docs/your-game.md`), and `--undo` brings the demos back. `make check` tries it on a
+  copy.
 - **The board's buttons**: SELECT goes one level up from every demo, through the hand-over, and held
   10 s it is a factory reset, as on the Atari ST (`select.h`); UP and DOWN are the app's.
 - **The app checked with no board**: its own C runs as the cartridge of a console in emuMD2600

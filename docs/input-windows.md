@@ -128,8 +128,8 @@ for `missedFrames`: `swd.py word ADDRESS`.
 
 All in `make check`, for PAL and NTSC:
 
-1. **The host**: `tests/host/test_inputs.c`: which reads make a set and which do not; the demo's
-   bands, each input alone; nothing lit when the program stops sending.
+1. **The host**: `tests/host/test_inputs.c`: which reads make a set and which do not.
+   `tests/host/test_inputdemo.c`: the demo's bands, each input alone; nothing lit when the program stops sending.
 2. **The ROM alone, on Stella**: `input_check.py` holds the joysticks and the switches in three ways
    and needs each window read once a frame, in order, with their values, and nothing else on the
    pages. The build that crosses a page (`BREAK_CROSS=1`) must fail.

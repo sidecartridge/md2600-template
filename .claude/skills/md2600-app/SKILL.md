@@ -3,9 +3,32 @@ name: md2600-app
 description: >-
   Use when writing or changing this template's app for the SidecarTridge Multi-device for
   Atari 2600 (RP2350B): what main() must do first, what an app must never do before it serves,
-  and how a build gets onto the board under Booster. Triggers on "add a demo", "add a command",
+  how to start a game or a demo of your own, and how a build gets onto the board under Booster.
+  Triggers on "make a game", "start a new app", "strip the demos", "add a demo", "add a command",
   "the 2600 asks the board for X", "change main()", "start the app", "deploy to the board", "build the UF2".
 ---
+
+# Starting a game or a demo of your own
+
+The page is `docs/your-game.md`; read it whole before the first line of code.
+
+- [ ] The demos out first: `examples/hello/apply.sh`, on a tree with nothing to commit, then `git add -A`. It leaves
+      `rp/src/game.c`, a small game that passes its checks: change it, do not start from nothing.
+- [ ] The screen: a picture that moves is `fb.h`, words are `text.h`. Neither needs a 2600 program of yours. One
+      program shows one of them: a title in text and a game in the framebuffer are two entries of the table.
+- [ ] The rules apart from the picture: a structure with the game's state, a function that moves it one frame, and one
+      that draws it whole.
+- [ ] Rows, colours and speeds for each standard: 113 rows on PAL and 95 on NTSC, 50 frames a second and 60. Speeds in
+      parts of a cell, as `game.c`'s; colours from the table in `docs/pal-and-ntsc.md`.
+- [ ] A row has one colour: two things on one row share it.
+- [ ] Nothing the player needs in the first rows, the last, or a column or two at each side: a TV may hide them.
+- [ ] The rules in `tests/host/test_game.c`; the game played, and its picture, in `tests/emu/app_test.py`; a build that must
+      fail it in `emu/`.
+- [ ] The lint alone as soon as it builds, not at the end of `make check` (the page says how).
+- [ ] Look at it: `mdfw run --headless` with `--script` and `--screenshot`, for both standards, and read the picture.
+
+The files a page or this skill names as a demo's are gone once the demos are out: they are in the template's
+repository, and in `demos.bak/` on the computer that took them out.
 
 # The app under Booster
 
@@ -75,7 +98,7 @@ model):
 - [ ] The 2600 sends with `command.inc`, one command at a time, looks for the answer from the next frame on, and
       asks the same again after 6 frames. It never waits. `NO_SEED` at `$FC00` in its image.
 - [ ] Some 90 bytes of payload a frame at most, on NTSC; `app_test.py` looks at the lines of every frame.
-- [ ] `test_commands.c` sends yours twice; `app_test.py` counts the commands and shows their result.
+- [ ] A test like `test_commanddemo.c` sends yours twice; `app_test.py` counts the commands and shows their result.
 
 When the player controls it (`docs/input-windows.md`):
 
@@ -119,7 +142,7 @@ with `.sends` true.
       first, then draw in `fbPicture`, then `fb_show()`. Never `fb_copy()` anywhere else.
 - [ ] Rows from `fb_rows()`, colours from a table for each standard.
 - [ ] The arrays' places from `fb_layout.h`, never a constant.
-- [ ] `app_test.py` compares the last picture with one made without the ROM (`drawn()`, with its `cells`), and
+- [ ] `app_test.py` compares the last picture with one made without the ROM (`fb_drawn()` in `common.py`), and
       `vcsromFb.copied` is the frames.
 
 A demo's ROM is written here, short, after vcs-rom-emulator's; `inputrom.asm` and `inputdemo.c` are
@@ -129,7 +152,7 @@ the model.
 
 `docs/menu.md`. `main.c` does not change:
 
-- [ ] Its two headers from `target/atari2600/Makefile` (`grep -n INPUT` there shows every place), included
+- [ ] Its two headers from `target/atari2600/demos.mk` (`grep -ni input` there shows every place), included
       in `demos.c`; its sources in `rp/src/CMakeLists.txt` and `mdfw.ini`.
 - [ ] An entry at the end of `demos[]` in `rp/src/demos.c`: a number is a place, and the pages and tests use it.
 - [ ] `.sends` only when the ROM sends and keeps `$F800`-`$FDFF` free; `.start` for a banked one.
@@ -184,7 +207,7 @@ While developing, check on emuMD2600, never by asking for the board (`docs/verif
   `emumd2600`, has the options, the scripts and what each build error means.
 - A new source of the app goes in `mdfw.ini` as in `rp/src/CMakeLists.txt`; one that drives the
   pins, PIO or DMA stays out, with a stand-in in `emu/mdfw_app.c`.
-- What a sample does goes in `tests/emu/app_test.py`: the variables it reports, listed in
+- What a sample does goes in `tests/emu/app_test.py`, written with `common.py`: the variables it reports, listed in
   `mdfw.ini`, its picture, a script in place of the joystick, and a build that must fail.
 - Never a figure of time from it. Timing, the bus engine and the ARM build are checked on the
   board before a release, in one session: the `console-test` skill.

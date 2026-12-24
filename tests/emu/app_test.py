@@ -10,34 +10,26 @@ emu/always_pal.c the NTSC check, emu/blocking_loop.c the frames' one,
 emu/stray_byte.c the capture's, emu/crossing_index.c the inputs',
 emu/bare_reboot.c SELECT's, emu/written_hotspot.c and emu/slow_page_work.c the
 banks', emu/stale_setup.c the text's, emu/wrong_entry.c the menu's, emu/late_copy.c the
-framebuffer's, emu/counts_twice.c the command channel's. One more, emu/slow_start.c, must pass. Exit 0 when every check passes. A pass says nothing about
-timing, nor about the bus engine, which is emuMD2600's model (docs/verification.md).
+framebuffer's, emu/counts_twice.c the command channel's. One more,
+emu/slow_start.c, must pass. Exit 0 when every check passes. A pass says nothing
+about timing, nor about the bus engine, which is emuMD2600's model
+(docs/verification.md).
 
-Started from emuMD2600 (github.com/sidecartridge/emuMD2600)
-tests/md2600-template/template_test.py at v1.0.0, GPL-3.0-or-later; its
-run_test.py's helpers are used from the submodule.
+What it runs them with is common.py, which also has the checks of the parts every
+app keeps.
 """
 
-import configparser
 import json
 import os
 import re
-import subprocess
 import sys
 
-REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
-EMU = os.path.join(REPO, "emu", "emumd2600")
-OUT = os.path.join(REPO, "build", "emu")
-INI = os.path.join(REPO, "mdfw.ini")
-if not os.path.isfile(os.path.join(EMU, "tools", "mdfw")):
-    sys.exit("app_test: emuMD2600 is missing. Get it with:\n"
-             "  git submodule update --init emu/emumd2600")
-sys.path.insert(0, os.path.join(EMU, "tests"))
-from run_test import MDFW, check_all, png  # noqa: E402
-sys.path.insert(0, os.path.join(REPO, "target", "atari2600"))
-import txttool  # noqa: E402
+import common
+from common import (APP, FB_ROWS, FLAG, JUMPED_TO_BOOSTER, NO_SETTINGS, NTSC, OUT, PAL, REPO,
+                    SETTINGS_OFFSET, UUID, VISIBLE_LINES, build, check_all, check_reset, drawn,
+                    drawn_last, fb_drawn, flash, frames, must_fail, png, rom, run, serving,
+                    settings_flash, written)
 
-APP = os.path.join(OUT, "app.mdfw")
 FAULTY = os.path.join(OUT, "always-pal.mdfw")
 BLOCKING = os.path.join(OUT, "blocking-loop.mdfw")
 STRAY = os.path.join(OUT, "stray-byte.mdfw")
@@ -51,14 +43,6 @@ LATE = os.path.join(OUT, "late-copy.mdfw")
 TWICE = os.path.join(OUT, "counts-twice.mdfw")
 SLOW_START = os.path.join(OUT, "slow-start.mdfw")
 NO_GO = os.path.join(OUT, "no-go-word.mdfw")
-UUID = re.search(r"^uuid = (\S+)", open(INI).read(), re.M).group(1)
-
-# The standards: vcsromTvStandard, the lines of a frame, the frame marks a
-# second, and the hand-over test ROM's header and array.
-PAL = ("pal", 0, 312, (50, 51), "hand_firmware.h", "hand_rom")
-NTSC = ("ntsc", 1, 262, (59, 60, 61), "hand_ntsc_firmware.h", "hand_ntsc_rom")
-CPU_HZ = {"pal": 1182298, "ntsc": 1193182}
-SCREEN_COLOUR_OFFSET = 0x04E  # handrom.asm's
 # The menu's list (demos.c, menu.c), and its colours, as the text's below.
 DEMOS = ["The hand-over", "The capture", "The input windows", "Bank switching", "Text",
          "The framebuffer", "The command channel"]
@@ -72,7 +56,6 @@ RAINBOW = {
     "ntsc": bytes.fromhex("1828 3848 5868 7888 98a8 b8c8"),
 }
 BANDS = 12
-VISIBLE_LINES = {"pal": 228, "ntsc": 192}
 TO_HAND = "60 set vcsromNextChoice 1\n60 set vcsromHandoverAsk 1\n"
 TO_CAPTURE = "60 set vcsromNextChoice 2\n60 set vcsromHandoverAsk 1\n"
 TO_INPUT = "60 set vcsromNextChoice 3\n60 set vcsromHandoverAsk 1\n"
@@ -104,11 +87,9 @@ TEXTS = {
 }
 TEXT_COLOURS = {"pal": bytes.fromhex("0e2c 5c9c 6c0e d0"),
                 "ntsc": bytes.fromhex("0e1c ccac 3c0e 80")}
-TEXT_BACKGROUND, TEXT_SETUP = 0xEF3, 0xEF8
 TO_FB = "60 set vcsromNextChoice 6\n60 set vcsromHandoverAsk 1\n"
-# fbrom.asm's rows; fbdemo.c's colours are HUES, then the meter's when
-# the copy is late, and its scale's.
-FB_ROWS = {"pal": 113, "ntsc": 95}
+# fbdemo.c's colours are HUES, then the meter's when the copy is late, and its
+# scale's.
 FB_LATE, FB_SCALE = {"pal": 0x66, "ntsc": 0x46}, 0x06
 TO_COMMANDS = "60 set vcsromNextChoice 7\n60 set vcsromHandoverAsk 1\n"
 # commanddemo.c's text and its colours, the counts' (lines 6 and 7) when they
@@ -137,99 +118,15 @@ HELD = {
              (0x7A, 0x80, 0x48), {0, 6, 8, 9, 10, 11, 14}),
 }
 SWCHB_BITS = 0xCB
-# SELECT held from frame 60: the reset's frame, 10 s later.
-HELD_FRAMES = {"pal": 558, "ntsc": 657}
-RUN_APP, SELECT_HELD, FLAG, NO_SETTINGS = 0, 1, 2, 3  # poweron_reason_t
-NO_BOOSTER = 1  # STARTUP_NO_BOOSTER
-JUMPED_TO_BOOSTER, STOPPED = 10, 6  # mdfw run's exit statuses
-
-# The flash (docs/booster.md): Booster's image and its settings' sector.
-BOOSTER_OFFSET, SETTINGS_OFFSET = 0x800000, 0xFFF000
-BOOSTER_VECTORS = (0x20082000).to_bytes(4, "little") + (0x108001F5).to_bytes(4, "little")
-
-
-def flash(path, settings=None, booster=False):
-    """A flash image: Booster's first two vectors, and its settings."""
-    image = bytearray(b"\xff" * 0x1000000)
-    if booster:
-        image[BOOSTER_OFFSET:BOOSTER_OFFSET + 8] = BOOSTER_VECTORS
-    if settings is not None:
-        at = SETTINGS_OFFSET
-        for key, value in [("MAGICVERSION", "305397761")] + settings:
-            entry = key.encode().ljust(30, b"\0") + b"\1" + value.encode().ljust(96, b"\0")
-            image[at:at + len(entry)] = entry
-            at += len(entry)
-    with open(path, "wb") as f:
-        f.write(image)
-    return "flash=" + path
-
-
-def run(tmp, name, what, tv, *options, script=None, status=0, count=300):
-    """One run with no window: its report, its last picture and what it said."""
-    report, shot = os.path.join(tmp, name + ".json"), os.path.join(tmp, name + ".png")
-    cmd = [MDFW, "run", "--headless", "--timeout", "120", "--tv", tv, "--frames", str(count),
-           "--report", report, "--screenshot", shot]
-    if script:
-        with open(os.path.join(tmp, name + ".txt"), "w") as f:
-            f.write(script)
-        cmd += ["--script", f.name]
-    for option in options:
-        cmd += ["-O", option]
-    r = subprocess.run(cmd + [what], cwd=tmp, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                       text=True, errors="replace")
-    assert r.returncode == status, "status %d, not %d:\n%s" % (r.returncode, status, r.stdout)
-    with open(report) as f:
-        return json.load(f), shot, r.stdout
-
-
-def firmware(header, array, size):
-    """A ROM as the app has it, from its header."""
-    with open(os.path.join(REPO, "rp", "src", "include", header)) as f:
-        text = re.sub(r"//.*|/\*.*?\*/", "", f.read())
-    body = re.search(array + r"\[[^=]*=\s*\{([^}]*)\}", text).group(1)
-    data = bytearray(int(b, 0) for b in body.replace(",", " ").split())
-    assert len(data) == size, len(data)
-    return data
-
-
-def rom(tmp, name, standard, console, colour=None, count=300):
-    """The hand-over test ROM run by itself, with no app, its screen in
-    `colour` when there is one: its frames' lines and its last picture."""
-    data = firmware(*standard[4:6], 4096)
-    if colour is not None:
-        data[SCREEN_COLOUR_OFFSET] = colour
-    path = os.path.join(tmp, name + ".bin")
-    with open(path, "wb") as f:
-        f.write(data)
-    j, shot, _ = run(tmp, name, path, console, count=count)
-    return j["lines"], png(shot)
-
-
-def frames(j, standard, least=295):
-    """The board followed the console's frames one by one: as many as the ROM
-    counted in its own RAM ($82-$83), of the standard's length."""
-    v = j["variables"]
-    assert v["vcsromFramesMissed"] == 0, "vcsromFramesMissed %d" % v["vcsromFramesMissed"]
-    counted = j["ram"][2] | j["ram"][3] << 8
-    assert v["vcsromFrameMarks"] == counted >= least, (v, counted)
-    assert v["vcsromFrameRate"] in standard[3], v
-    length = standard[2] * 76 * 1000000 / CPU_HZ[standard[0]]
-    assert abs(v["vcsromFrameUs"] - length) <= 5, (v, length)
 
 
 def served(tmp, name, what, standard, *options, console=None):
     """The app starts and serves `standard`'s menu, in a console of the same
     standard or of `console`'s."""
-    tv, number, lines = standard[:3]
+    tv, _, lines = standard[:3]
     console = console or tv
     j, shot, _ = run(tmp, name, what, console, *options)
-    v = j["variables"]
-    assert v["vcsromTvStandard"] == number, "vcsromTvStandard %d" % v["vcsromTvStandard"]
-    assert (v["vcsromLive"], v["vcsromPoweronReason"], v["vcsromStartupError"]) \
-        == (1, RUN_APP, 0), v
-    # The 6507's first reads are its reset vector's; the EMUL LED is on.
-    assert (v["vcsromFirstAddr[0]"], v["vcsromFirstAddr[1]"]) == (0xFFC, 0xFFD), v
-    assert (v["vcsromChoice"], v["mdfw.emul_led"], v["vcsromFailMarks"]) == (MENU, 1, 0), v
+    serving(j, standard)
     # In a console of the other standard Stella cuts the frames its own way, and
     # a picture may have a piece of each of the two frames of 32 columns.
     if console != tv:
@@ -313,15 +210,8 @@ def check_menu(standard):
 
 def check_wrong_entry(standard):
     """The build whose fire starts the demo above the cursor."""
-    def check(tmp):
-        try:
-            started(tmp, "wrong-" + standard[0], WRONG, standard, 2)
-        except AssertionError as e:
-            assert str(e) == "The input windows: demo 2 served", \
-                "failed for another reason: %s" % e
-            return
-        raise AssertionError("the build with the fault passed")
-    return check
+    return must_fail(lambda tmp: started(tmp, "wrong-" + standard[0], WRONG, standard, 2),
+                     "^The input windows: demo 2 served$")
 
 
 def captured(tmp, name, what, standard):
@@ -352,31 +242,6 @@ def rainbow(tmp, name, standard, sent):
     return drawn(tmp, name, standard, [(c, tall) for c in colours[first:] + colours[:first]])
 
 
-def drawn(tmp, name, standard, rows, cells=None):
-    """The picture of `rows`, each a colour and its lines, from the first
-    visible line to the last, made without the demos' ROMs: a colour's lines
-    are those of the hand-over test ROM in that colour. With `cells`, a list for
-    each line, those that are 0 are black."""
-    bright = RAINBOW[standard[0]][0]
-    seen = {colour: rom(tmp, name, standard, standard[0], colour, count=60)[1]
-            for colour in {bright} | {colour for colour, _ in rows}}
-    width, height, pixels = seen[bright]
-    row = width * 3
-    visible = [y for y in range(height) if max(pixels[y * row:(y + 1) * row]) > 16]
-    colours = [colour for colour, tall in rows for _ in range(tall)]
-    assert len(visible) == VISIBLE_LINES[standard[0]] == len(colours), \
-        (len(visible), len(colours))
-    out = bytearray(pixels)
-    for line, (y, colour) in enumerate(zip(visible, colours)):
-        out[y * row:(y + 1) * row] = seen[colour][2][y * row:(y + 1) * row]
-        for column, lit in enumerate(cells[line] if cells else ()):
-            if not lit:
-                wide = row // len(cells[line])
-                at = y * row + column * wide
-                out[at:at + wide] = seen[0][2][at:at + wide]
-    return width, height, bytes(out)
-
-
 def check_captured(standard):
     return lambda tmp: captured(tmp, "capture-" + standard[0], APP, standard)
 
@@ -384,24 +249,8 @@ def check_captured(standard):
 def check_stray(standard):
     """The build whose program sends a byte it does not mean to: the board
     drops every command, and the screen is black."""
-    def check(tmp):
-        try:
-            captured(tmp, "stray-" + standard[0], STRAY, standard)
-        except AssertionError as e:
-            assert str(e) == "wrong checksums, $84 (SHOWN) $00", \
-                "failed for another reason: %s" % e
-            return
-        raise AssertionError("the build that sends a stray byte passed")
-    return check
-
-
-def check_back(tmp):
-    """Back to Booster with the console running: handed over, then the jump."""
-    image = flash(os.path.join(tmp, "back.flash"), [("BOOT_FEATURE", UUID)], booster=True)
-    j, _, _ = run(tmp, "back", APP, "pal", image, script="60 set vcsromBackToBooster 1\n",
-                     status=JUMPED_TO_BOOSTER)
-    assert "0x108001f5" in j["board"]["why"], j["board"]
-    assert j["variables"]["vcsromHandover.triggered"] == 1, j["variables"]
+    return must_fail(lambda tmp: captured(tmp, "stray-" + standard[0], STRAY, standard),
+                     r"^wrong checksums, \$84 \(SHOWN\) \$00$")
 
 
 def inputs(tmp, name, what, standard):
@@ -441,15 +290,8 @@ def check_inputs(standard):
 def check_crossing(standard):
     """The build whose program sends the joysticks through an index that
     crosses a page: the board takes the wrong read, and no set is whole."""
-    def check(tmp):
-        try:
-            inputs(tmp, "crossing-" + standard[0], CROSSING, standard)
-        except AssertionError as e:
-            assert re.fullmatch(r"sets: 0 whole, [1-9]\d* cut short", str(e)), \
-                "failed for another reason: %s" % e
-            return
-        raise AssertionError("the build whose index crosses a page passed")
-    return check
+    return must_fail(lambda tmp: inputs(tmp, "crossing-" + standard[0], CROSSING, standard),
+                     r"^sets: 0 whole, [1-9]\d* cut short$")
 
 
 def banked(tmp, name, what, standard):
@@ -479,40 +321,8 @@ def check_banked(standard):
 
 
 def check_banks_fault(name, what, said, standard):
-    """A build with a fault in the bank switching, which must fail for it."""
-    def check(tmp):
-        try:
-            banked(tmp, name + "-" + standard[0], what, standard)
-        except AssertionError as e:
-            assert re.search(said, str(e)), "failed for another reason: %s" % e
-            return
-        raise AssertionError("the build with the fault passed")
-    return check
-
-
-def written(tmp, name, console, standard, columns, lines, shades, variant, count=60):
-    """The run of a screen of text made without the app's code: the ROM by
-    itself, with the pages, the setup and the background put in here, the pages
-    by txttool.py. Its report and its picture."""
-    suffix = "_ntsc" if standard[0] == "ntsc" else ""
-    data = firmware("text%s_firmware.h" % suffix, "text%s_rom" % suffix, 32768)
-    *colours, background = shades
-    for bank, colour in enumerate(colours, 1):
-        txttool.TEXT_COLOUR = colour
-        page = txttool.bank_page(lines, variant, columns, bank)
-        data[bank * 4096:bank * 4096 + len(page)] = bytes(page)
-    data[TEXT_BACKGROUND] = background
-    data[TEXT_SETUP:TEXT_SETUP + 8] = bytes(txttool.setup(columns, variant))
-    path = os.path.join(tmp, name + ".bin")
-    with open(path, "wb") as f:
-        f.write(data)
-    j, shot, _ = run(tmp, name, path, console, count=count)
-    return j, png(shot)
-
-
-def drawn_last(j):
-    """Which of the two frames of 32 columns a run's picture is."""
-    return ((j["ram"][2] | j["ram"][3] << 8) - 1) % 2
+    """A build with a fault in the bank switching."""
+    return must_fail(lambda tmp: banked(tmp, name + "-" + standard[0], what, standard), said)
 
 
 def menu(tmp, name, standard, cursor, j=None, console=None, count=60, variant=None):
@@ -594,14 +404,8 @@ def check_blocked(count, columns, standard):
 
 def check_stale(standard):
     """The build whose players stay as 32 columns need them."""
-    def check(tmp):
-        try:
-            texted(tmp, "stale-" + standard[0], STALE, standard, 320, 12)
-        except AssertionError as e:
-            assert str(e) == "not the text", "failed for another reason: %s" % e
-            return
-        raise AssertionError("the build with the fault passed")
-    return check
+    return must_fail(lambda tmp: texted(tmp, "stale-" + standard[0], STALE, standard, 320, 12),
+                     "^not the text$")
 
 
 def bounce(n, span):
@@ -626,9 +430,7 @@ def fb_picture(tmp, name, standard, number, late):
     for row in range(field + 1, field + 5):
         cells[row], colours[row] = [int(late)] * 40, FB_LATE[standard[0]]
     cells[-1], colours[-1] = [1] * 40, FB_SCALE
-    # Two black lines, then two for each row.
-    return drawn(tmp, name, standard, [(0, 2)] + [(c, 2) for c in colours],
-                 [[0] * 40] * 2 + [row for row in cells for _ in range(2)])
+    return fb_drawn(tmp, name, standard, cells, colours)
 
 
 def framed(tmp, name, what, standard, fire=False):
@@ -666,14 +468,8 @@ def check_framed(standard, fire=False):
 
 def check_late_copy(standard):
     """The build that puts every picture in at half the frame."""
-    def check(tmp):
-        try:
-            framed(tmp, "late-" + standard[0], LATE, standard)
-        except AssertionError as e:
-            assert str(e) == "not the picture", "failed for another reason: %s" % e
-            return
-        raise AssertionError("the build with the fault passed")
-    return check
+    return must_fail(lambda tmp: framed(tmp, "late-" + standard[0], LATE, standard),
+                     "^not the picture$")
 
 
 def asked(tmp, name, what, standard, late=0):
@@ -733,14 +529,12 @@ def check_slow_start(standard):
 
 def check_twice(standard):
     """The build whose "the count is N" is not safe to do twice."""
+    late = must_fail(lambda tmp: asked(tmp, "twice-" + standard[0], TWICE, standard, late=1),
+                     "^not the text$")
+
     def check(tmp):
         asked(tmp, "twice-once-" + standard[0], TWICE, standard)
-        try:
-            asked(tmp, "twice-" + standard[0], TWICE, standard, late=1)
-        except AssertionError as e:
-            assert str(e) == "not the text", "failed for another reason: %s" % e
-            return
-        raise AssertionError("the build with the fault passed")
+        late(tmp)
     return check
 
 
@@ -759,12 +553,6 @@ def check_back_from(demo, script, standard):
         # The demo's frames, before it was asked at 200.
         assert set(j["lines"][100:200]) == {standard[2]}, j["lines"]
     return check
-
-
-def settings_flash(tmp, name, standard):
-    return os.path.join(tmp, name + ".flash"), flash(
-        os.path.join(tmp, name + ".flash"),
-        [("BOOT_FEATURE", UUID), ("TV_STANDARD", standard[0].upper())], booster=True)
 
 
 def one_up(tmp, name, what, demo, standard, press="board", at=150):
@@ -803,33 +591,6 @@ def check_two_up(standard):
                 v["vcsromHandover.triggered"], v["mdfw.dark_reads"]) == (FLAG, 3, 3, 0), v
         assert 230 <= len(j["lines"]) < 240, len(j["lines"])
         assert set(j["lines"][80:150]) == set(j["lines"][-40:]) == {standard[2]}, j["lines"]
-    return check
-
-
-def check_reset(name, script, reason, least, standard):
-    """The factory reset: the global settings' sector erased and nothing else
-    of the flash, the picture steady to the end, then Booster."""
-    def check(tmp):
-        full = name + "-" + standard[0]
-        path, image = settings_flash(tmp, full, standard)
-        with open(path, "r+b") as f:  # the sector before is not blank either
-            f.seek(SETTINGS_OFFSET - 0x1000)
-            f.write(b"\x55" * 0x1000)
-        with open(path, "rb") as f:
-            before = f.read()
-        j, _, _ = run(tmp, full, APP, standard[0], image, "flash_save=1", script=script,
-                      status=JUMPED_TO_BOOSTER, count=900)
-        with open(path, "rb") as f:
-            after = f.read()
-        v = j["variables"]
-        assert "0x108001f5" in j["board"]["why"], j["board"]
-        assert (v["vcsromPoweronReason"], v["mdfw.dark_reads"]) == (reason, 0), v
-        assert v["vcsromHandover.triggered"] == v["vcsromHandover.asked"], v
-        assert least <= len(j["lines"]) < least + 10, len(j["lines"])
-        assert set(j["lines"][100:]) == {standard[2]}, j["lines"]
-        assert before[SETTINGS_OFFSET:] != after[SETTINGS_OFFSET:] == b"\xff" * 0x1000, \
-            "the settings are not erased"
-        assert after[:SETTINGS_OFFSET] == before[:SETTINGS_OFFSET], "more than the settings erased"
     return check
 
 
@@ -873,65 +634,22 @@ def check_bare(standard):
     return check
 
 
-def check_jump(name, *options, app=UUID):
-    """At power-on Booster runs instead, and the app serves nothing."""
-    def check(tmp):
-        image = flash(os.path.join(tmp, name + ".flash"), [("BOOT_FEATURE", app)], booster=True)
-        j, _, _ = run(tmp, name, APP, "pal", image, *options, status=JUMPED_TO_BOOSTER)
-        assert "0x108001f5" in j["board"]["why"], j["board"]
-        assert j["variables"]["vcsromLive"] == 0, j["variables"]
-    return check
-
-
-def check_refused(name, reason, *options):
-    """Booster should run and is not in flash: the app serves nothing and
-    blinks its error 1."""
-    def check(tmp):
-        j, _, _ = run(tmp, name, APP, "pal", *options, status=STOPPED)
-        v = j["variables"]
-        assert (v["vcsromLive"], v["vcsromPoweronReason"], v["vcsromStartupError"]) \
-            == (0, reason, NO_BOOSTER), v
-        # On for 200 ms, off for 1.7 s, on: the 2 s before the 6507 starts.
-        assert v["mdfw.emul_led_changes"] == 3, v
-    return check
-
-
 def check_fault(tmp):
     """The build with a fault serves PAL, and fails the NTSC check for that."""
     served(tmp, "fault-pal", FAULTY, PAL)
-    try:
-        served(tmp, "fault-ntsc", FAULTY, NTSC)
-    except AssertionError as e:
-        assert str(e) == "vcsromTvStandard 0", "failed for another reason: %s" % e
-        return
-    raise AssertionError("the build that always serves PAL passed the NTSC check")
+    must_fail(lambda t: served(t, "fault-ntsc", FAULTY, NTSC), "^vcsromTvStandard 0$")(tmp)
 
 
 def check_blocking(standard):
     """The build whose main loop stops for 25 ms at each mark misses frames,
     and fails for that."""
-    def check(tmp):
-        try:
-            served(tmp, "blocking-" + standard[0], BLOCKING, standard)
-        except AssertionError as e:
-            assert re.fullmatch(r"vcsromFramesMissed [1-9]\d*", str(e)), \
-                "failed for another reason: %s" % e
-            return
-        raise AssertionError("the build that blocks its main loop passed")
-    return check
-
-
-def check_version(tmp):
-    with open(os.path.join(REPO, "version.txt")) as f:
-        version = f.read().strip()
-    said = subprocess.run([MDFW, "info", APP], check=True, stdout=subprocess.PIPE, text=True).stdout
-    assert version in said, "mdfw.ini's version is not version.txt's %s: %s" % (version, said)
+    return must_fail(lambda tmp: served(tmp, "blocking-" + standard[0], BLOCKING, standard),
+                     r"^vcsromFramesMissed [1-9]\d*$")
 
 
 UP_DOWN_SELECT = ("60 board up\n70 board\n80 board down\n90 board\n"
                   "100 board select\n110 board\n")
-CHECKS = [
-    ("mdfw.ini's version is version.txt's", check_version),
+CHECKS = common.CHECKS + [
     ("PAL served", check_served(PAL)),
     ("NTSC served", check_served(NTSC)),
     ("no TV_STANDARD, NTSC console: PAL", check_setting("tv-absent", None, PAL, "ntsc")),
@@ -960,7 +678,6 @@ CHECKS = [
      check_one_up("hand", TO_HAND, NTSC, at=90)),
     ("the capture: a command a frame, the colours back, PAL", check_captured(PAL)),
     ("the capture: a command a frame, the colours back, NTSC", check_captured(NTSC)),
-    ("back to Booster with the console running", check_back),
     ("back to Booster from the capture, PAL", check_back_from("capture", TO_CAPTURE, PAL)),
     ("back to Booster from the capture, NTSC", check_back_from("capture", TO_CAPTURE, NTSC)),
     ("the inputs: a set a frame, each bit both ways, the bands, PAL", check_inputs(PAL)),
@@ -1013,8 +730,6 @@ CHECKS = [
     ("SELECT in the capture: the menu, PAL", check_one_up("capture", TO_CAPTURE, PAL)),
     ("SELECT in the inputs: the menu, PAL", check_one_up("input", TO_INPUT, PAL)),
     ("SELECT twice: Booster, PAL", check_two_up(PAL)),
-    ("SELECT held 10 s: the settings erased, Booster, PAL",
-     check_reset("held", "60 board select\n", SELECT_HELD, HELD_FRAMES["pal"], PAL)),
     ("the reset asked over SWD, PAL",
      check_reset("asked", TO_CAPTURE + "150 set vcsromSelectAsk 2\n", NO_SETTINGS, 150, PAL)),
     ("SELECT with no trigger: nothing changes, PAL",
@@ -1025,8 +740,6 @@ CHECKS = [
     ("SELECT in the capture: the menu, NTSC", check_one_up("capture", TO_CAPTURE, NTSC)),
     ("SELECT in the inputs: the menu, NTSC", check_one_up("input", TO_INPUT, NTSC)),
     ("SELECT twice: Booster, NTSC", check_two_up(NTSC)),
-    ("SELECT held 10 s: the settings erased, Booster, NTSC",
-     check_reset("held", "60 board select\n", SELECT_HELD, HELD_FRAMES["ntsc"], NTSC)),
     ("the reset asked over SWD, NTSC",
      check_reset("asked", TO_CAPTURE + "150 set vcsromSelectAsk 2\n", NO_SETTINGS, 150, NTSC)),
     ("SELECT with no trigger: nothing changes, NTSC",
@@ -1034,12 +747,6 @@ CHECKS = [
     ("SELECT held 10 s with no trigger: the app goes on, NTSC",
      check_no_trigger(NTSC, "60 board select\n", (0, 1, 0, 0), True)),
     ("the build that reboots with no hand-over, NTSC", check_bare(NTSC)),
-    ("SELECT held: Booster runs", check_jump("jump-select", "select=0+1000")),
-    ("another app chosen: Booster runs", check_jump("jump-other", app="BOOSTER")),
-    ("SELECT held, no Booster: error 1",
-     check_refused("no-booster", SELECT_HELD, "select=0+100000")),
-    ("no settings, no Booster: error 1",
-     check_refused("no-settings", NO_SETTINGS, "settings=0")),
     ("the build that always serves PAL fails", check_fault),
     ("the build that blocks its main loop misses frames, PAL", check_blocking(PAL)),
     ("the build that blocks its main loop misses frames, NTSC", check_blocking(NTSC)),
@@ -1057,63 +764,23 @@ CHECKS = [
     for standard in (PAL, NTSC)
 ]
 
-
-def faulty(source, fault):
-    """The same project with one source replaced, and its paths made absolute,
-    as it is written elsewhere: its .ini."""
-    project = configparser.ConfigParser(interpolation=None, inline_comment_prefixes=(";",))
-    project.optionxform = str
-    project.read(INI)
-    assert source in project["sources"]["files"].split(), "mdfw.ini has no %s to replace" % source
-    for section, key in (("sources", "files"), ("variables", "report")):
-        project[section][key] = project[section][key].replace(source, fault)
-    for section, key in (("sources", "files"), ("sources", "exclude"), ("compile", "shims"),
-                         ("compile", "include"), ("compile", "board"), ("variables", "report"),
-                         ("wifi", "lwip")):
-        if project.has_option(section, key):
-            project[section][key] = "\n".join(
-                os.path.join(REPO, line) for line in project[section][key].split("\n") if line)
-    name = os.path.basename(fault)[:-2].replace("_", "-")
-    project["firmware"]["build_dir"] = name
-    path = os.path.join(OUT, name + ".ini")
-    with open(path, "w") as f:
-        project.write(f)
-    return path
-
-
-def build():
-    os.makedirs(OUT, exist_ok=True)
-    # Without its Stella no check can run: say how to build it, once.
-    r = subprocess.run([MDFW, "run", "--headless", "--frames", "1", "--tv", "pal",
-                        os.path.join(EMU, "tests", "rom", "bars-pal.bin")], cwd=OUT,
-                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-    if r.returncode:
-        sys.exit("app_test: emuMD2600's Stella does not run:\n%s"
-                 "Build it, once for this computer, in some minutes, with:\n"
-                 "  emu/emumd2600/tools/mdfw stella" % r.stdout)
-    for project, output in ((INI, APP),
-                            (faulty("rp/src/tvsetting.c", "emu/always_pal.c"), FAULTY),
-                            (faulty("rp/src/frame.c", "emu/blocking_loop.c"), BLOCKING),
-                            (faulty("rp/src/main.c", "emu/stray_byte.c"), STRAY),
-                            (faulty("rp/src/main.c", "emu/crossing_index.c"), CROSSING),
-                            (faulty("rp/src/main.c", "emu/bare_reboot.c"), BARE),
-                            (faulty("rp/src/main.c", "emu/written_hotspot.c"), WRITTEN),
-                            (faulty("rp/src/banksdemo.c", "emu/slow_page_work.c"), SLOW),
-                            (faulty("rp/src/text.c", "emu/stale_setup.c"), STALE),
-                            (faulty("rp/src/menu.c", "emu/wrong_entry.c"), WRONG),
-                            (faulty("rp/src/fbdemo.c", "emu/late_copy.c"), LATE),
-                            (faulty("rp/src/commanddemo.c", "emu/counts_twice.c"), TWICE),
-                            (faulty("rp/src/channel.c", "emu/slow_start.c"), SLOW_START),
-                            (faulty("rp/src/main.c", "emu/no_go_word.c"), NO_GO)):
-        r = subprocess.run([MDFW, "build", "-f", project, "-o", output])
-        if r.returncode:
-            sys.exit("app_test: %s did not build" % project)
-
-
-def main():
-    build()
-    return check_all("app_test", CHECKS)
-
+# The source each fault replaces, the one with it, and the build it makes.
+FAULTS = [
+    ("rp/src/tvsetting.c", "emu/always_pal.c", FAULTY),
+    ("rp/src/frame.c", "emu/blocking_loop.c", BLOCKING),
+    ("rp/src/main.c", "emu/stray_byte.c", STRAY),
+    ("rp/src/main.c", "emu/crossing_index.c", CROSSING),
+    ("rp/src/main.c", "emu/bare_reboot.c", BARE),
+    ("rp/src/main.c", "emu/written_hotspot.c", WRITTEN),
+    ("rp/src/banksdemo.c", "emu/slow_page_work.c", SLOW),
+    ("rp/src/text.c", "emu/stale_setup.c", STALE),
+    ("rp/src/menu.c", "emu/wrong_entry.c", WRONG),
+    ("rp/src/fbdemo.c", "emu/late_copy.c", LATE),
+    ("rp/src/commanddemo.c", "emu/counts_twice.c", TWICE),
+    ("rp/src/channel.c", "emu/slow_start.c", SLOW_START),
+    ("rp/src/main.c", "emu/no_go_word.c", NO_GO),
+]
 
 if __name__ == "__main__":
-    sys.exit(main())
+    build(FAULTS)
+    sys.exit(check_all("app_test", CHECKS))

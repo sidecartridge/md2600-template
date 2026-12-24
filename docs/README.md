@@ -3,6 +3,8 @@
 The template for the SidecarTridge Multi-device for Atari 2600: an app for the cartridge's
 RP2350B, launched by Booster. These pages say how to set up, build, flash and check it.
 
+- [Making your game](your-game.md): the demos taken out, a small game to start from, a first change,
+  which tool for what, and the way to the TV.
 - [Setting up, building, flashing and checking](#setting-up-building-flashing-and-checking),
   below.
 - [The developer tools](../tools/dev/README.md): every command, the wiring, the environment,

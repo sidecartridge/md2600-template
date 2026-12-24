@@ -34,6 +34,31 @@ The figures below are the template's ROMs' (312 and 262 lines). The frame's time
   standards from the start. Adding NTSC to a game written for PAL only means finding every frame
   count, timer and colour again.
 
+## The colours
+
+A colour is a byte: the hue in its high four bits, how light it is in the low four, even numbers only, from `0` (dark) to
+`E` (light). `$56` on PAL is a green, and on NTSC a magenta. These are the hues as emuMD2600 shows them; a TV's own
+are near.
+
+| Hue | PAL | NTSC |
+| --- | --- | --- |
+| `$0x` | grey | grey |
+| `$1x` | grey | yellow |
+| `$2x` | yellow | orange, brown when dark |
+| `$3x` | yellow-green | red-orange |
+| `$4x` | orange | red |
+| `$5x` | green | magenta |
+| `$6x` | red, pink when light | purple |
+| `$7x` | green-blue | violet |
+| `$8x` | magenta | blue |
+| `$9x` | light blue | light blue |
+| `$Ax` | purple | cyan |
+| `$Bx` | blue | green-blue |
+| `$Cx` | violet | green |
+| `$Dx` | blue-violet | yellow-green |
+| `$Ex` | grey | olive |
+| `$Fx` | grey | brown |
+
 ## The interface
 
 - `rp/src/include/tvsetting.h`: `tv_standard_t` (`TV_PAL`, `TV_NTSC`); `tvFigures[standard]`, each
