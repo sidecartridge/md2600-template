@@ -18,6 +18,7 @@
 
 #define COLUMNS 32
 #define LINE_BYTES (COLUMNS + 1)
+#define LAST_BYTES 48  // with any two numbers; text_show() cuts it at COLUMNS
 #define FIRST_ROW 2U  // the list's lines, two for each colour
 #define ROWS 8U
 #define HELP_LINE 10U
@@ -59,13 +60,13 @@ static void show(void) {
     screen.lines[FIRST_ROW + row] = rows[row];
   }
   screen.lines[HELP_LINE] = "Fire: start  SELECT: Booster";
-  char last[LINE_BYTES];
+  char last[LAST_BYTES];
   if (pages > 1U) {
-    (void)snprintf(last, LINE_BYTES, "%.10s %s  < page %lu of %lu >",
+    (void)snprintf(last, LAST_BYTES, "%.10s %s  < page %lu of %lu >",
                    RELEASE_VERSION, tvFigures[console].name,
                    (unsigned long)((cursor / ROWS) + 1U), (unsigned long)pages);
   } else {
-    (void)snprintf(last, LINE_BYTES, "%.10s %s", RELEASE_VERSION,
+    (void)snprintf(last, LAST_BYTES, "%.10s %s", RELEASE_VERSION,
                    tvFigures[console].name);
   }
   screen.lines[LAST_LINE] = last;
