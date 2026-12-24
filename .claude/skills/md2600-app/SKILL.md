@@ -3,8 +3,8 @@ name: md2600-app
 description: >-
   Use when writing or changing this template's app for the SidecarTridge Multi-device for
   Atari 2600 (RP2350B): what main() must do first, what an app must never do before it serves,
-  and how a build gets onto the board under Booster. Triggers on "add a demo", "change main()",
-  "start the app", "deploy to the board", "build the UF2".
+  and how a build gets onto the board under Booster. Triggers on "add a demo", "add a command",
+  "the 2600 asks the board for X", "change main()", "start the app", "deploy to the board", "build the UF2".
 ---
 
 # The app under Booster
@@ -62,6 +62,20 @@ When it sends the board anything (`docs/capture.md`; the protocol's bytes:
 - [ ] The app calls `channel_start()` for it, and for no ROM that uses those pages.
 - [ ] No code and no data on `$F800`-`$FBFF` either, in every bank: the board takes any read there as an
       input.
+
+When it asks the board for something (`docs/command-channel.md`; `commanddemo.c` and `commanddemo.inc` are the
+model):
+
+- [ ] A function in the entry's `.command`, never a case in `channel.c`; numbers `$10`-`$7F`, or `$90`-`$FF` for one
+      with no answer.
+- [ ] A command with an answer is safe to do twice: it says the result, never what to add; or it carries a number
+      of its own, and for the last one's the board repeats the answer, not the work.
+- [ ] The function looks at `size` first, writes every byte it returns, 253 at most, and never blocks: the card's
+      or the radio's result goes in the answer to a later command.
+- [ ] The 2600 sends with `command.inc`, one command at a time, looks for the answer from the next frame on, and
+      asks the same again after 6 frames. It never waits. `NO_SEED` at `$FC00` in its image.
+- [ ] Some 90 bytes of payload a frame at most, on NTSC; `app_test.py` looks at the lines of every frame.
+- [ ] `test_commands.c` sends yours twice; `app_test.py` counts the commands and shows their result.
 
 When the player controls it (`docs/input-windows.md`):
 

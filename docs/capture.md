@@ -59,9 +59,7 @@ then `swd.py word vcsromHandoverAsk --set 1 --elf ELF`.
   and [the input windows](input-windows.md) free, `$F800`-`$FDFF`.
 - `channel_poll()`: on every turn of the main loop. It takes the bytes, runs the commands and
   writes the answers. It does nothing until the channel is started.
-- The commands are the cases of `handle()` in `rp/src/channel.c`. A command of your own is one more
-  case, in your app's copy of that file: write in its header what you changed, so that the next copy
-  from its source does not lose it.
+- The commands of your own: [the command channel](command-channel.md).
 
 Read over SWD with `swd.py word NAME --elf ELF`: `vcsromChannelRejects`, stays on the page too short to be a
 byte; `vcsromChannelPollGapMaxUs` and `vcsromChannelPollWorkMaxUs`, the longest time between two

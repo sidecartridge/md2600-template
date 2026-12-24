@@ -19,6 +19,7 @@
 #include <stdint.h>
 
 #include "banks.h"
+#include "commands.h"
 #include "romemul.h"
 #include "tvsetting.h"
 
@@ -41,6 +42,8 @@ typedef struct {
   void (*frame)(RomemulEntry* rom, tv_standard_t standard);
   // On every turn of the main loop. It never blocks.
   void (*poll)(void);
+  // A command of the demo's own, sent by a ROM that `sends` (commands.h).
+  CommandHandler command;
 } Demo;
 
 // demos.c's table: the menu first, then the list in its order.

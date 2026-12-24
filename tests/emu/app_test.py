@@ -5,12 +5,12 @@ standard's ROM, hands the console over and refuses to start as it should.
     make emu-check
 
 builds mdfw.ini's .mdfw and runs it in emuMD2600's Stella with no window, for
-PAL and NTSC, then ten builds with one fault each, which must fail:
+PAL and NTSC, then eleven builds with one fault each, which must fail:
 emu/always_pal.c the NTSC check, emu/blocking_loop.c the frames' one,
 emu/stray_byte.c the capture's, emu/crossing_index.c the inputs',
 emu/bare_reboot.c SELECT's, emu/written_hotspot.c and emu/slow_page_work.c the
 banks', emu/stale_setup.c the text's, emu/wrong_entry.c the menu's, emu/late_copy.c the
-framebuffer's. Exit 0 when every check passes. A pass says nothing about
+framebuffer's, emu/counts_twice.c the command channel's. One more, emu/slow_start.c, must pass. Exit 0 when every check passes. A pass says nothing about
 timing, nor about the bus engine, which is emuMD2600's model (docs/verification.md).
 
 Started from emuMD2600 (github.com/sidecartridge/emuMD2600)
@@ -48,6 +48,8 @@ SLOW = os.path.join(OUT, "slow-page-work.mdfw")
 STALE = os.path.join(OUT, "stale-setup.mdfw")
 WRONG = os.path.join(OUT, "wrong-entry.mdfw")
 LATE = os.path.join(OUT, "late-copy.mdfw")
+TWICE = os.path.join(OUT, "counts-twice.mdfw")
+SLOW_START = os.path.join(OUT, "slow-start.mdfw")
 NO_GO = os.path.join(OUT, "no-go-word.mdfw")
 UUID = re.search(r"^uuid = (\S+)", open(INI).read(), re.M).group(1)
 
@@ -59,8 +61,8 @@ CPU_HZ = {"pal": 1182298, "ntsc": 1193182}
 SCREEN_COLOUR_OFFSET = 0x04E  # handrom.asm's
 # The menu's list (demos.c, menu.c), and its colours, as the text's below.
 DEMOS = ["The hand-over", "The capture", "The input windows", "Bank switching", "Text",
-         "The framebuffer"]
-MENU, HAND, CAPTURE, INPUT, BANKED, TEXT, FRAMEBUFFER = range(7)
+         "The framebuffer", "The command channel"]
+MENU, HAND, CAPTURE, INPUT, BANKED, TEXT, FRAMEBUFFER, COMMANDS = range(8)
 MENU_ROWS = 8  # of a page
 MENU_COLOURS = {"pal": bytes.fromhex("2c0e 0e0e 0e9c d0"),
                 "ntsc": bytes.fromhex("1c0e 0e0e 0eac 80")}
@@ -108,6 +110,17 @@ TO_FB = "60 set vcsromNextChoice 6\n60 set vcsromHandoverAsk 1\n"
 # the copy is late, and its scale's.
 FB_ROWS = {"pal": 113, "ntsc": 95}
 FB_LATE, FB_SCALE = {"pal": 0x66, "ntsc": 0x46}, 0x06
+TO_COMMANDS = "60 set vcsromNextChoice 7\n60 set vcsromHandoverAsk 1\n"
+# commanddemo.c's text and its colours, the counts' (lines 6 and 7) when they
+# agree and when not; what the demo answers to hello (emu/shims/build_id.h).
+COMMAND_TEXT = ["THE COMMAND CHANNEL", "The 2600 asks, the board answers",
+                "The 2600 read, as its answer:", "emumd2600",
+                "Fire: the 2600 tells the board", "of the press with 2 commands",
+                "  Add 1:           %3d", "  The count is N:  %3d",
+                "Down and fire: it takes the", "answers as late, and asks again",
+                "Answers sent: %d", "SELECT: one level up"]
+COMMAND_COLOURS = {"pal": (bytes.fromhex("2c5c 0e5c 0e9c d0"), bytes.fromhex("2c5c 0e6a 0e9c d0")),
+                   "ntsc": (bytes.fromhex("1ccc 0ecc 0eac 80"), bytes.fromhex("1ccc 0e4a 0eac 80"))}
 # Each input alone, for 3 frames, but the console's SELECT, whose release leaves
 # the demo: it is held at the end. The switches are left as Stella starts them,
 # colour and both difficulties B.
@@ -663,6 +676,74 @@ def check_late_copy(standard):
     return check
 
 
+def asked(tmp, name, what, standard, late=0):
+    """The command channel's demo, reached by the hand-over: hello and what the
+    2600 read of its answer, then three presses of fire, the last `late` of them
+    with the joystick down. Each press is two commands, or four when late."""
+    presses, script = 3, TO_COMMANDS
+    for press in range(presses):
+        held = "p0 down fire" if press >= presses - late else "p0 fire"
+        script += "%d %s\n%d p0\n" % (150 + 30 * press, held, 155 + 30 * press)
+    j, shot, _ = run(tmp, name, what, standard[0], script=script)
+    v = j["variables"]
+    assert (v["vcsromChoice"], v["vcsromTvStandard"]) == (COMMANDS, standard[1]), v
+    frames(j, standard, least=200)
+    sent = v["vcsromFrameMarks"]
+    # hello, and a command for each try; the log, one-way, has the answer.
+    tries = 2 * (presses + late)
+    stats = {k: v["vcsromChannel.stats." + k] for k in (
+        "bytes", "frames", "answered", "oneWay", "unknown", "checksum", "gaps", "overruns")}
+    assert stats == {"bytes": 6 + 6 + len(COMMAND_TEXT[3]) + 7 * tries, "frames": 2 + tries,
+                     "answered": 1 + tries, "oneWay": 1, "unknown": 0, "checksum": 0,
+                     "gaps": 0, "overruns": 0}, stats
+    assert (v["vcsromInput.sets"], v["vcsromInput.partial"], v["vcsromBanks.strays"],
+            v["vcsromPageWork.late"], v["vcsromText.refused"]) == (sent, 0, 0, 0, 0), v
+    assert set(j["lines"][-100:]) == {standard[2]}, j["lines"]
+    lines = list(COMMAND_TEXT)
+    lines[6] %= presses + late
+    lines[7] %= presses
+    lines[10] %= 1 + tries
+    colours = COMMAND_COLOURS[standard[0]][int(late > 0)]
+    assert png(shot) == written(tmp, name + "-rom", standard[0], standard, 32, lines, colours,
+                                drawn_last(j))[1], "not the text"
+
+
+def check_asked(standard, late=0):
+    return lambda tmp: asked(tmp, "asked-%s-%d" % (standard[0], late), APP, standard, late)
+
+
+def check_slow_start(standard):
+    """The channel started after the 2600's first command, which is lost: it asks
+    again. And a build ID longer than a line, cut: the longest frame there is."""
+    def check(tmp):
+        name = "slow-start-" + standard[0]
+        j, shot, _ = run(tmp, name, SLOW_START, standard[0], script=TO_COMMANDS)
+        v = j["variables"]
+        stats = [v["vcsromChannel.stats." + k] for k in ("bytes", "answered", "oneWay", "checksum")]
+        assert stats == [6 + 6 + 32, 1, 1, 0], stats
+        assert set(j["lines"][-100:]) == {standard[2]}, j["lines"]
+        lines = list(COMMAND_TEXT)
+        lines[3] = "0123456789abcdefghijklmnopqrstuv"
+        lines[6], lines[7], lines[10] = lines[6] % 0, lines[7] % 0, lines[10] % 1
+        assert png(shot) == written(tmp, name + "-rom", standard[0], standard, 32, lines,
+                                    COMMAND_COLOURS[standard[0]][0], drawn_last(j))[1], \
+            "not the text"
+    return check
+
+
+def check_twice(standard):
+    """The build whose "the count is N" is not safe to do twice."""
+    def check(tmp):
+        asked(tmp, "twice-once-" + standard[0], TWICE, standard)
+        try:
+            asked(tmp, "twice-" + standard[0], TWICE, standard, late=1)
+        except AssertionError as e:
+            assert str(e) == "not the text", "failed for another reason: %s" % e
+            return
+        raise AssertionError("the build with the fault passed")
+    return check
+
+
 def check_back_from(demo, script, standard):
     """The same from a demo that keeps core 1 at the capture."""
     def check(tmp):
@@ -917,6 +998,18 @@ CHECKS = [
         ("the console's SELECT, to the menu, ", lambda s: check_one_up("fb", TO_FB, s, "console")),
         ("back to Booster, ", lambda s: check_back_from("fb", TO_FB, s)))
 ] + [
+    ("the commands: " + what + standard[0].upper(), check(standard))
+    for standard in (PAL, NTSC)
+    for what, check in (
+        ("hello and three presses, ", check_asked),
+        ("a press with late answers, ", lambda s: check_asked(s, late=1)),
+        ("the build whose safe command is not, ", check_twice),
+        ("a channel that starts late, and a long answer, ", check_slow_start),
+        ("SELECT, to the menu, ", lambda s: check_one_up("commands", TO_COMMANDS, s)),
+        ("the console's SELECT, to the menu, ",
+         lambda s: check_one_up("commands", TO_COMMANDS, s, "console")),
+        ("back to Booster, ", lambda s: check_back_from("commands", TO_COMMANDS, s)))
+] + [
     ("SELECT in the capture: the menu, PAL", check_one_up("capture", TO_CAPTURE, PAL)),
     ("SELECT in the inputs: the menu, PAL", check_one_up("input", TO_INPUT, PAL)),
     ("SELECT twice: Booster, PAL", check_two_up(PAL)),
@@ -1009,6 +1102,8 @@ def build():
                             (faulty("rp/src/text.c", "emu/stale_setup.c"), STALE),
                             (faulty("rp/src/menu.c", "emu/wrong_entry.c"), WRONG),
                             (faulty("rp/src/fbdemo.c", "emu/late_copy.c"), LATE),
+                            (faulty("rp/src/commanddemo.c", "emu/counts_twice.c"), TWICE),
+                            (faulty("rp/src/channel.c", "emu/slow_start.c"), SLOW_START),
                             (faulty("rp/src/main.c", "emu/no_go_word.c"), NO_GO)):
         r = subprocess.run([MDFW, "build", "-f", project, "-o", output])
         if r.returncode:

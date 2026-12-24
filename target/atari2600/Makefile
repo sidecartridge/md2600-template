@@ -47,6 +47,8 @@ BANKS_HEADER = ../../rp/src/include/banks_ntsc_firmware.h
 BANKS_NAME = banks_ntsc_rom
 TEXT_HEADER = ../../rp/src/include/text_ntsc_firmware.h
 TEXT_NAME = text_ntsc_rom
+COMMAND_HEADER = ../../rp/src/include/command_ntsc_firmware.h
+COMMAND_NAME = command_ntsc_rom
 FB_HEADER = ../../rp/src/include/fb_ntsc_firmware.h
 FB_NAME = fb_ntsc_rom
 FB_LAYOUT = ../../rp/src/include/fb_ntsc_layout.h
@@ -65,6 +67,8 @@ BANKS_HEADER = ../../rp/src/include/banks_firmware.h
 BANKS_NAME = banks_rom
 TEXT_HEADER = ../../rp/src/include/text_firmware.h
 TEXT_NAME = text_rom
+COMMAND_HEADER = ../../rp/src/include/command_firmware.h
+COMMAND_NAME = command_rom
 FB_HEADER = ../../rp/src/include/fb_firmware.h
 FB_NAME = fb_rom
 FB_LAYOUT = ../../rp/src/include/fb_layout.h
@@ -112,6 +116,7 @@ all: $(BDIR)/handrom.bin $(HANDROM_VARIANTS:%=$(BDIR)/handrom-%.bin) \
 		$(BDIR)/inputrom.bin $(BDIR)/inputrom-cross.bin $(INPUT_HEADER) \
 		$(BDIR)/banksrom.bin $(BANKS_HEADER) \
 		$(TEXTROMS:%=$(BDIR)/%.bin) $(TEXT_HEADER) $(TEXT_LAYOUT) $(TXT_FONT) \
+		$(BDIR)/commandrom.bin $(COMMAND_HEADER) \
 		$(FBROMS:%=$(BDIR)/%.bin) $(FB_HEADER) $(FB_LAYOUT)
 
 $(BDIR):
@@ -179,15 +184,22 @@ define text_rom
 	python3 txttool.py bankshape $(basename $@)/txtshape.inc
 	$(3) > $(basename $@)/txttool.log
 	$(VCS2600) dasm src/textrom.asm $(DASM_INCLUDES) -Isrc -I$(basename $@) \
-		$(TV_FLAGS) -f3 -o$@ -l$(basename $@).lst -s$(basename $@).sym \
+		$(TV_FLAGS) $(TEXTROM_FLAGS) -f3 -o$@ -l$(basename $@).lst -s$(basename $@).sym \
 		> $(basename $@).log || { cat $(basename $@).log; exit 1; }
 endef
 
 TEXTROM_SOURCES = src/textrom.asm src/handover.inc src/windows.inc \
 	txttool.py txtfont.py
-$(BDIR)/textrom.bin: $(TEXTROM_SOURCES) | $(BDIR)
+define empty_text_rom
 	$(call text_rom,32,0,python3 -c "import txttool as t; \
 		open('$(basename $@)/txtpages.inc'$(COMMA) 'w').write(t.bank_pages([''] * 12$(COMMA) 0$(COMMA) 32))")
+endef
+$(BDIR)/textrom.bin: $(TEXTROM_SOURCES) | $(BDIR)
+	$(empty_text_rom)
+# The command channel's demo: the same program, with the commands.
+$(BDIR)/commandrom.bin: TEXTROM_FLAGS = -DCOMMANDS=1
+$(BDIR)/commandrom.bin: $(TEXTROM_SOURCES) src/command.inc src/commanddemo.inc | $(BDIR)
+	$(empty_text_rom)
 $(BDIR)/textrom-32.bin: $(TEXTROM_SOURCES) | $(BDIR)
 	$(call text_rom,32,0,python3 txttool.py bankpages 32 0 $(basename $@)/txtpages.inc)
 $(BDIR)/textrom-32odd.bin: $(TEXTROM_SOURCES) | $(BDIR)
@@ -197,6 +209,9 @@ $(BDIR)/textrom-12.bin: $(TEXTROM_SOURCES) | $(BDIR)
 
 $(TEXT_HEADER): $(BDIR)/textrom.bin firmware.py
 	python3 firmware.py $< $@ $(TEXT_NAME)
+
+$(COMMAND_HEADER): $(BDIR)/commandrom.bin firmware.py
+	python3 firmware.py $< $@ $(COMMAND_NAME)
 
 $(TEXT_LAYOUT): $(BDIR)/textrom.bin txttool.py
 	python3 txttool.py banklayout $(BDIR)/textrom.sym $@
@@ -302,6 +317,12 @@ check: all $(BDIR)/handrom-othertimer.bin
 		> $(BDIR)/check-textrom-odd.txt
 	grep -q 'FAIL: picture: differs from the reference' $(BDIR)/check-textrom-odd.txt \
 		|| { cat $(BDIR)/check-textrom-odd.txt; exit 1; }
+	python3 ../../tools/dev/handover_check.py agree $(BDIR)/commandrom.sym
+	$(HANDOVER_STAY) --tv $(TV) stay $(BDIR)/commandrom.bin
+	python3 ../../tools/dev/markpage_check.py --tv $(TV) check $(BDIR)/commandrom.bin
+	python3 ../../tools/dev/input_check.py --tv $(TV) $(BDIR)/commandrom.bin
+	python3 ../../tools/dev/banks_check.py --tv $(TV) --sends check $(BDIR)/commandrom.bin
+	python3 ../../tools/dev/channel_check.py --tv $(TV) check $(BDIR)/commandrom.bin
 	python3 ../../tools/dev/handover_check.py agree $(BDIR)/fbrom.sym
 	$(HANDOVER_STAY) --tv $(TV) stay $(BDIR)/fbrom.bin
 	python3 ../../tools/dev/markpage_check.py --tv $(TV) check $(BDIR)/fbrom.bin

@@ -10,8 +10,9 @@ so the code that runs only after an answer is not seen here.
 tests/emu/app_test.py counts the bytes of a run with the board's side. It needs
 all of:
 
-- the image: no code and no data on the command page, the reply page and the
-  input windows, which the board captures with them;
+- the image, a 4 KB ROM or an F4 one of 32 KB: no code and no data on the
+  command page, the reply page and the input windows, which the board captures
+  with them, in any bank;
 - no write to either and no fetch of code, and no dummy read of the command
   page, which an index that crosses a page makes: the board would take it as a
   byte;
@@ -45,6 +46,7 @@ SILENCE_MS = 50          # chancore.h's CHANCORE_GAP_US
 ONE_WAY = 0x80           # chancore.h's: commands from here on get no answer
 MARK = emu_check.FRAME_MARK[0]  # A0-A11
 CARTRIDGE = 0x1000       # A12
+BANK = 0x1000
 EMPTY = (0x00, 0xFF)
 SEND = b"\xdd\x00\xfd"   # cmp $FD00,x
 FREE = 0x700             # selftest's code goes here: $F700, free in the ROM
@@ -91,13 +93,16 @@ def commands(sent: list[int], when: list[int], seed: int, tv: str) -> list[str]:
 
 def check(rom: bytes, tv: str) -> list[str]:
     command, reply = pages()
-    problems = [f"code or data at ${0xF000 | a:04X}, on the pages the board captures"
-                for page in (command, reply, *windows()) for a in range(page, page + 0x100)
+    problems = [f"code or data at ${0xF000 | a % BANK:04X}, on the pages the board captures"
+                for bank in range(0, len(rom), BANK)
+                for page in (command, reply, *windows())
+                for a in range(bank + page, bank + page + 0x100)
                 if rom[a] not in EMPTY][:1]
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder) / "rom.bin"
         path.write_bytes(rom)
-        result = emu_check.run(str(path), tv, FRAMES, trace_at=",".join(
+        result = emu_check.run(str(path), tv, FRAMES,
+                               cart="F4" if len(rom) > BANK else "4K", trace_at=",".join(
             [f"{CARTRIDGE | page:X}-{CARTRIDGE | page | 0xFF:X}"
              for page in (command, reply)] + [f"{CARTRIDGE | MARK:X}"]))
     lines = result.report["lines"][-1]
