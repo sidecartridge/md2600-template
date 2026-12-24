@@ -5,10 +5,10 @@ standard's ROM, hands the console over and refuses to start as it should.
     make emu-check
 
 builds mdfw.ini's .mdfw and runs it in emuMD2600's Stella with no window, for
-PAL and NTSC, then four builds with one fault each, which must fail:
+PAL and NTSC, then five builds with one fault each, which must fail:
 emu/always_pal.c the NTSC check, emu/blocking_loop.c the frames' one,
-emu/stray_byte.c the capture's, emu/crossing_index.c the inputs'. Exit 0 when
-every check passes. A pass says nothing about timing, nor about the bus engine,
+emu/stray_byte.c the capture's, emu/crossing_index.c the inputs',
+emu/bare_reboot.c SELECT's. Exit 0 when every check passes. A pass says nothing about timing, nor about the bus engine,
 which is emuMD2600's model (docs/verification.md).
 
 Started from emuMD2600 (github.com/sidecartridge/emuMD2600)
@@ -38,6 +38,8 @@ FAULTY = os.path.join(OUT, "always-pal.mdfw")
 BLOCKING = os.path.join(OUT, "blocking-loop.mdfw")
 STRAY = os.path.join(OUT, "stray-byte.mdfw")
 CROSSING = os.path.join(OUT, "crossing-index.mdfw")
+BARE = os.path.join(OUT, "bare-reboot.mdfw")
+NO_GO = os.path.join(OUT, "no-go-word.mdfw")
 UUID = re.search(r"^uuid = (\S+)", open(INI).read(), re.M).group(1)
 
 # The standards: vcsromTvStandard, the lines of a frame, the frame marks a
@@ -78,7 +80,9 @@ HELD = {
              (0x7A, 0x80, 0x4A), {0, 6, 8, 9, 10, 14}),
 }
 SWCHB_BITS = 0xCB
-RUN_APP, SELECT_HELD, NO_SETTINGS = 0, 1, 3  # poweron_reason_t
+# SELECT held from frame 60: the reset's frame, 10 s later.
+HELD_FRAMES = {"pal": 558, "ntsc": 657}
+RUN_APP, SELECT_HELD, FLAG, NO_SETTINGS = 0, 1, 2, 3  # poweron_reason_t
 NO_BOOSTER = 1  # STARTUP_NO_BOOSTER
 JUMPED_TO_BOOSTER, STOPPED = 10, 6  # mdfw run's exit statuses
 
@@ -343,6 +347,113 @@ def check_back_from(demo, script, standard):
     return check
 
 
+def settings_flash(tmp, name, standard):
+    return os.path.join(tmp, name + ".flash"), flash(
+        os.path.join(tmp, name + ".flash"),
+        [("BOOT_FEATURE", UUID), ("TV_STANDARD", standard[0].upper())], booster=True)
+
+
+def one_up(tmp, name, what, demo, standard):
+    """A short press of the board's SELECT in a demo: the green screen, the
+    menu's stand-in, with no read of a cartridge that serves nothing."""
+    j, shot, _ = run(tmp, name, what, standard[0], script=demo + "150 board select\n160 board\n")
+    v = j["variables"]
+    assert v["mdfw.dark_reads"] == 0, "dark reads: %d" % v["mdfw.dark_reads"]
+    assert (v["vcsromChoice"], v["vcsromTvStandard"]) == (0, standard[1]), v
+    assert (v["vcsromHandover.asked"], v["vcsromHandover.triggered"]) == (2, 2), v
+    # Steady in the demo and after it; no frames in the hand-over's wait.
+    assert set(j["lines"][80:150]) == set(j["lines"][-100:]) == {standard[2]}, j["lines"]
+    assert png(shot) == rom(tmp, name + "-rom", standard, standard[0])[1], "not the green screen"
+
+
+def check_one_up(demo, script, standard):
+    return lambda tmp: one_up(tmp, "up-%s-%s" % (demo, standard[0]), APP, script, standard)
+
+
+def check_two_up(standard):
+    """Pressed again there: Booster, by its flag. UP and DOWN do nothing."""
+    def check(tmp):
+        name = "up-two-" + standard[0]
+        _, image = settings_flash(tmp, name, standard)
+        j, _, _ = run(tmp, name, APP, standard[0], image, status=JUMPED_TO_BOOSTER,
+                      script=TO_CAPTURE + "120 board up\n130 board down\n140 board\n"
+                             "150 board select\n160 board\n220 board select\n230 board\n")
+        v = j["variables"]
+        assert "0x108001f5" in j["board"]["why"], j["board"]
+        assert (v["vcsromPoweronReason"], v["vcsromHandover.asked"],
+                v["vcsromHandover.triggered"], v["mdfw.dark_reads"]) == (FLAG, 3, 3, 0), v
+        assert 230 <= len(j["lines"]) < 240, len(j["lines"])
+        assert set(j["lines"][80:150]) == set(j["lines"][-40:]) == {standard[2]}, j["lines"]
+    return check
+
+
+def check_reset(name, script, reason, least, standard):
+    """The factory reset: the global settings' sector erased and nothing else
+    of the flash, the picture steady to the end, then Booster."""
+    def check(tmp):
+        full = name + "-" + standard[0]
+        path, image = settings_flash(tmp, full, standard)
+        with open(path, "r+b") as f:  # the sector before is not blank either
+            f.seek(SETTINGS_OFFSET - 0x1000)
+            f.write(b"\x55" * 0x1000)
+        with open(path, "rb") as f:
+            before = f.read()
+        j, _, _ = run(tmp, full, APP, standard[0], image, "flash_save=1", script=script,
+                      status=JUMPED_TO_BOOSTER, count=900)
+        with open(path, "rb") as f:
+            after = f.read()
+        v = j["variables"]
+        assert "0x108001f5" in j["board"]["why"], j["board"]
+        assert (v["vcsromPoweronReason"], v["mdfw.dark_reads"]) == (reason, 0), v
+        assert v["vcsromHandover.triggered"] == v["vcsromHandover.asked"], v
+        assert least <= len(j["lines"]) < least + 10, len(j["lines"])
+        assert set(j["lines"][100:]) == {standard[2]}, j["lines"]
+        assert before[SETTINGS_OFFSET:] != after[SETTINGS_OFFSET:] == b"\xff" * 0x1000, \
+            "the settings are not erased"
+        assert after[:SETTINGS_OFFSET] == before[:SETTINGS_OFFSET], "more than the settings erased"
+    return check
+
+
+def check_no_trigger(standard, script, presses, erased):
+    """The program does not leave the cartridge: the app goes on, also after
+    the factory reset's erase. `presses`: SELECT's short and long, UP's short
+    and DOWN's."""
+    def check(tmp):
+        name = "no-go-%s-%s" % ("reset" if erased else "up", standard[0])
+        path, image = settings_flash(tmp, name, standard)
+        j, shot, _ = run(tmp, name, NO_GO, standard[0], image, "flash_save=1", script=script,
+                         count=800)
+        v = j["variables"]
+        with open(path, "rb") as f:
+            assert (f.read()[SETTINGS_OFFSET:] == b"\xff" * 0x1000) == erased, "the settings"
+        assert (v["vcsromHandover.asked"], v["vcsromHandover.triggered"],
+                v["vcsromHandover.timeouts"], v["mdfw.dark_reads"]) == (1, 0, 1, 0), v
+        assert tuple(v["vcsromButtons.button[%s" % k] for k in (
+            "0].shortPresses", "0].longPresses", "1].shortPresses", "2].shortPresses")) == presses, v
+        lines, picture = rom(tmp, name + "-rom", standard, standard[0], count=800)
+        assert (j["lines"], png(shot)) == (lines, picture), "the picture changed"
+    return check
+
+
+def check_bare(standard):
+    """The build that reboots with no hand-over: the 6507 reads a cartridge
+    that serves nothing. What it does after that is luck: it may start again,
+    or run wild until the emulator stops it."""
+    def check(tmp):
+        name = "bare-" + standard[0]
+        try:
+            one_up(tmp, name, BARE, TO_CAPTURE, standard)
+        except AssertionError as e:
+            with open(os.path.join(tmp, name + ".json")) as f:
+                v = json.load(f)["variables"]
+            assert re.match(r"dark reads: |status \d+, not 0", str(e)) \
+                and v["mdfw.dark_reads"] > 0 and v["vcsromHandover.asked"] == 1, \
+                "failed for another reason: %s" % e
+            return
+        raise AssertionError("the build that reboots with no hand-over passed")
+    return check
+
+
 def check_jump(name, *options, app=UUID):
     """At power-on Booster runs instead, and the app serves nothing."""
     def check(tmp):
@@ -398,6 +509,8 @@ def check_version(tmp):
     assert version in said, "mdfw.ini's version is not version.txt's %s: %s" % (version, said)
 
 
+UP_DOWN_SELECT = ("60 board up\n70 board\n80 board down\n90 board\n"
+                  "100 board select\n110 board\n")
 CHECKS = [
     ("mdfw.ini's version is version.txt's", check_version),
     ("PAL served", check_served(PAL)),
@@ -417,6 +530,30 @@ CHECKS = [
     ("the inputs: a set a frame, each bit both ways, the bands, NTSC", check_inputs(NTSC)),
     ("back to Booster from the inputs, PAL", check_back_from("input", TO_INPUT, PAL)),
     ("back to Booster from the inputs, NTSC", check_back_from("input", TO_INPUT, NTSC)),
+    ("SELECT in the capture: the green screen, PAL", check_one_up("capture", TO_CAPTURE, PAL)),
+    ("SELECT in the inputs: the green screen, PAL", check_one_up("input", TO_INPUT, PAL)),
+    ("SELECT twice: Booster, PAL", check_two_up(PAL)),
+    ("SELECT held 10 s: the settings erased, Booster, PAL",
+     check_reset("held", "60 board select\n", SELECT_HELD, HELD_FRAMES["pal"], PAL)),
+    ("the reset asked over SWD, PAL",
+     check_reset("asked", TO_CAPTURE + "150 set vcsromSelectAsk 2\n", NO_SETTINGS, 150, PAL)),
+    ("SELECT with no trigger: nothing changes, PAL",
+     check_no_trigger(PAL, UP_DOWN_SELECT, (1, 0, 1, 1), False)),
+    ("SELECT held 10 s with no trigger: the app goes on, PAL",
+     check_no_trigger(PAL, "60 board select\n", (0, 1, 0, 0), True)),
+    ("the build that reboots with no hand-over, PAL", check_bare(PAL)),
+    ("SELECT in the capture: the green screen, NTSC", check_one_up("capture", TO_CAPTURE, NTSC)),
+    ("SELECT in the inputs: the green screen, NTSC", check_one_up("input", TO_INPUT, NTSC)),
+    ("SELECT twice: Booster, NTSC", check_two_up(NTSC)),
+    ("SELECT held 10 s: the settings erased, Booster, NTSC",
+     check_reset("held", "60 board select\n", SELECT_HELD, HELD_FRAMES["ntsc"], NTSC)),
+    ("the reset asked over SWD, NTSC",
+     check_reset("asked", TO_CAPTURE + "150 set vcsromSelectAsk 2\n", NO_SETTINGS, 150, NTSC)),
+    ("SELECT with no trigger: nothing changes, NTSC",
+     check_no_trigger(NTSC, UP_DOWN_SELECT, (1, 0, 1, 1), False)),
+    ("SELECT held 10 s with no trigger: the app goes on, NTSC",
+     check_no_trigger(NTSC, "60 board select\n", (0, 1, 0, 0), True)),
+    ("the build that reboots with no hand-over, NTSC", check_bare(NTSC)),
     ("SELECT held: Booster runs", check_jump("jump-select", "select=0+1000")),
     ("another app chosen: Booster runs", check_jump("jump-other", app="BOOSTER")),
     ("SELECT held, no Booster: error 1",
@@ -470,7 +607,9 @@ def build():
                             (faulty("rp/src/tvsetting.c", "emu/always_pal.c"), FAULTY),
                             (faulty("rp/src/frame.c", "emu/blocking_loop.c"), BLOCKING),
                             (faulty("rp/src/main.c", "emu/stray_byte.c"), STRAY),
-                            (faulty("rp/src/main.c", "emu/crossing_index.c"), CROSSING)):
+                            (faulty("rp/src/main.c", "emu/crossing_index.c"), CROSSING),
+                            (faulty("rp/src/main.c", "emu/bare_reboot.c"), BARE),
+                            (faulty("rp/src/main.c", "emu/no_go_word.c"), NO_GO)):
         r = subprocess.run([MDFW, "build", "-f", project, "-o", output])
         if r.returncode:
             sys.exit("app_test: %s did not build" % project)

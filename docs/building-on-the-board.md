@@ -1,13 +1,13 @@
 # Building on the SidecarTridge VCS board
 
 Copied from vcs-rom-emulator (github.com/sidecartridge/vcs-rom-emulator),
-`docs/building-on-the-board.md` at commit `3ad0d6d`, unchanged.
+`docs/building-on-the-board.md` at commit `fb74bc6` (v0.1.4), unchanged.
 
 The compact form of this repository's documentation, for a repository that builds on the board:
 a Booster, a microfirmware, an app, for the Atari 2600 first. Such a repository carries this
 file in its working notes; it holds what cannot be guessed from that repository's own code.
 Written from the documents of the vcs-rom-emulator repository (GitHub: sidecartridge) at commit
-`2405d42`, which the
+`a726fc8`, which the
 links at the end are pinned to (the repository is private: they open for those with access).
 
 **The files win.** Where this file and the code it describes disagree, the code is right: read
@@ -23,7 +23,7 @@ repository is right.
   buttons, LEDs, microSD and Wi-Fi. Each is a build option of one firmware. It also holds the
   hand-over, the contract by which a firmware gives the running console to another image, with
   the two steps of the board's side every firmware shares and a build that hands over to
-  itself.
+  itself; and the rule by which a firmware tells a PAL console from an NTSC one.
 - **Not yet:** no released Booster: one is in development on this platform, in its own
   repository, and the hand-over ran on the PAL console in its firmware. No settings, no
   microfirmware template and no app layout for the 2600 in this repository; the store's test
@@ -184,6 +184,30 @@ only after it wrote the go word, and decides what a missing trigger means: a gam
 never reads the go word, and a reboot under it crashes it. The routine's 16 bytes are the ones
 that ran on the PAL console: change none without a console test.
 
+**Nothing in SRAM crosses to another image.** What the next image needs goes in the flash or in
+the watchdog's scratch registers, which a reboot keeps and a power-on clears. Every image is
+linked for the same SRAM, so an arriving image's `__uninitialized_ram` holds what other
+programs left; an image finds its own only after a reboot into itself with no other image
+started in between.
+
+## The TV standard
+
+How a firmware tells a PAL console from an NTSC one, to serve the ROM set made for it. A 2600
+program cannot: every time it can count is counted by the console's one clock. The board's
+crystal is the only second clock, so the board times a frame. The ROM reads one cartridge
+address at the same cycle of every frame, the firmware stamps each read with its microsecond
+timer as the read happens, and the frame's cycles over the time between two stamps is the
+6507's clock: 1,182,298 Hz on PAL, 1,193,182 on NTSC, 183 µs apart on a 312-line frame.
+
+The rule is written once, `rp/src/include/tvstandard.h` and `rp/src/tvstandard.c`, plain C with
+no SDK. Each period is judged alone, never an average: in PAL's band, in NTSC's (0.25% each
+side of the clock) or in neither. Eight in a row in one band make the verdict; with none a
+firmware changes nothing. The constant a firmware gives is its own ROM's lines, the same in
+every frame: a frame three lines short reads as the other standard. Where the stamp comes from,
+what the verdict changes and where it is kept are each firmware's. No firmware of
+vcs-rom-emulator measures it; Booster's does, on the bench and in a PAL console. No NTSC
+console has been measured.
+
 ## The board's peripherals
 
 Built with `--md`, beside the bus test ROM only, all on core 1 (`rp/src/md.c` is the example):
@@ -217,17 +241,19 @@ make -C target/atari2600 check               # the documents, then every ROM on 
 ```
 
 A change is checked on the host (the board's portable C compiled for the Mac), on the emulator
-(Stella: the 2600 program, PAL and NTSC), on the bench (the board out of the console, timing
+(Stella, run by emuMD2600, a submodule built once: the 2600 program, PAL and NTSC), on the bench
+(the board out of the console, timing
 its own lookups) and in the console (read over SWD with no halt). A change to the bus is benched
 before and after and run in the console before it is committed.
 
-## The full documents (at `2405d42`)
+## The full documents (at `a726fc8`)
 
-- [The platform](https://github.com/sidecartridge/vcs-rom-emulator/blob/2405d426ca0a244a9be4182887e7589aa5ce35c8/docs/platform.md): the architecture, `main()`'s order, the pins, the resource ledger.
-- [The command channel](https://github.com/sidecartridge/vcs-rom-emulator/blob/2405d426ca0a244a9be4182887e7589aa5ce35c8/docs/command-channel.md): the protocol, the sending code, adding a command, the core for other hosts.
-- [The hand-over](https://github.com/sidecartridge/vcs-rom-emulator/blob/2405d426ca0a244a9be4182887e7589aa5ce35c8/docs/handover.md): the sequence, the routine, what a ROM and a firmware must each do, what has run.
-- [The input windows](https://github.com/sidecartridge/vcs-rom-emulator/blob/2405d426ca0a244a9be4182887e7589aa5ce35c8/docs/input-windows.md), [the peripherals](https://github.com/sidecartridge/vcs-rom-emulator/blob/2405d426ca0a244a9be4182887e7589aa5ce35c8/docs/peripherals.md).
-- [Apps on the board](https://github.com/sidecartridge/vcs-rom-emulator/blob/2405d426ca0a244a9be4182887e7589aa5ce35c8/docs/apps.md): what a Booster must solve, in full.
-- [The 2600's bus](https://github.com/sidecartridge/vcs-rom-emulator/blob/2405d426ca0a244a9be4182887e7589aa5ce35c8/docs/2600-bus.md), [the schemes](https://github.com/sidecartridge/vcs-rom-emulator/blob/2405d426ca0a244a9be4182887e7589aa5ce35c8/docs/schemes/README.md), [the screens](https://github.com/sidecartridge/vcs-rom-emulator/blob/2405d426ca0a244a9be4182887e7589aa5ce35c8/docs/screens/README.md).
-- [Tools and workflow](https://github.com/sidecartridge/vcs-rom-emulator/blob/2405d426ca0a244a9be4182887e7589aa5ce35c8/docs/tools.md), [verifying a change](https://github.com/sidecartridge/vcs-rom-emulator/blob/2405d426ca0a244a9be4182887e7589aa5ce35c8/docs/verification.md), [the test ROMs](https://github.com/sidecartridge/vcs-rom-emulator/blob/2405d426ca0a244a9be4182887e7589aa5ce35c8/docs/test-roms.md).
-- [The next hosts](https://github.com/sidecartridge/vcs-rom-emulator/blob/2405d426ca0a244a9be4182887e7589aa5ce35c8/docs/next-hosts.md), expected.
+- [The platform](https://github.com/sidecartridge/vcs-rom-emulator/blob/a726fc8c68989e0d27d938326d3278ebbd836bc2/docs/platform.md): the architecture, `main()`'s order, the pins, the resource ledger.
+- [The command channel](https://github.com/sidecartridge/vcs-rom-emulator/blob/a726fc8c68989e0d27d938326d3278ebbd836bc2/docs/command-channel.md): the protocol, the sending code, adding a command, the core for other hosts.
+- [The hand-over](https://github.com/sidecartridge/vcs-rom-emulator/blob/a726fc8c68989e0d27d938326d3278ebbd836bc2/docs/handover.md): the sequence, the routine, what a ROM and a firmware must each do, what has run.
+- [The TV standard](https://github.com/sidecartridge/vcs-rom-emulator/blob/a726fc8c68989e0d27d938326d3278ebbd836bc2/docs/tv-standard.md): the numbers, what a ROM must keep, what a firmware must do, the rule, what it cannot tell.
+- [The input windows](https://github.com/sidecartridge/vcs-rom-emulator/blob/a726fc8c68989e0d27d938326d3278ebbd836bc2/docs/input-windows.md), [the peripherals](https://github.com/sidecartridge/vcs-rom-emulator/blob/a726fc8c68989e0d27d938326d3278ebbd836bc2/docs/peripherals.md).
+- [Apps on the board](https://github.com/sidecartridge/vcs-rom-emulator/blob/a726fc8c68989e0d27d938326d3278ebbd836bc2/docs/apps.md): what a Booster must solve, in full.
+- [The 2600's bus](https://github.com/sidecartridge/vcs-rom-emulator/blob/a726fc8c68989e0d27d938326d3278ebbd836bc2/docs/2600-bus.md), [the schemes](https://github.com/sidecartridge/vcs-rom-emulator/blob/a726fc8c68989e0d27d938326d3278ebbd836bc2/docs/schemes/README.md), [the screens](https://github.com/sidecartridge/vcs-rom-emulator/blob/a726fc8c68989e0d27d938326d3278ebbd836bc2/docs/screens/README.md).
+- [Tools and workflow](https://github.com/sidecartridge/vcs-rom-emulator/blob/a726fc8c68989e0d27d938326d3278ebbd836bc2/docs/tools.md), [verifying a change](https://github.com/sidecartridge/vcs-rom-emulator/blob/a726fc8c68989e0d27d938326d3278ebbd836bc2/docs/verification.md), [the test ROMs](https://github.com/sidecartridge/vcs-rom-emulator/blob/a726fc8c68989e0d27d938326d3278ebbd836bc2/docs/test-roms.md).
+- [The next hosts](https://github.com/sidecartridge/vcs-rom-emulator/blob/a726fc8c68989e0d27d938326d3278ebbd836bc2/docs/next-hosts.md), expected.

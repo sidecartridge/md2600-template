@@ -19,6 +19,8 @@ RP2350B, launched by Booster. These pages say how to set up, build, flash and ch
   an answer; its demo.
 - [The input windows](input-windows.md): the joysticks, the fire buttons and the console's switches,
   a set a frame; its demo.
+- [The board's buttons](buttons.md): SELECT, one level up in every demo, and a factory reset when it is
+  held; UP and DOWN for the app.
 - [PAL and NTSC](pal-and-ntsc.md): one app for both consoles: both builds of every ROM, the
   console's standard read from Booster's settings before serving, and how each is checked.
 - [The app under Booster](booster.md): the power-on check, the way back, the UF2, the

@@ -9,8 +9,9 @@
  * from flash into SRAM and the bus engine started before anything else runs.
  * Then the EMUL LED says the app started (startup.h). Then the main loop
  * keeps a heartbeat for tools/dev/swd.py, follows the ROM's frames
- * (frame.h), runs the bench's tests when SWD asks for them, and goes back to
- * Booster when asked over SWD (Booster's flag and a watchdog reboot).
+ * (frame.h), runs the bench's tests when SWD asks for them, does what the
+ * board's SELECT asks (select.h), and goes back to Booster when asked over SWD
+ * (Booster's flag and a watchdog reboot).
  *
  * From vcs-rom-emulator (github.com/sidecartridge/vcs-rom-emulator)
  * rp/src/main.c at commit 154da13: its plain build's order and state (the
@@ -34,6 +35,7 @@
 #include "include/capture_firmware.h"
 #include "include/capture_ntsc_firmware.h"
 #include "include/channel.h"
+#include "include/factoryreset.h"
 #include "include/frame.h"
 #include "include/hand_firmware.h"
 #include "include/hand_ntsc_firmware.h"
@@ -44,6 +46,7 @@
 #include "include/keptword.h"
 #include "include/poweron.h"
 #include "include/romemul.h"
+#include "include/select.h"
 #include "include/startup.h"
 #include "include/tvsetting.h"
 #include "pico/stdlib.h"
@@ -69,6 +72,8 @@ enum {
   CHOICE_INPUT = 3,    // the input windows' (inputrom.asm):
                        // docs/input-windows.md
   CHOICES = 4,
+  CHOICE_MENU = CHOICE_GREEN,  // where SELECT goes from a demo: there is no
+                               // menu yet, and the green screen stands for it
 };
 static const uint8_t* const servedRoms[CHOICES][TV_STANDARDS] = {
     [CHOICE_GREEN] = {[TV_PAL] = hand_rom, [TV_NTSC] = hand_ntsc_rom},
@@ -209,10 +214,27 @@ static void __no_inline_not_in_flash_func(captureFirstAddresses)(
   }
 }
 
-// Hand the console over, then reboot: into Booster (toBooster), or into the
-// app with `choice` kept. Returns only when no trigger came: then nothing
-// changed.
-static void handOverAndReboot(bool toBooster, uint32_t choice) {
+// What the board starts after its reboot.
+typedef enum {
+  NEXT_APP,      // the app, with a choice kept
+  NEXT_BOOSTER,  // Booster, by its flag
+  NEXT_SETUP,    // Booster, as its settings are erased: with no flag, which
+                 // the power-on check leaves set when it finds SELECT down
+} next_t;
+
+static void __attribute__((noreturn)) rebootInto(next_t next, uint32_t choice) {
+  if (next == NEXT_BOOSTER) {
+    poweronSetFlag();
+  } else if (next == NEXT_APP) {
+    keptword_set(&keptWord, choice);
+  }
+  watchdog_reboot(0, 0, 0);
+  while (true) tight_loop_contents();
+}
+
+// Hand the console over, then reboot. Returns only when no trigger came: then
+// nothing changed.
+static void handOverAndReboot(next_t next, uint32_t choice) {
   vcsromHandover.asked++;
   vcsromHandover.outcome = HANDOVER_PENDING;
   const RomemulEntry stay = romSram[HANDOVER_GO_OFFSET];
@@ -231,13 +253,15 @@ static void handOverAndReboot(bool toBooster, uint32_t choice) {
   vcsromHandover.triggered++;
   vcsromHandover.outcome = HANDOVER_TRIGGERED;
   // At once: every microsecond before the reboot is taken from the wait.
-  if (toBooster) {
-    poweronSetFlag();
-  } else {
-    keptword_set(&keptWord, choice);
-  }
-  watchdog_reboot(0, 0, 0);
-  while (true) tight_loop_contents();
+  rebootInto(next, choice);
+}
+
+// Leave what is served: at once when no console runs the ROM, through the
+// hand-over when one does. Never a reboot under a program that did not leave
+// the cartridge: the 6507 would jam until a power cycle.
+static void leave(next_t next, uint32_t choice) {
+  if (!frame_consoleRunning()) rebootInto(next, choice);
+  handOverAndReboot(next, choice);  // returns when no trigger came
 }
 
 int main(void) {
@@ -286,6 +310,8 @@ int main(void) {
   // Started: the EMUL LED on, steady (startup.h).
   startup_ok();
   (void)frame_start();
+  // The board's buttons. A press of UP or DOWN is the app's: give a function.
+  select_start(NULL);
 
 #if defined(_DEBUG) && (_DEBUG != 0)
   stdio_init_all();
@@ -330,18 +356,28 @@ int main(void) {
     if (vcsromBackToBooster != 0) {
       vcsromBackToBooster = 0;
       DPRINTF("back to Booster\n");
-      if (frame_consoleRunning()) {
-        handOverAndReboot(true, 0);  // returns when no trigger came
-      } else {
-        poweronSetFlag();
-        watchdog_reboot(0, 0, 0);
-        while (true) tight_loop_contents();
-      }
+      leave(NEXT_BOOSTER, 0);
+    }
+    switch (select_poll()) {
+      case SELECT_ASK_UP:
+        DPRINTF("SELECT: one level up\n");
+        leave(vcsromChoice == CHOICE_MENU ? NEXT_BOOSTER : NEXT_APP,
+              CHOICE_MENU);
+        break;
+      case SELECT_ASK_RESET:
+        DPRINTF("SELECT held: factory reset\n");
+        // Erased first, with the console served. With no trigger the app goes
+        // on, and the next power-on finds no settings: Booster.
+        factoryreset_eraseSettings();
+        leave(NEXT_SETUP, 0);
+        break;
+      default:
+        break;
     }
     if (vcsromHandoverAsk != 0) {
       vcsromHandoverAsk = 0;
       DPRINTF("hand-over into choice %lu\n", (unsigned long)vcsromNextChoice);
-      handOverAndReboot(false, vcsromNextChoice);
+      handOverAndReboot(NEXT_APP, vcsromNextChoice);
     }
     if (vcsromPioClkdiv != clkdivApplied) {
       clkdivApplied = vcsromPioClkdiv;

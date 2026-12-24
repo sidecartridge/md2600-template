@@ -74,6 +74,9 @@ add_executable(${PROJECT_NAME}
         chancore.c
         input.c
         inputdemo.c
+        buttons.c
+        select.c
+        factoryreset.c
         handover.c
         keptword.c
         tvsetting.c
@@ -82,6 +85,8 @@ add_executable(${PROJECT_NAME}
 # PWM slice's; the change of image is a reboot through the watchdog.
 target_compile_definitions(${PROJECT_NAME} PRIVATE VCSROM_HANDOVER=1 VCSROM_CHANNEL=1
         VCSROM_INPUT=1)
+# SELECT held this long is a factory reset (select.h), as on the Atari ST.
+target_compile_definitions(${PROJECT_NAME} PRIVATE BUTTONS_LONG_MS=10000)
 pico_generate_pio_header(${PROJECT_NAME} ${CMAKE_CURRENT_LIST_DIR}/romemul.pio)
 if(_BOOT_TRACE)
     target_sources(${PROJECT_NAME} PRIVATE boottrace.c)
@@ -128,6 +133,7 @@ target_include_directories(${PROJECT_NAME} PRIVATE ${CMAKE_CURRENT_LIST_DIR})
 target_link_libraries(${PROJECT_NAME} PRIVATE
         pico_stdlib
         pico_multicore
+        hardware_flash
         hardware_watchdog
         hardware_pio
         hardware_dma

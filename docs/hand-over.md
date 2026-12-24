@@ -29,15 +29,19 @@ side: `handover_go()`, `handover_waitTrigger()`) and `target/atari2600/src/hando
 
 `rp/src/main.c` composes it:
 
-- `handOverAndReboot(toBooster, choice)`: the go word, the watch for the trigger, then Booster's
-  flag or the kept word, and the reboot. With no trigger in 100 ms the go word goes back and
-  nothing changes.
+- `leave(next, choice)`: call this one. The hand-over when a console runs the ROM (its frame marks
+  came in the last 100 ms), the reboot at once when none does. `next` is what starts then:
+  `NEXT_APP`, the app with `choice` kept; `NEXT_BOOSTER`; `NEXT_SETUP`, Booster after a factory
+  reset.
+- `handOverAndReboot(next, choice)`, which it calls: the go word, the watch for the trigger, then
+  Booster's flag or the kept word, and the reboot. With no trigger in 100 ms the go word goes back
+  and it returns.
 - **The kept word** (`rp/src/include/keptword.h`): which program to serve at the next start, in
   SRAM a watchdog reboot keeps, with a mark against a power-on's noise. `keptword_set()` before the
   reboot, `keptword_take()` after the power-on check and before serving (it clears the word).
-- Over SWD for now: `vcsromNextChoice` and `vcsromHandoverAsk` (`swd.py handover --ask`) change
-  program; `vcsromBackToBooster` goes back to Booster, through the hand-over when frame marks came
-  in the last 100 ms, at once when no console runs the ROM.
+- **Who asks**: the board's SELECT, in every demo ([the buttons](buttons.md)). Over SWD,
+  `vcsromNextChoice` and `vcsromHandoverAsk` (`swd.py handover --ask`) change program, and
+  `vcsromBackToBooster` goes back to Booster.
 
 ## The rules
 
