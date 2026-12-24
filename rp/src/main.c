@@ -31,6 +31,9 @@
 #include "build_id.h"
 #include "hardware/clocks.h"
 #include "hardware/watchdog.h"
+#include "include/banks_firmware.h"
+#include "include/banks_ntsc_firmware.h"
+#include "include/banksdemo.h"
 #include "include/benchtest.h"
 #include "include/capture_firmware.h"
 #include "include/capture_ntsc_firmware.h"
@@ -64,14 +67,17 @@
 #endif
 
 // What the app serves, chosen at each start by the kept word: each choice's
-// ROM, in the set of the console's standard.
+// ROM, in the set of the console's standard. A banked one's first 4 KB is the
+// bank the console starts in.
 enum {
   CHOICE_GREEN = 0,    // the hand-over test ROM (handrom.asm), as built
   CHOICE_BLUE = 1,     // the same ROM, its colour patched before serving
   CHOICE_CAPTURE = 2,  // the capture's demo (capturerom.asm): docs/capture.md
   CHOICE_INPUT = 3,    // the input windows' (inputrom.asm):
                        // docs/input-windows.md
-  CHOICES = 4,
+  CHOICE_BANKS = 4,    // the bank switching's, 8 banks (banksrom.asm):
+                       // docs/bank-switching.md
+  CHOICES = 5,
   CHOICE_MENU = CHOICE_GREEN,  // where SELECT goes from a demo: there is no
                                // menu yet, and the green screen stands for it
 };
@@ -80,6 +86,7 @@ static const uint8_t* const servedRoms[CHOICES][TV_STANDARDS] = {
     [CHOICE_BLUE] = {[TV_PAL] = hand_rom, [TV_NTSC] = hand_ntsc_rom},
     [CHOICE_CAPTURE] = {[TV_PAL] = capture_rom, [TV_NTSC] = capture_ntsc_rom},
     [CHOICE_INPUT] = {[TV_PAL] = input_rom, [TV_NTSC] = input_ntsc_rom},
+    [CHOICE_BANKS] = {[TV_PAL] = banks_rom, [TV_NTSC] = banks_ntsc_rom},
 };
 static_assert(HAND_ROM_SIZE == ROMEMUL_ROM_SIZE &&
                   HAND_NTSC_ROM_SIZE == ROMEMUL_ROM_SIZE &&
@@ -88,6 +95,9 @@ static_assert(HAND_ROM_SIZE == ROMEMUL_ROM_SIZE &&
                   INPUT_ROM_SIZE == ROMEMUL_ROM_SIZE &&
                   INPUT_NTSC_ROM_SIZE == ROMEMUL_ROM_SIZE,
               "a ROM must be 4 KB");
+static_assert(BANKS_ROM_SIZE == BANKSDEMO_ROM_SIZE &&
+                  BANKS_NTSC_ROM_SIZE == BANKSDEMO_ROM_SIZE,
+              "the banked ROM must be 8 banks of 4 KB");
 
 // The blue, in each standard's palette, and where it goes: the operand of
 // handrom's `lda #COL_SCREEN` at $F04D (target/atari2600/build/pal/
@@ -108,8 +118,9 @@ static const uint8_t screenBlue[TV_STANDARDS] = {
 #define ADDR_OFFSET_MASK (ROMEMUL_ROM_SIZE - 1U)
 
 // The ROM the engine serves, in SRAM crt0 does not zero: copied from flash
-// first thing, before the engine starts.
-static RomemulEntry __uninitialized_ram(romSram)[ROMEMUL_ROM_SIZE]
+// first thing, before the engine starts. Room for the largest: a banked ROM's
+// banks, one after the other.
+static RomemulEntry __uninitialized_ram(romSram)[BANKSDEMO_ROM_SIZE]
     __attribute__((aligned(ROMEMUL_BANK_BYTES)));
 
 // Read over SWD. vcsromReadyUs: the timer's microseconds when the engine was
@@ -295,6 +306,15 @@ int main(void) {
   vcsromReadyUs = time_us_32();
 
   if (!vcsromLive) startup_fail(STARTUP_NO_ENGINE);
+  // The other banks and core 1 at the switching, before the 6507's first
+  // hotspot.
+  if (vcsromChoice == CHOICE_BANKS) {
+    if (!banksdemo_start(romSram, servedRoms[CHOICE_BANKS][standard],
+                         standard)) {
+      startup_fail(STARTUP_NO_BANKS);
+    }
+    bench_setBanks(BANKS_F4_COUNT);
+  }
   // Before the 6507's first command: the reply page's seed, and core 1 at the
   // capture. Only for a ROM that keeps the channel's pages and the input
   // windows free.

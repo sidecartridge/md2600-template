@@ -67,8 +67,9 @@ emu/emumd2600/tools/mdfw run --headless --tv pal --script build/emu/select.txt -
   the 6507 waits for 276 ms at most. The bus engine serves from SRAM, so the picture should stay.
 - **The reset sets no flag for Booster.** SELECT is still down when the board starts again; with the
   settings erased, the power-on check runs Booster by itself.
-- **Nothing in flash runs during the erase**: interrupts are off, and core 1 holds the capture, which is
-  in SRAM. Work of your own on core 1 must be in SRAM too, or stopped first.
+- **Nothing in flash runs during the erase**: interrupts are off, and core 1's code, the capture's or
+  [the bank switching's](bank-switching.md), is in SRAM. Work of your own on core 1 must be in SRAM too
+  with all it reads, or stopped first.
 - **`BUTTONS_LONG_MS` is 10000**, in `rp/src/CMakeLists.txt` and `mdfw.ini`: `select.c` refuses to build
   with another value. It is UP's and DOWN's long press too.
 - **A button already down when `select_start()` runs is ignored** until it is released.
@@ -77,9 +78,9 @@ emu/emumd2600/tools/mdfw run --headless --tv pal --script build/emu/select.txt -
 
 ## What it costs
 
-- **The image**, release builds on 2026-12-23, against the same app before it: `.text` 13,372 to 15,092
+- **The image**, release builds on 2026-12-23, against the same app before it: `.text` 13,372 to 15,084
   bytes, `.data` 6,676 to 7,436 (the SDK's flash erase and the interrupt, in SRAM), `.bss` 9,944 to
-  10,440, `.rodata` 25,300 to 25,336.
+  10,440, `.rodata` 25,300 to 25,312.
 - **Core 0**: one interrupt an edge, and a look at three pins a turn. No PIO, no DMA, nothing on core 1.
 
 ## How it is checked

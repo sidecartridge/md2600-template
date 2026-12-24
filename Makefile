@@ -30,7 +30,12 @@ UF2 = dist/$(DEV_UUID)-$(VERSION).uf2
 # Code timed against the bus, which must run from SRAM: a flash fetch can
 # stall it for microseconds. Each name is checked in both builds' ELFs.
 SRAM_FUNCTIONS = captureFirstAddresses waitByte waitReleased run \
-                 handover_waitTrigger channel_captureStay captureLoop
+                 handover_waitTrigger captureLoop
+# Core 1's code that runs on while a factory reset erases the flash: in SRAM,
+# calling and reading nothing in flash. A page work of yours goes here, with
+# every function it calls; and in SRAM_DATA the tables it reads.
+SRAM_ONLY = switchLoop pageWorkLoop channel_captureStay moveBands
+SRAM_DATA = hues
 
 check: host-tests target-checks emu-check firmware sram-check lint docs
 	@echo "check: everything this computer can check passes"
@@ -52,13 +57,9 @@ firmware:
 	tools/dev/flash.sh debug --build-only
 
 sram-check: firmware
-	@for type in release debug; do \
-	  elf=tools/dev/builds/$$type/rp.elf; \
-	  for fn in $(SRAM_FUNCTIONS); do \
-	    addr=$$(arm-none-eabi-nm $$elf | awk -v f="$$fn" '$$2 ~ /^[Tt]$$/ && ($$3 == f || index($$3, f ".") == 1) {print $$1; exit}'); \
-	    case "$$addr" in 2*) ;; *) echo "sram-check: $$fn is not in SRAM in $$elf ($${addr:-missing})"; exit 1 ;; esac; \
-	  done; \
-	done; echo "sram-check: $(SRAM_FUNCTIONS) in SRAM in both builds"
+	python3 tools/dev/sram_check.py --in-sram $(SRAM_FUNCTIONS) \
+	  --no-flash $(SRAM_ONLY) --data $(SRAM_DATA) \
+	  --elf tools/dev/builds/release/rp.elf tools/dev/builds/debug/rp.elf
 
 lint: firmware
 	tools/dev/tidy.sh --build release

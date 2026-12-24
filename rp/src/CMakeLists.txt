@@ -67,6 +67,8 @@ add_executable(${PROJECT_NAME}
         main.c
         poweron.c
         romemul.c
+        banks.c
+        banksdemo.c
         benchtest.c
         startup.c
         frame.c
@@ -84,7 +86,7 @@ add_executable(${PROJECT_NAME}
 # The hand-over (handover.h): the bench's pulses for it (benchtest.c) are a
 # PWM slice's; the change of image is a reboot through the watchdog.
 target_compile_definitions(${PROJECT_NAME} PRIVATE VCSROM_HANDOVER=1 VCSROM_CHANNEL=1
-        VCSROM_INPUT=1)
+        VCSROM_INPUT=1 VCSROM_PAGEWORK=1)
 # SELECT held this long is a factory reset (select.h), as on the Atari ST.
 target_compile_definitions(${PROJECT_NAME} PRIVATE BUTTONS_LONG_MS=10000)
 pico_generate_pio_header(${PROJECT_NAME} ${CMAKE_CURRENT_LIST_DIR}/romemul.pio)

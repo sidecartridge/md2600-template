@@ -9,7 +9,7 @@
  * driven by the data state machine, can be read with gpio_get.
  *
  * From vcs-rom-emulator (github.com/sidecartridge/vcs-rom-emulator)
- * rp/src/benchtest.c at commit 154da13, unchanged.
+ * rp/src/benchtest.c at commit 37474bc, unchanged.
  */
 
 #include "include/benchtest.h"
@@ -38,12 +38,14 @@
     (defined(VCSROM_SCHEME_DPC) && (VCSROM_SCHEME_DPC != 0))
 #include "include/banks.h"
 #endif
-#if defined(VCSROM_PAGEWORK) && (VCSROM_PAGEWORK != 0)
+#if (defined(VCSROM_PAGEWORK) && (VCSROM_PAGEWORK != 0)) || \
+    (defined(VCSROM_HANDOVER) && (VCSROM_HANDOVER != 0))
 #include "hardware/pwm.h"
+#endif
+#if defined(VCSROM_PAGEWORK) && (VCSROM_PAGEWORK != 0)
 #include "include/banks.h"
 #endif
 #if defined(VCSROM_HANDOVER) && (VCSROM_HANDOVER != 0)
-#include "hardware/pwm.h"
 #include "include/handover.h"
 #endif
 

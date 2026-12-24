@@ -30,7 +30,8 @@ changed or "unchanged".
 | `chancore_test.py` | vcs-rom-emulator `tools/dev/` | `b2e657c` | unchanged |
 | `input_check.py` | vcs-rom-emulator `tools/dev/` | `3ad0d6d` | unchanged |
 | `windows_check.py` | vcs-rom-emulator `tools/dev/` | `3ad0d6d` | compares the channel's pages with `capturerom.asm`'s |
-| `markpage_check.py`, `channel_check.py` | written here, on `emu_check.py`'s run of Stella | | |
+| `markpage_check.py`, `channel_check.py`, `banks_check.py` | written here, on `emu_check.py`'s run of Stella | | |
+| `sram_check.py` | written here | | |
 | `../uf2_check.py` | written here, from rp2350-booster-bootloader's account of its copy into the app slot | | |
 | `../../build.sh`, `../../desc/app.json` | md-framebuffer-template | `35c7ef0` | the shape: its arguments, `dist/`, the MD5, the descriptor's placeholders |
 | `make deploy` (`../../Makefile`) | rp2350-booster-bootloader `docs/DEPLOY-API.md` | `8918a56` | the DEV APP's build in `dist/` |
@@ -42,8 +43,7 @@ changed or "unchanged".
 
 The firmware keeps the names these tools read (`vcsromHeartbeat`, `vcsromMainUs`,
 `vcsromLive`, `vcsromReadyUs`, the first addresses and the marks), so the tools stay as their
-source wrote them. `swd.py`'s `trigger` and `handover` need the bank switching and the hand-over,
-which come later.
+source wrote them. `swd.py`'s `trigger` needs [the banks' demo](../../docs/bank-switching.md) served.
 
 ## Wiring
 
@@ -225,7 +225,7 @@ the builds that must fail fail for their own reason. `handover_check.py` runs th
 ROM (`stay` and `go`), `markpage_check.py` its use of [the mark page](../../docs/frame.md),
 `channel_check.py` [what a ROM sends the board](../../docs/capture.md), `input_check.py`
 [the inputs it sends](../../docs/input-windows.md), `windows_check.py` that both sides name the same
-pages;
+pages, `banks_check.py` [how it switches its banks](../../docs/bank-switching.md);
 `emu_check.py` is what they run Stella with.
 
 ## The app on emuMD2600
@@ -240,7 +240,8 @@ emu/emumd2600/tools/mdfw run --tv ntsc --headless --frames 300 --screenshot last
 the stand-ins for what is left out. `tests/emu/app_test.py` runs it: what it serves in each
 standard and from each setting, the hand-over into the app and back to Booster, the refusals to
 start, the board's buttons, and the builds that must fail (`emu/always_pal.c`,
-`emu/blocking_loop.c`, `emu/stray_byte.c`, `emu/crossing_index.c`, `emu/bare_reboot.c`). A variable listed in `mdfw.ini` is in a
+`emu/blocking_loop.c`, `emu/stray_byte.c`, `emu/crossing_index.c`, `emu/bare_reboot.c`,
+`emu/written_hotspot.c`, `emu/slow_page_work.c`). A variable listed in `mdfw.ini` is in a
 run's report, and a script sets it (`--script`), as `swd.py word NAME --set` does on the board. The
 options, the scripts and the films are in
 [emuMD2600's guide](https://github.com/sidecartridge/emuMD2600/blob/v1.2.1/docs/GUIDE.md). A run
@@ -252,7 +253,8 @@ says nothing about time ([what each level shows](../../docs/verification.md#the-
 tools/dev/tidy.sh [--build debug|release] [FILE ...]   # clang-tidy, after flash.sh --build-only
 tools/dev/measure_builds.sh [OUT_DIR]                  # sizes, heap room, stack-usage builds
 python3 tools/dev/stackdepth.py OUT_DIR/release roots main
-make sram-check                                        # the timed code (SRAM_FUNCTIONS) in SRAM in both builds
+make sram-check                                        # the timed code (SRAM_FUNCTIONS) in SRAM in both builds;
+                                                       # SRAM_ONLY and SRAM_DATA not in flash
 python3 tools/dev/docs_check.py [--self-test]          # the documents are true to the tree
 tools/release_check.sh [TAG]                           # before a tag: nothing names the planning backlog
 python3 tools/uf2_check.py APP.uf2                     # whether Booster takes the UF2 into the app slot
