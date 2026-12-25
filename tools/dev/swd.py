@@ -10,7 +10,7 @@ running, so it works on a release build as on a debug one, and on a hung RP.
 Ported from sidecartos's tools/dev/swd.py, keeping its generic commands.
 
 From vcs-rom-emulator (github.com/sidecartridge/vcs-rom-emulator)
-tools/dev/swd.py at commit e8574f6. Changed: the app is `rp` (its ELFs
+tools/dev/swd.py at commit 7d641f4. Changed: the app is `rp` (its ELFs
 rp-<type>-<build id>.elf), and Booster is known at its own flash origin, so
 `program` writes the app and Booster in one run and `build-id` finds either;
 `build-id` with no ELF passes when one of the two matches. Added from
@@ -1165,8 +1165,11 @@ def cmd_state(args: argparse.Namespace) -> int:
         else:
             print("first addresses after serving: none (no console?)")
     fb = elf_symbols(elf, "vcsromFb").get("vcsromFb")
-    if fb:
-        count = min(fb[1] // 4, 7)  # older builds have no QR size
+    # FbStats: six counters, seven with the QR size (older builds have none).
+    # A firmware built on the board may have a smaller vcsromFb of its own,
+    # whose words are not these: nothing is printed for it.
+    if fb and fb[1] >= 6 * 4:
+        count = min(fb[1] // 4, 7)
         words = struct.unpack(f"<{count}I", read_memory(fb[0], 4 * count))
         copied, skipped, drawn, copy_us, draw_us, stress = words[:6]
         qr = words[6] if count > 6 else 0
