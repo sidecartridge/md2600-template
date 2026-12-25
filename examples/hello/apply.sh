@@ -72,10 +72,10 @@ trap 'echo "apply.sh: stopped half way. Every file as it was is in $BAK/was: cop
 keep "$BAK/was" $LISTS $OVER $DEMOS
 rm $DEMOS
 
-# The demos' sources out of both builds, and the game's in.
+# The demos' sources and variables out of both builds, and the game's in.
 GONE=$(echo "$DEMOS" | sed -nE 's|^rp/src/([a-z]+)\.c$|\1|p' | paste -sd'|' -)
 edit rp/src/CMakeLists.txt -e "/^ +($GONE)\.c\$/d" -e 's|^( +)demos\.c$|&\n\1game.c|'
-edit mdfw.ini -e "/^ +rp\/src\/($GONE)\.c\$/d" -e 's|^( +)rp/src/demos\.c$|&\n\1rp/src/game.c|'
+edit mdfw.ini -e "/^ +rp\/src\/($GONE)\.c(: .*)?\$/d" -e 's|^( +)rp/src/demos\.c$|&\n\1rp/src/game.c|'
 # The bank switching demo's names, of the code that must be in SRAM.
 edit Makefile -e '/^SRAM_ONLY/s/ moveBands//' -e '/^SRAM_DATA/s/ hues//'
 

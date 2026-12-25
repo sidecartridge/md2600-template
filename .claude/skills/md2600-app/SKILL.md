@@ -19,7 +19,9 @@ The page is `docs/your-game.md`; read it whole before the first line of code.
 - [ ] The rules apart from the picture: a structure with the game's state, a function that moves it one frame, and one
       that draws it whole.
 - [ ] Rows, colours and speeds for each standard: 113 rows on PAL and 95 on NTSC, 50 frames a second and 60. Speeds in
-      parts of a cell, as `game.c`'s; colours from the table in `docs/pal-and-ntsc.md`.
+      parts of a cell, as `game.c`'s, or things that happen so many times a second, as `snake.c`'s `due()`; colours from the table in `docs/pal-and-ntsc.md`.
+- [ ] A frame's work has a limit however the player does: no loop that tries until it finds. `docs/games.md`
+      says what else to take from `snake.c`, which is a demo.
 - [ ] A row has one colour: two things on one row share it.
 - [ ] Nothing the player needs in the first rows, the last, or a column or two at each side: a TV may hide them.
 - [ ] The rules in `tests/host/test_game.c`; the game played, and its picture, in `tests/emu/app_test.py`; a build that must

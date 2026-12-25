@@ -127,13 +127,16 @@ working.** Change it to say what your game must do now, and the picture in `test
 
 - **Numbers and words in the picture**: the framebuffer has none. A digit is 3 cells by 5 dots of 2 rows; a bar needs
   no digits. For whole screens of words there is [the text](text.md).
-- **Sound**: there is no tool for it yet.
+- **Sound**: `fbPicture.sound = (FbSound){.audc = 4, .audf = 6, .audv = 12};`, and one less of `audv` some 17 times a second
+  ([the framebuffer](framebuffer.md#the-interface)).
+
+[Snake](games.md) has all of these in one game. With the demos out, its code is in `demos.bak/was/rp/src/snake.c`.
 
 ## Which tool for what
 
 | You want | Use |
 | --- | --- |
-| A picture that moves | [The framebuffer](framebuffer.md): 40 cells by 113 rows, 95 on NTSC |
+| A picture that moves, and sound | [The framebuffer](framebuffer.md): 40 cells by 113 rows, 95 on NTSC |
 | Words, a list, a table of scores | [Text](text.md), as another entry of the table |
 | The joysticks, fire, the console's switches | [The input windows](input-windows.md) |
 | A direction that repeats while it is held, in a list | `rp/src/include/joystick.h`, as `menu.c` does in the template |

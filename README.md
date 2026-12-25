@@ -37,7 +37,7 @@ It takes the demos out and leaves a game of 130 lines in their place, with its c
 
 | Tool | What it gives you | Its page |
 | --- | --- | --- |
-| `fb.h` | A picture of 40 cells by 113 rows, drawn in C, a new one every frame | [The framebuffer](docs/framebuffer.md) |
+| `fb.h` | A picture of 40 cells by 113 rows, drawn in C, a new one every frame, with a sound | [The framebuffer](docs/framebuffer.md) |
 | `text.h` | Twelve lines of text, which stay while the app is busy | [Text](docs/text.md) |
 | `input.h` | The joysticks, the fire buttons and the console's switches | [The input windows](docs/input-windows.md) |
 | `demos.h` | Many programs in one app, and the way from one to another | [The menu](docs/menu.md) |

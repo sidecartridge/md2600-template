@@ -29,6 +29,7 @@
 #include "include/input_ntsc_firmware.h"
 #include "include/inputdemo.h"
 #include "include/menu.h"
+#include "include/snake.h"
 #include "include/text_firmware.h"
 #include "include/text_ntsc_firmware.h"
 #include "include/textdemo.h"
@@ -101,5 +102,12 @@ const Demo demos[] = {
      .start = commanddemo_start,
      .frame = commanddemo_frame,
      .command = commanddemo_command},
+    // docs/games.md: the framebuffer's ROM
+    {.name = "Snake",
+     .rom = {[TV_PAL] = fb_rom, [TV_NTSC] = fb_ntsc_rom},
+     .banks = 1,
+     .sends = true,
+     .start = snake_start,
+     .frame = snake_frame},
 };
 const uint32_t demosCount = sizeof(demos) / sizeof(demos[0]);

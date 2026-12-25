@@ -6,7 +6,10 @@
 #include <string.h>
 
 #include "include/fb.h"
+#include "include/fb_firmware.h"
 #include "include/fb_layout.h"
+#include "include/fb_ntsc_firmware.h"
+#include "include/markpage.h"
 #include "test.h"
 
 #define EMPTY 0xEEU
@@ -27,6 +30,7 @@ static void pictures(tv_standard_t standard, uint32_t rows) {
   fb_start(rom, standard);
   CHECK_EQ(fb_rows(), rows);
   CHECK_EQ(fbPicture.cells[rows - 1][FB_COLUMNS - 1], 0);
+  CHECK_EQ(fbPicture.sound.audv, 0);
   fb_copy();
   CHECK_EQ(written(), 0);  // nothing finished yet
 
@@ -35,12 +39,17 @@ static void pictures(tv_standard_t standard, uint32_t rows) {
   static const uint8_t columns[] = {0, 4, 12, 20, 24, 32};
   for (uint32_t i = 0; i < 6; i++) fbPicture.cells[last][columns[i]] = 0x80;
   fbPicture.colours[last] = 0x5A;
+  fbPicture.sound = (FbSound){.audc = 4, .audf = 6, .audv = 12};
   fb_show();
   CHECK_EQ(written(), 0);
   // Drawn after fb_show(): not of this picture.
   fbPicture.cells[last][1] = 1;
+  fbPicture.sound.audv = 3;
   fb_copy();
-  CHECK_EQ(written(), FB_ARRAYS * rows);  // and not a byte more
+  CHECK_EQ(written(), (FB_ARRAYS * rows) + 3U);  // and not a byte more
+  CHECK_EQ(rom[MARKPAGE_SOUND_AUDC], 4);
+  CHECK_EQ(rom[MARKPAGE_SOUND_AUDF], 6);
+  CHECK_EQ(rom[MARKPAGE_SOUND_AUDV], 12);
   CHECK_EQ(rom[FB_COLPF_OFFSET + last], 0x5A);
   CHECK_EQ(rom[FB_PF0L_OFFSET + last], 0x10);
   CHECK_EQ(rom[FB_PF1L_OFFSET + last], 0x80);
@@ -63,6 +72,11 @@ static void pictures(tv_standard_t standard, uint32_t rows) {
 }
 
 int main(void) {
+  // The 2600 plays these bytes before the first picture is in.
+  for (uint32_t at = MARKPAGE_SOUND_AUDC; at <= MARKPAGE_SOUND_AUDV; at++) {
+    CHECK_EQ(fb_rom[at], 0);
+    CHECK_EQ(fb_ntsc_rom[at], 0);
+  }
   pictures(TV_PAL, 113);
   pictures(TV_NTSC, 95);
   TEST_END();

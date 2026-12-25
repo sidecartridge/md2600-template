@@ -65,11 +65,15 @@ fb_copy();                            // first
 memset(fbPicture.cells, 0, sizeof(fbPicture.cells));
 fbPicture.cells[row][column] = 1;     // any value but 0 is lit
 fbPicture.colours[row] = 0x4A;        // the 2600's colour, of this standard
+fbPicture.sound = (FbSound){.audc = 4, .audf = 6, .audv = 12};
 fb_show();
 ```
 
 - `fb_rows()`: 113 on PAL, 95 on NTSC. `FB_COLUMNS` is 40.
 - `fbPicture` keeps what was drawn: clear it, or change only what moved.
+- `fbPicture.sound`: what the 2600's first sound channel plays with this picture, and after it until another one
+  changes it. `audc` is the kind (4 a clear note, 8 noise, 12 a lower note), `audf` how low, 0 to 31, and `audv` the
+  volume, 0 to 15: 0 is silence. [Snake](games.md) has three effects.
 - `fb_show()`: the picture is finished. Call it again before the copy and the last one counts. Without it
   the TV keeps the picture it has.
 
@@ -100,7 +104,7 @@ fb_show();
 - **On the board**, from vcs-rom-emulator's figures in a PAL console, for code that does the same: 5 to
   12 µs to copy a picture, and some 270 µs to draw one and turn it. VBLANK has 2.9 ms after the mark. This
   code's own are read before a release.
-- **On the 6507**: all of the visible lines. A game's sound and its inputs fit in VBLANK and overscan.
+- **On the 6507**: all of the visible lines. The inputs go in VBLANK, and the sound in the first black line.
 - Nothing of core 1, the PIO or the DMA beside [the capture](capture.md#what-it-costs)'s.
 
 ## How it is checked
@@ -112,7 +116,7 @@ All in `make check`, for PAL and NTSC:
 2. **The ROM alone, on Stella**: `fb_check.py` compares each cell of a test picture. The same picture moved by one
    cell must fail, and so must a build with a store after its window (`BREAK_TIMING=1`).
 3. **The app on emuMD2600** (`framed()` in `tests/emu/app_test.py`): a picture shown and copied every frame, and the
-   last one exact, its colours too, against one made without `fbrom.asm`. With fire held, the two pictures it is torn from. The build that always copies late
+   last one exact, its colours too, against one made without `fbrom.asm`. The sound is checked with [Snake](games.md#how-it-is-checked). With fire held, the two pictures it is torn from. The build that always copies late
    (`emu/late_copy.c`) must fail.
 
 **Left to the board**, and not run on it yet: how long the copy and the drawing take, and the picture on a TV.

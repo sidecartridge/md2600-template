@@ -22,6 +22,7 @@
 #include "include/fb_layout.h"
 #include "include/fb_ntsc_layout.h"
 #include "include/fbconv.h"
+#include "include/markpage.h"
 #include "pico/stdlib.h"
 
 static_assert(FB_COLUMNS == FBCONV_WIDTH && FB_MAX_ROWS == FB_ROWS &&
@@ -40,6 +41,7 @@ volatile FbState vcsromFb;
 // Not cleared before the app serves: fb_start() does it.
 FbPicture __uninitialized_ram(fbPicture);
 static uint8_t __uninitialized_ram(staged)[FB_ARRAYS][FB_ROWS];
+static FbSound stagedSound;
 
 static RomemulEntry* served;
 static uint32_t rows;
@@ -64,6 +66,7 @@ void fb_show(void) {
       staged[1 + i][row] = playfield[i];
     }
   }
+  stagedSound = fbPicture.sound;
   ready = true;
   vcsromFb.shown++;
   const uint32_t took = time_us_32() - start;
@@ -76,6 +79,9 @@ void fb_copy(void) {
   for (uint32_t i = 0; i < FB_ARRAYS; i++) {
     memcpy(served + offsets[i], staged[i], rows);
   }
+  served[MARKPAGE_SOUND_AUDC] = stagedSound.audc;
+  served[MARKPAGE_SOUND_AUDF] = stagedSound.audf;
+  served[MARKPAGE_SOUND_AUDV] = stagedSound.audv;
   ready = false;
   vcsromFb.copied++;
   const uint32_t took = time_us_32() - start;

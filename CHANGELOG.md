@@ -47,6 +47,8 @@ The first version of the template for the SidecarTridge Multi-device for Atari 2
 - **The framebuffer**: a picture of 40 cells by 113 rows (95 on NTSC), a colour a row, drawn in C and shown
   by the 2600's playfield, a new one every frame (`fb.h`). Its demo shows the time it took, and what a
   picture put in too late looks like. The kernel is vcs-rom-emulator's.
+- **Snake**: a whole game in C on the framebuffer, at the same speed on PAL and on NTSC, with three sounds
+  (`docs/games.md`). A picture now carries the sound that the 2600 plays with it (`fbPicture.sound`), for any app.
 - **An app of your own**: `examples/hello/apply.sh` takes the demos out and leaves a small game with its checks,
   for a person and for an agent to start from (`docs/your-game.md`), and `--undo` brings the demos back. `make check` tries it on a
   copy.
