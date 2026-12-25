@@ -30,7 +30,8 @@ RP2350B, launched by Booster. These pages say how to set up, build, flash and ch
 - [Text](text.md): twelve lines of 32 or 12 columns, which stay on the TV while the app is busy; its
   demo.
 - [The framebuffer](framebuffer.md): a picture of 40 cells by 113 rows, drawn in C, a new one every
-  frame; its demo.
+  frame, with its sound; its demo.
+- [A game the board runs](games.md): Snake: speeds, sounds, a start and an end, and a game that a test plays.
 - [The board's buttons](buttons.md): SELECT, one level up in every demo, and a factory reset when it is
   held; UP and DOWN for the app.
 - [PAL and NTSC](pal-and-ntsc.md): one app for both consoles: both builds of every ROM, the

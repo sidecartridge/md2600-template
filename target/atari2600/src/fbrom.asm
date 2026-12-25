@@ -17,7 +17,7 @@
 ;   PF1     21   left, before 28        PF1     42   right, 39-54
 ;   PF2     28   left, before 38        PF2     51   right, 50-65
 ;
-; Any picture: a game's too. It sends the inputs through their windows
+; Any picture: a game's too, with the three bytes of its sound. It sends the inputs through their windows
 ; (windows.inc), hands the console over (handover.inc) and reads the frame
 ; mark, as every ROM the app serves. The page: docs/framebuffer.md. After
 ; vcs-rom-emulator's target/atari2600/src/fbrom.asm at commit 644535f, whose
@@ -66,6 +66,9 @@ FB_ROWS         = (VISIBLE_LINES - 2) / FB_LINES_PER_ROW
 MARK_FRAME_1    = $FE10         ; the frame mark (markpage.h)
 MARK_FRAME_2    = $FE20
 MARK_FRAME_3    = $FE30
+MARK_SOUND_AUDC = $FEF0         ; the picture's sound, the board's: channel 0's
+MARK_SOUND_AUDF = $FEF1
+MARK_SOUND_AUDV = $FEF2
 
 ; --- RIOT RAM --------------------------------------------------------------------
         seg.u vars
@@ -156,6 +159,12 @@ MainLoop
 
 ; --- Visible lines ------------------------------------------------------------------
         tay                     ; row 0
+        lda MARK_SOUND_AUDC     ; in by now, with the picture
+        sta AUDC0
+        lda MARK_SOUND_AUDF
+        sta AUDF0
+        lda MARK_SOUND_AUDV
+        sta AUDV0
         sta WSYNC               ; a black line, and another to the row's WSYNC
 .row    ROW_LINE
         ROW_LINE
@@ -205,6 +214,8 @@ MainLoop
         ds $600, 0              ; no code and no data
         org $FE00               ; the mark page: the marks and the go word
         .byte 0
+        org MARK_SOUND_AUDC     ; silence, until the first picture
+        .byte 0, 0, 0
         org HANDOVER_GO
         .byte 0                 ; "stay"
 

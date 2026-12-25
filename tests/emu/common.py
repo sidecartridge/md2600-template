@@ -74,8 +74,10 @@ def settings_flash(tmp, name, standard):
         [("BOOT_FEATURE", UUID), ("TV_STANDARD", standard[0].upper())], booster=True)
 
 
-def run(tmp, name, what, tv, *options, script=None, status=0, count=300):
-    """One run with no window: its report, its last picture and what it said."""
+def run(tmp, name, what, tv, *options, script=None, status=0, count=300, trace=None):
+    """One run with no window: its report, its last picture and what it said.
+    `trace` is the addresses whose accesses go to NAME.trace, as --trace-at has
+    them."""
     report, shot = os.path.join(tmp, name + ".json"), os.path.join(tmp, name + ".png")
     cmd = [MDFW, "run", "--headless", "--timeout", "120", "--tv", tv, "--frames", str(count),
            "--report", report, "--screenshot", shot]
@@ -83,6 +85,8 @@ def run(tmp, name, what, tv, *options, script=None, status=0, count=300):
         with open(os.path.join(tmp, name + ".txt"), "w") as f:
             f.write(script)
         cmd += ["--script", f.name]
+    if trace:
+        cmd += ["--trace", os.path.join(tmp, name + ".trace"), "--trace-at", trace]
     for option in options:
         cmd += ["-O", option]
     r = subprocess.run(cmd + [what], cwd=tmp, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
