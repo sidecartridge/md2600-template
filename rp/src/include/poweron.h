@@ -28,7 +28,7 @@
  * list it was built with, and drops the keys that list does not have.
  *
  * From rp2350-booster-bootloader (github.com/sidecartridge/rp2350-booster-bootloader)
- * bringup/src/include/poweron.h at commit 94bd7e4, unchanged.
+ * bringup/src/include/poweron.h at commit e77a7b9, unchanged.
  */
 
 #ifndef POWERON_H
