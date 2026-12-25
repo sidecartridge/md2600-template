@@ -182,7 +182,8 @@ checked](verification.md)).
 - **Its version** in `version.txt` and in `mdfw.ini`, and a `CHANGELOG.md` begun again with it.
 - **Its name**: in `rp/src/demos.c`, in `mdfw.ini`, and for Booster's list, with what it does, in
   [the descriptor](../desc/README.md).
-- **`README.md` and `CLAUDE.md`**: say what your game is.
+- **`README.md` and `CLAUDE.md`**: say what your game is. Keep the README's Credits for the work your game still
+  carries: the text's kernel and font, the libraries.
 - **The licence** is the GPL, version 3, and an app made from this code keeps it.
 
 ## Onto the console

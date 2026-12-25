@@ -101,9 +101,8 @@ text_show(&screen);
   bytes, `.rodata` 91,156 to 158,748 (the two 32 KB ROMs, and the font), `.data` 8,388 to 8,596, `.bss`
   10,680 to 10,708. Most of the `.text` is `snprintf`, which the demo is the first to use.
 - **SRAM not cleared at the start**: 48 KB more, two sets of pages.
-- **Core 0**: the writing of a screen, twelve pages. vcs-rom-emulator measured at most 636 µs for one frame's
-  pages, in three larger ones; here both frames' are written at once. The demo shows the time on the TV.
-- **Core 1**: a copy of up to 8.3 KB a frame.
+- **Core 0**: the writing of a screen, twelve pages: 1.3 ms at most in a PAL console. The demo shows the time on the TV.
+- **Core 1**: a copy of up to 8.3 KB a frame, 68 µs at most.
 
 ## How it is checked
 
@@ -119,8 +118,8 @@ All in `make check`, for PAL and NTSC:
    columns, against a picture made without the app; the background and the border; the same with a main loop
    that stops for 25 ms at every frame. A build whose players do not follow the width must fail (`emu/stale_setup.c`).
 
-**Left to the board**, and not run on it yet with this app: how long the writing and the copy take, and the
-two cores really running at once.
+**On the board**, in a PAL console on 2026-12-25: a new text every second with the two cores running, no page refused, no
+copy late and no frame missed.
 
 vcs-rom-emulator's page, with how each kernel draws:
 [Text](https://github.com/sidecartridge/vcs-rom-emulator/blob/v0.1.4/docs/screens/text.md). That repository

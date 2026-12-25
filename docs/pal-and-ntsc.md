@@ -96,9 +96,8 @@ are near.
 ## What it costs
 
 Against the same app with the PAL ROM only, release builds. The sizes were measured on this code
-on 2026-12-22. The times were measured on 2026-12-20 with the template's earlier settings
-reader, before Booster's `poweron.c` replaced it: Booster's reader has not run on the board yet,
-and its times are measured again before a release.
+on 2026-12-22, the times on 2026-12-20 with the template's earlier settings reader, before Booster's
+`poweron.c` replaced it. With Booster's: [serving](serving.md#what-it-costs).
 
 - **Flash and SRAM**: `.rodata` +4,124 bytes (the second 4 KB ROM), `.text` +128, `.bss` +4. Only
   one ROM is in the bus engine's SRAM at a time.
@@ -125,6 +124,6 @@ and its times are measured again before a release.
 4. **The bench**, the board out of the console, with the earlier settings reader: the release build
    serves the PAL ROM when the setting is absent (`vcsromTvStandard` 0, the served 4 KB read back
    over SWD equals `hand_rom`); a temporary build forcing NTSC serves `hand_ntsc_rom`.
-5. **The console**: one cold power-on in a PAL console, with the earlier reader: the green screen,
-   50 frame marks a second, no fail mark, `vcsromTvStandard` 0. **NTSC is checked on the emulator
+5. **The console**: a cold power-on in a PAL console with each reader, `TV_STANDARD` set to PAL by Booster in the
+   second: 50 frame marks a second, no fail mark, `vcsromTvStandard` 0. **NTSC is checked on the emulator
    and the bench only**: no NTSC console has run this app yet.

@@ -119,8 +119,8 @@ runs, or show it: the demo shows the first 32.
   `.rodata` 167,396 to 233,300 (the demo's two 32 KB ROMs), `.bss` 10,776 to 10,796, `.data` the same.
 - **The 6507**: a command with one byte of payload is some 70 cycles, a line. In the demo's longest
   frame, 32 bytes to the log, each byte takes 24, and all of it 12 lines of VBLANK's 37 or more.
-- **An answer's time** is the main loop's longest turn and your function's. The demo looks a frame later, so a
-  screen of text written meanwhile does not make it late.
+- **An answer's time** is the main loop's longest turn and your function's: 836 and 18 µs in the demo, in a PAL console.
+  The demo looks a frame later, so a screen of text written meanwhile does not make it late.
 
 ## How it is checked
 
@@ -137,7 +137,8 @@ All in `make check`, for PAL and NTSC:
    after the 2600's first command, and an answer longer than the line (`emu/slow_start.c`). A build whose "the count is N" is not
    safe to do twice must fail (`emu/counts_twice.c`).
 
-**Left to the board**, and not run on it yet: how long an answer takes, and an answer that is really late.
+**On the board**, a minute in a PAL console on 2026-12-25: hello answered, the log's line right, no byte lost and no
+command broken. Not tried there: an answer that is really late.
 
 The protocol, byte by byte:
 [The command channel](building-on-the-board.md#the-command-channel). The channel is

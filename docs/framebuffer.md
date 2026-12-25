@@ -101,9 +101,8 @@ fb_show();
 - **The image**, release builds on 2026-12-24, against the same app before it: `.text` 24,732 to 25,844
   bytes, `.rodata` 159,100 to 167,396 (two 4 KB ROMs), `.bss` 10,728 to 10,776, `.data` the same. 5,424 bytes
   more of SRAM, not cleared at the start.
-- **On the board**, from vcs-rom-emulator's figures in a PAL console, for code that does the same: 5 to
-  12 µs to copy a picture, and some 270 µs to draw one and turn it. VBLANK has 2.9 ms after the mark. This
-  code's own are read before a release.
+- **On the board**, in a PAL console on 2026-12-25: 14 µs at most to copy a picture, and VBLANK has 2.9 ms after the
+  mark; 219 µs at most for `fb_show()`. What your drawing takes is beside that.
 - **On the 6507**: all of the visible lines. The inputs go in VBLANK, and the sound in the first black line.
 - Nothing of core 1, the PIO or the DMA beside [the capture](capture.md#what-it-costs)'s.
 
@@ -119,7 +118,7 @@ All in `make check`, for PAL and NTSC:
    last one exact, its colours too, against one made without `fbrom.asm`. The sound is checked with [Snake](games.md#how-it-is-checked). With fire held, the two pictures it is torn from. The build that always copies late
    (`emu/late_copy.c`) must fail.
 
-**Left to the board**, and not run on it yet: how long the copy and the drawing take, and the picture on a TV.
+**On the board**, a minute in a PAL console: a picture shown and copied every frame, none missed, and steady on the TV.
 
 The kernel is vcs-rom-emulator's, and `fb.c` is written after its own. Its page,
 [The playfield framebuffer](https://github.com/sidecartridge/vcs-rom-emulator/blob/v0.1.4/docs/screens/framebuffer.md),

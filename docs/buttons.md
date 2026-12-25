@@ -66,7 +66,7 @@ emu/emumd2600/tools/mdfw run --headless --tv pal --script build/emu/select.txt -
   factory reset the settings are gone all the same, and the next start opens Booster.
 - **The power-on check stays first in `main()`.** Nothing here replaces it.
 - **The reset erases first and hands over after.** The erase takes some 64 ms, up to a few hundred, and
-  the 6507 waits for 276 ms at most. The bus engine serves from SRAM, so the picture should stay.
+  the 6507 waits for 276 ms at most. The bus engine serves from SRAM, so the 2600's program runs on.
 - **The reset sets no flag for Booster.** SELECT is still down when the board starts again; with the
   settings erased, the power-on check runs Booster by itself.
 - **Nothing in flash runs during the erase**: interrupts are off, and core 1's code, the capture's or
@@ -92,10 +92,11 @@ emu/emumd2600/tools/mdfw run --headless --tv pal --script build/emu/select.txt -
 - `tests/emu/app_test.py`, PAL and NTSC: SELECT in each demo goes to the menu, and from there to
   Booster; held 10 s, only the settings' sector is erased and the frames stay steady; with no trigger
   the picture never changes. A build that reboots with no hand-over (`emu/bare_reboot.c`) must fail.
-- **Left to the board**, and not run on it yet: a real finger, the bounce of a real button, and the
-  erase itself: how long it takes, the picture meanwhile, the flash readable after it. The emulator's
-  takes no time, so no check sees one done after the hand-over instead of before. No check has a board
-  with no console, where SELECT reboots at once.
+- **On the board**, 2026-12-25, asked over SWD (`vcsromSelectAsk`): SELECT from every demo, also 6 frames after it
+  started. The factory reset from [the banks' demo](bank-switching.md): the 2600's program ran on through the erase and
+  read the trigger 19 ms after the go word, then Booster's first setup. With no console the board rebooted less than
+  75 ms after it was asked. The emulator's erase takes no time, so no check on the computer sees one done after the
+  hand-over instead of before. Not tried: the bounce of a real button held 10 s.
 
 vcs-rom-emulator's page on the buttons, with the wiring:
 [The buttons](https://github.com/sidecartridge/vcs-rom-emulator/blob/v0.1.4/docs/peripherals.md#the-buttons).

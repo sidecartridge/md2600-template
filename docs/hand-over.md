@@ -59,12 +59,12 @@ side: `handover_go()`, `handover_waitTrigger()`) and `target/atari2600/src/hando
 
 ## What it costs
 
-Measured on this firmware on 2026-12-20, in a PAL console:
+Measured in a PAL console:
 
-- **No ROM served for about 6.9 ms** per reboot into itself, twice, of the 6507's 278.5 ms wait:
-  served again 2.7 ms after the reboot's timer started, the 6507 back through its reset vector
-  271.5 ms after serving.
-- **The trigger** came 0.5 to 8.7 ms after the go word: the ROM checks once a frame.
+- **No ROM served for about 6.9 ms** per reboot into itself on 2026-12-20, twice, of the 6507's 278.5 ms wait, which
+  comes back through its reset vector 271.5 ms after serving. The reboots of 2026-12-25 have the same 271.5 ms.
+- **The trigger** came 0.5 to 18.8 ms after the go word: the ROM checks once a frame. In the hand-over's demo, which
+  checks from its frame 60 on, 991 ms after a SELECT 6 frames from its start.
 - **In the ROM**: one read of the go word a frame (9 cycles when it says "stay") and 16 bytes of
   routine.
 

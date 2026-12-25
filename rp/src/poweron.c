@@ -6,7 +6,7 @@
  * Description: The power-on check and the jump to Booster (see poweron.h).
  *
  * From rp2350-booster-bootloader (github.com/sidecartridge/rp2350-booster-bootloader)
- * bringup/src/poweron.c at commit 94bd7e4, unchanged.
+ * bringup/src/poweron.c at commit e77a7b9, unchanged.
  */
 
 #include "include/poweron.h"
@@ -54,11 +54,17 @@ poweron_reason_t poweronCheck(const char *appUuid) {
   gpio_set_dir(SELECT_GPIO, false);  // an input
   gpio_pull_down(SELECT_GPIO);
   busy_wait_us(SELECT_SETTLE_US);
+  // The flag is taken whatever the answer: left set under SELECT, it would
+  // send the next app launched back to Booster.
+  const bool flagged =
+      watchdog_hw->scratch[POWERON_FLAG_SCRATCH] == POWERON_FLAG_BOOSTER;
+  if (flagged) {
+    watchdog_hw->scratch[POWERON_FLAG_SCRATCH] = 0;
+  }
   if (gpio_get(SELECT_GPIO)) {
     return POWERON_SELECT;
   }
-  if (watchdog_hw->scratch[POWERON_FLAG_SCRATCH] == POWERON_FLAG_BOOSTER) {
-    watchdog_hw->scratch[POWERON_FLAG_SCRATCH] = 0;
+  if (flagged) {
     return POWERON_FLAG;
   }
   const char *selected = poweronSettingValue("BOOT_FEATURE");

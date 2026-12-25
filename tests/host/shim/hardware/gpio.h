@@ -1,5 +1,5 @@
-/* The SDK's hardware/gpio.h for the host tests: what rp/src/buttons.c and
- * select.c call, each a function of the test's. */
+/* The SDK's hardware/gpio.h for the host tests: what rp/src/buttons.c,
+ * select.c and poweron.c call, each a function of the test's. */
 #ifndef HOST_HARDWARE_GPIO_H
 #define HOST_HARDWARE_GPIO_H
 
@@ -15,6 +15,7 @@
 bool gpio_get(uint32_t pin);
 void gpio_init(uint32_t pin);
 void gpio_set_dir(uint32_t pin, bool out);
+void gpio_pull_down(uint32_t pin);
 void gpio_set_pulls(uint32_t pin, bool up, bool down);
 uint32_t gpio_get_irq_event_mask(uint32_t pin);
 void gpio_acknowledge_irq(uint32_t pin, uint32_t events);
