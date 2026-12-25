@@ -41,6 +41,8 @@ needs to make a game or a demo in C, for PAL and NTSC, and to try it with no con
 
 ### Check it
 
+- **On a real console**: this version's build, installed by Booster, was started cold in a PAL Atari 2600 and went through
+  the menu and every demo with no frame missed ([what it costs](docs/serving.md#what-it-costs)).
 - **`make check`**: everything a computer can check, with one exit code: the host tests, every 2600 program and the app for PAL
   and NTSC, builds with a fault that must fail, both builds of the firmware and their lint, and the documents.
 - **The developer tools**: build, flash and read the running board through the Raspberry Pi Debug Probe

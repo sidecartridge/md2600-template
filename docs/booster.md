@@ -44,7 +44,7 @@ what Booster selects the app by, and what its descriptor names.
   or touches a pin but SELECT's: an app that served and then jumped could give the 6507 its reset
   vector from a ROM that changes under it.
 - **Write no flash before serving.** A sector takes 64 ms; the 6507 reads its reset vector about
-  14 ms after the board serves.
+  15 ms after the board serves.
 - **Keep large static RAM out of crt0's work** (on the heap, or `__uninitialized_ram`): crt0 runs
   on the boot ROM's slow clock, before the app can serve.
 - **Use no watchdog scratch register but Booster's flag** (scratch 1). Never read the slot past
@@ -100,7 +100,7 @@ its own. A new error an app can meet at its start gets the next number here.
 
 Measured on the board on 2026-12-20, this firmware:
 
-- **The check**: 61 µs from `main()` to its answer when the app is the selected one
+- **The check**: 61 µs (63 to 66 on 2026-12-25) from `main()` to its answer when the app is the selected one
   (`vcsromPoweronUs - vcsromMainUs`); Booster measured 22-60 µs for its three answers.
 - **The image**: release `.text` 6,032 bytes against 4,704 without the check and the boot stage 2;
   `.bss` 528 against 512; the deepest stack from `main()` 72 bytes against 32.

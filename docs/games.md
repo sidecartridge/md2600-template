@@ -61,8 +61,7 @@ On the board, with the console running: `swd.py word vcsromNextChoice --set 8 --
 - **The image**, release builds on 2026-12-25, against the same app before it: `.text` 26,412 to 27,660 bytes,
   `.rodata` 233,300 to 233,372, `.bss` 10,796 to 10,864, `.data` the same. 3,766 bytes more of SRAM, not cleared at the
   start.
-- **On the board**, vcs-rom-emulator's Snake, which draws in the same way, took 460 µs for a frame at most in a PAL
-  console. This one's time is read before a release.
+- **On the board**: 437 µs for a frame at most, with a short snake, in a PAL console on 2026-12-25.
 
 ## How it is checked
 
@@ -75,7 +74,7 @@ All in `make check`, for PAL and NTSC:
    so must the three bytes of sound that the 2600 plays in every frame. The build that counts PAL's frames on both
    (`emu/pal_speed.c`) passes on PAL and must fail on NTSC.
 
-**Left to the board**, and not run on it yet: how long a frame takes, and the sound on a TV.
+**On the board**, in a PAL console: no frame missed, and its tick and its crash heard on the TV.
 
 The game is vcs-rom-emulator's idea, written again for this framebuffer and for both standards. Its page,
 [Games the board runs](https://github.com/sidecartridge/vcs-rom-emulator/blob/644535f/docs/games.md), has two more, on a

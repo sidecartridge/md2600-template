@@ -119,7 +119,7 @@ for `missedFrames`: `swd.py word ADDRESS`.
   windows: that is most of `.data`, and why `.text` is smaller. The ring of captures grows from 1 to
   2 KB, as each one now carries its page.
 - **Before serving**: 1,352 more bytes of `.data` copied and 1,128 more of `.bss` cleared, whatever ROM
-  is served. The time is measured on the board before a release ([serving](serving.md)).
+  is served ([the time](serving.md#what-it-costs)).
 - **The board**: nothing beside [the capture's](capture.md#what-it-costs) core 1.
 - **On the 6507**: 47 cycles of VBLANK, one byte of RAM, and 1 KB of the ROM.
 - **The delay**: the frame's inputs reach the TV in the next frame.

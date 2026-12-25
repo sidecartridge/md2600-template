@@ -82,7 +82,8 @@ and the **late** ones, not over when the program switched again.
 - **The program is quiet during the page work**: from its switch to bank 0 until the work is over it
   reads no hotspot and sends the board nothing. Core 1 is busy and would answer late. The demo leaves 7.4
   ms on PAL and 6 on NTSC; `banks_check.py` says how long yours is.
-- **The page work never blocks**, and is short: the late runs must stay 0.
+- **The page work never blocks**, and is short: the late runs must not grow. A power-on may count a few before
+  the 6507 starts, from what is on the bus while the console powers up: 4 on ours. After a hand-over, 0.
 - **The page work lives in SRAM: its code, what it calls and what it reads.** A `const` table is in flash
   unless you say otherwise (`__not_in_flash`), and a factory reset
   ([the buttons](buttons.md#the-rules)) erases flash while core 1 goes on. Name your functions in the
@@ -107,6 +108,8 @@ and the **late** ones, not over when the program switched again.
 - **Before serving**: 952 more bytes of `.data` copied and 240 more of `.bss` cleared, whatever is
   served. After it, 28 KB copied before the switching is ready: 0.9 ms on vcs-rom-emulator's board, and
   the 6507's first read comes about 15 ms after the board serves ([serving](serving.md)).
+- **On the board**, 2026-12-25: every switch in time with 200 ns or more from the hotspot to the next address, and
+  the 6507 gives 838; at 150 ns some were late. The demo's page work, 0.4 µs at most.
 - **On the 6507**: 4 cycles a switch, 10 with the jump.
 
 ## How it is checked
@@ -122,7 +125,7 @@ All in `make check`, for PAL and NTSC:
    (`emu/slow_page_work.c`).
 3. **The build**: `make sram-check`.
 
-**Left to the board**, and not run on it yet with this app: whether a switch is in time, and how long
+**On the board**, before a release: whether a switch is in time, and how long
 the page work takes. The emulator has a model of core 1's loop in place of the real one. The bench measures
 both with the board out of the console, once the demo is served there ([the hand-over's
 pulses](hand-over.md#how-it-is-checked) stand for the console): `swd.py trigger --period-us

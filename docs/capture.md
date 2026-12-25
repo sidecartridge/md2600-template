@@ -92,13 +92,12 @@ polls and the longest poll. Their sum is the longest a command waits for its ans
   `.text` 10,752 to 13,804 bytes, `.rodata` 8,808 to 17,060 (the demo's two 4 KB ROMs), `.data` 4,796
   to 5,324, `.bss` 6,400 to 8,816. The bench's cases for the channel are in these too.
 - **Before serving**: 528 more bytes of `.data` copied and 2,416 more of `.bss` cleared before
-  `main()`, whatever ROM is served. The time is measured on the board before a release
-  ([serving](serving.md)).
+  `main()`, whatever ROM is served ([the time](serving.md#what-it-costs)).
 - **The board**: core 1 and its 2 KB of stack. No PIO state machine and no DMA channel.
 - **On the 6507**: 4 cycles a byte for the read. The demo's command, 18 bytes with the checksum and
   the colours looked up, is about 435 cycles, 6 scanlines of VBLANK.
-- **The answer's time** was measured by vcs-rom-emulator with the same code on a PAL console: within
-  26 µs of a command's last byte. It has not been measured in this app.
+- **The answer's time**, on the bench, for 256 answers of every size: 25 µs after a command's last byte, the mean,
+  and 46 at most; in a banked program, 52 and 99.
 
 ## How it is checked
 

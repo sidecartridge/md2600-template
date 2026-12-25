@@ -109,8 +109,8 @@ table with one entry, yours: a power-on starts it at once, and SELECT goes from 
    the joystick, and Booster; back from each one with the board's SELECT, and from five with the console's, to
    the menu with its cursor there. A build whose fire starts another demo must fail (`emu/wrong_entry.c`).
 
-**Left to the board**, and not run on it yet: the time to serve with this image, and the changes of demo on a
-real console.
+**On the board**, in a PAL console on 2026-12-25: more than 50 changes of demo, asked over SWD and with the joystick, on
+one power-on: none failed, and no demo missed a frame.
 
 The joystick's code is [Booster's](https://github.com/sidecartridge/rp2350-booster-bootloader), and the table
 is after [md-framebuffer-template's](https://github.com/sidecartridge/md-framebuffer-template), for the

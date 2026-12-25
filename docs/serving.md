@@ -48,16 +48,16 @@ them while it is low. The cores are free for the app.
 
 ## What it costs
 
-Measured on this firmware on 2026-12-20:
+Measured on this firmware on 2026-12-25, v1.0.0's release build with its menu and eight demos:
 
-- **The engine, on the bench** (`swd.py bench --not-in-console`, three runs): 179 ns mean and 221
-  ns at most from an address change to its byte, 180 ns from CE raised, D0-D7 let go 71 ns after
-  CE falls; 12,288 lookups, none wrong. The console's 6507 needs the byte about 480 ns after the
+- **The engine, on the bench** (`swd.py bench --not-in-console`, three runs for each demo): 182 ns mean and 221
+  ns at most from an address change to its byte, 188 ns at most from CE raised, D0-D7 let go 79 ns after
+  CE falls; some 12,300 lookups a run, none wrong. The console's 6507 needs the byte about 480 ns after the
   address.
-- **Serving, warm** (ten watchdog resets): 2,732 µs after the SDK's timer starts, 286 µs after
+- **Serving, warm** (after the hand-over's reboots): 2,058 µs at most after the SDK's timer starts, 325 µs after
   `main()` begins (the power-on check, the 4 KB copy, the engine's start).
-- **Serving, cold, in a PAL console**: the 6507's first reads were the reset vector, 14.9 ms
-  after the board served.
+- **Serving, cold, in a PAL console**: 394 µs after the SDK's timer starts. The 6507's first reads were the reset
+  vector, 15.2 ms after the board served.
 - **The image**: `.rodata` grows by the ROM's 4 KB, `.data` by the timed code copied to SRAM;
   the bench's buffers add 5 KB of `.bss`.
 
