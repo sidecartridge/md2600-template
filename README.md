@@ -4,7 +4,7 @@ The template to make games and demos for the SidecarTridge **Multi-device for At
 RP2350B. You write C: the board keeps the picture in its memory, and the console shows it, for PAL and NTSC. Booster,
 the cartridge's own program, installs your app and starts it.
 
-It has a demo of each thing an app does, behind a menu on the TV; the code of each, to call from your own; and an
+It has a demo of each thing an app does and a whole game, Snake, behind a menu on the TV; the code of each, to call from your own; and an
 emulator, so that nothing here needs the console until your game is ready for it.
 
 ## What you need
@@ -69,4 +69,47 @@ protect a console that is over 40 years old.
 `CLAUDE.md` and the `md2600-app` skill have the steps and the rules for each thing an app does. Ask for the game you
 want: the first step it finds there is `examples/hello/apply.sh`.
 
-Every page: [the developer documentation](docs/README.md). The licence is the [GPL, version 3](LICENSE).
+Every page: [the developer documentation](docs/README.md).
+
+## Credits
+
+This template builds on other people's work. What each does here:
+
+**In the code and the ROMs**
+
+- **The PlusCart firmware**, [Al-Nafuur/United-Carts-of-Atari](https://github.com/Al-Nafuur/United-Carts-of-Atari)
+  (GPL-3), by Wolfgang Stubig (Al_Nafuur), with additional programming by Andrew Davie and Thomas Jentzsch. The code
+  that draws [32 columns of text](docs/text.md) is its menu's kernel, by alex_79, and the letters are its "Glacier
+  Belle" font, by Andrew Davie. It is based on Robin Edwards'
+  [UnoCart-2600](https://github.com/robinhedwards/UnoCart-2600) and Christian Speckner's (DirtyHairy)
+  [fork](https://github.com/DirtyHairy/UnoCart-2600).
+- **Raspberry Pi**: the [Pico SDK](https://github.com/raspberrypi/pico-sdk) (BSD-3-Clause).
+- **[DASM](https://dasm-assembler.github.io/)**: the assembler, and its two include files for
+  the 2600, which every program here uses.
+
+**What it was learnt from**
+
+- **The [Stella](https://stella-emu.github.io) Team**'s source, and **Kevin Horton**'s
+  ["Cart Information"](http://kevtris.org/files/sizes.txt): how each bank switching scheme works.
+- **Robin Edwards**' UnoCart-2600: how a cartridge sees a write to its own RAM (in `banks.c`; no demo uses it).
+- **The Stella Programmer's Guide**: the registers of the 2600's video chip, and their timing.
+
+**To check it with no console**
+
+- **Stella**, by Bradford W. Mott, Stephen Anthony and the Stella Team: the console on your computer.
+- **[EmuMD](https://github.com/neilrackett/emumd)**, by Neil Rackett, who had the idea of running a cartridge's own C in
+  an emulator: [emuMD2600](https://github.com/sidecartridge/emuMD2600) is EmuMD taken to the Atari 2600.
+
+**To build it and put it on the board**: the Arm GNU Toolchain, whose libraries are in the image too, and Raspberry
+Pi's [OpenOCD](https://github.com/raspberrypi/openocd) and [picotool](https://github.com/raspberrypi/picotool).
+
+The submodules also bring two libraries that no demo uses yet: Raspberry Pi's
+[pico-extras](https://github.com/raspberrypi/pico-extras), and the
+[microSD driver](https://github.com/carlk3/no-OS-FatFS-SD-SDIO-SPI-RPi-Pico) by Carl John Kugler III (carlk3), around
+ChaN's [FatFs](http://elm-chan.org/fsw/ff/).
+
+If your work is here and is not named, or is named wrongly, please open an issue.
+
+## Licence
+
+The [GPL, version 3](LICENSE).
