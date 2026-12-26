@@ -53,3 +53,24 @@ dkms.conf
 
 # debug information files
 *.dwo
+
+# Local backlog (iterations, epics, stories, tasks): never committed.
+# Scoped to this folder on purpose: the rest of docs/ is tracked.
+docs/epics/
+
+# Build output
+build/
+dist/
+target/atari2600/build/
+
+# What examples/hello/apply.sh takes out
+demos.bak/
+
+# Host-side developer tools: builds, cached ELFs, console logs
+tools/dev/builds/
+tools/dev/logs/
+__pycache__/
+.DS_Store
+
+# clangd index cache written by the editor
+.cache/

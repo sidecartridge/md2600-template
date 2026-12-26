@@ -1,0 +1,394 @@
+; The Atari 2600 cartridge bus: two state machines and a DMA chain serve a
+; 4 KB ROM from SRAM with no CPU on the path (romemul.c sets them up).
+;
+; The port has no strobe and no R/W line, and CE (the 6507's A12) stays high
+; across consecutive fetches from the cartridge, so the address state machine
+; samples A0-A11 for as long as CE is high and asks for a byte each time the
+; address changes. The DMA chain reads that byte from the SRAM copy into the
+; data state machine's TX FIFO, and the data state machine drives D0-D7 with
+; the newest byte while CE is high and lets go of them while it is low.
+;
+; Author: Diego Parrilla Santamaría
+; Copyright: 2026 - GOODDATA LABS SL
+;
+; From vcs-rom-emulator (github.com/sidecartridge/vcs-rom-emulator)
+; rp/src/romemul.pio at commit 154da13, unchanged.
+
+; CE is GPIO 30 (the board header's CE_GPIO; romemul.c checks they agree). `wait gpio`
+; counts from the PIO's GPIO base: 0 for the address PIO.
+.define public ROMEMUL_CE_GPIO 30
+
+; Address state machine (pio0, GPIO base 0).
+;   in pins: A0-A11 (GPIO 6-17); IN shifts left, no autopush.
+;   OSR: the SRAM copy's address >> 12 (pushed by romemul.c at the start).
+;   Y: the last address asked for. It starts as ~0, which no 12-bit sample
+;      can equal, so the first sample is always asked for.
+;   STATUS: all ones while the TX FIFO is empty (romemul.c sets it).
+; Each push is the SRAM address of the byte: (base >> 12) << 12 | A0-A11.
+; The push blocks: when the DMA chain falls behind, the newest address waits
+; instead of being dropped.
+; Bank switching: a new base put into the TX FIFO (romemul_setBase) is taken
+; before the next sample, so every address from then on is looked up in the
+; new bank. Without one the check costs two cycles a sample. The check comes
+; after CE is high: a base given while CE is low (UA's and 0840's hotspots
+; have A12 low) is taken before the first sample of the next fetch, not
+; after it. Taking one forgets Y: the current address is asked for again in
+; the new bank, even when it is the one asked for last.
+.program romemul_addr
+    pull block
+    mov y, ~null
+.wrap_target
+sample:
+    wait 1 gpio ROMEMUL_CE_GPIO
+    mov x, status
+    jmp x-- go                  ; the TX FIFO is empty: the same base
+    pull block                  ; a new base
+    mov y, ~null                ; and the current address asked for again
+go:
+    mov isr, null
+    in pins, 12
+    mov x, isr
+    jmp x!=y changed
+    jmp sample
+changed:
+    mov y, x
+    mov isr, null
+    in osr, 20
+    in y, 12
+    push block
+.wrap
+
+; Data state machine (pio1, GPIO base 16).
+;   out pins: D0-D7 (GPIO 32-39); OUT shifts right, no autopull.
+;   jmp pin: CE (GPIO 30).
+;   X: the newest byte the DMA chain delivered.
+; The FIFO is drained on every turn, CE high or low, so X is always the
+; newest lookup: a lookup that lands just after CE falls is not driven
+; later as a stale byte. `pull noblock` on an empty FIFO copies X into OSR.
+; Five cycles a turn on either path.
+.program romemul_data
+    mov x, null
+.wrap_target
+turn:
+    pull noblock
+    mov x, osr
+    jmp pin drive
+    mov pindirs, null
+    jmp turn
+drive:
+    out pins, 8
+    mov pindirs, ~null
+.wrap
+
+; --- Drive mask (built with VCSROM_MASK: a ROM file with a scheme) -----------
+; The ROM in SRAM is a table of 16-bit entries, one per address: the byte in
+; bits 0-7 and its pin directions in bits 8-15 ($FF driven, $00 not: a
+; hotspot, which games write; later a RAM's write port). The table is 8 KB a
+; bank, 8 KB aligned.
+
+; Address state machine for the drive mask: as romemul_addr, but each push
+; is the entry's address, (base >> 13) << 13 | A0-A11 << 1; OSR holds the
+; base >> 13. One instruction more than romemul_addr (pio0: 32 of 32 with
+; the two mark watchers).
+.program romemul_addr16
+    pull block
+    mov y, ~null
+.wrap_target
+sample:
+    wait 1 gpio ROMEMUL_CE_GPIO
+    mov x, status
+    jmp x-- go                  ; the TX FIFO is empty: the same base
+    pull block                  ; a new base
+    mov y, ~null                ; and the current address asked for again
+go:
+    mov isr, null
+    in pins, 12
+    mov x, isr
+    jmp x!=y changed
+    jmp sample
+changed:
+    mov y, x
+    mov isr, null
+    in osr, 19
+    in y, 12
+    in null, 1
+    push block
+.wrap
+
+; Data state machine for the drive mask (pio1, GPIO base 16): as
+; romemul_data, but the entry's bits 8-15 set the pin directions while CE is
+; high, so an entry with $00 there is never driven. The DMA writes the 16-bit
+; entry into the 32-bit FIFO (replicated in both halves: only bits 0-15 are
+; shifted out). `pull noblock` on an empty FIFO copies X, the whole entry.
+.program romemul_data_mask
+    mov x, null
+.wrap_target
+turn:
+    pull noblock
+    mov x, osr
+    jmp pin drive
+    mov pindirs, null
+    jmp turn
+drive:
+    out pins, 8
+    out pindirs, 8
+.wrap
+
+; --- Slices (built with VCSROM_SLICES: E0, the window as four 1 KB quarters) --
+; Each quarter shows its own slice: a table of four bases, one per quarter
+; (A10-A11), each an 8 KB frame holding that slice in that quarter. The quarter
+; state machine (pio1) gives the address state machine the base of each new
+; quarter the console enters, by DMA from the table; core 1 only rewrites a
+; table word when a hotspot selects another slice.
+
+; Address state machine for slices: as romemul_addr16, with the TX FIFO
+; checked before waiting for CE; after it takes a new base it asks for the
+; current address again (Y forgotten): the lookup it made with the previous
+; quarter's base is replaced. Checked after the wait instead (as
+; romemul_addr16), a base given while CE was low (3F's refresh) would serve
+; the first fetch after it, but every rise of CE was slower: 186 ns mean,
+; 217 max, against 169 and 175 (the E0 test ROM's bench). pio0: 32 of 32
+; with the two mark watchers.
+.program romemul_addr16_slices
+    pull block
+    mov y, ~null
+.wrap_target
+sample:
+    mov x, status
+    jmp x-- go                  ; the TX FIFO is empty: the same base
+    pull block                  ; a new base
+    mov y, ~null                ; and the current address asked for again
+go:
+    wait 1 gpio ROMEMUL_CE_GPIO
+    mov isr, null
+    in pins, 12
+    mov x, isr
+    jmp x!=y changed
+    jmp sample
+changed:
+    mov y, x
+    mov isr, null
+    in osr, 19
+    in y, 12
+    in null, 1
+    push block
+.wrap
+
+; Quarter state machine (pio1, GPIO base 16): reads A10-A11 while CE is high
+; and pushes the address of the quarter's word in the table each time the
+; quarter changes; two DMA channels copy that word into the address state
+; machine's TX FIFO. Core 1 writes to its TX FIFO after it changes a table
+; word (a refresh, the table's address >> 4 again): the current quarter is
+; then pushed again at once, CE high or low, so a switch of the quarter the
+; console runs from lands (3F's switch is a write, with CE low: the base
+; then waits in the address state machine's FIFO, which takes it after the
+; next fetch's first sample).
+;   in pins: A10-A11 (GPIO 16-17); IN shifts left, no autopush.
+;   OSR: the table's address >> 4 (16-byte aligned, four words).
+;   Y: the last quarter pushed (~0 at the start: quarter 3).
+;   STATUS: all ones while the TX FIFO is empty (romemul.c sets it).
+.program romemul_quarter
+    pull block
+    mov y, ~null
+.wrap_target
+top:
+    mov x, status
+    jmp x-- go                  ; no refresh
+    pull block                  ; a refresh: the current quarter again, now
+    jmp again
+go:
+    wait 1 gpio ROMEMUL_CE_GPIO
+    mov isr, null
+    in pins, 2
+    mov x, isr
+    jmp x!=y changed
+    jmp top
+changed:
+    mov y, x
+again:
+    mov isr, null
+    in osr, 28
+    in y, 2
+    in null, 2
+    push block
+.wrap
+
+; Watcher state machine (pio0, GPIO base 0; one per address watched). It
+; serves nothing: it reads A0-A11 while CE is high and pushes one event each
+; time the console reads its target address. The main loop counts the events:
+; the test ROM's frame and fail marks.
+; While the address lines change they do not all switch at once, and for a
+; few nanoseconds the bus can read as an address on the way: the target is
+; counted only when a second sample, about 130 ns after the first, still reads
+; it (a bus cycle lasts about 840 ns). After an event the watcher waits about
+; 1 us, past the end of that bus cycle, so one read counts once. Cycle counts
+; are at 240 MHz.
+;   in pins: A0-A11 (GPIO 6-17); IN shifts left, no autopush.
+;   Y: the target address (pushed once by romemul.c).
+.program romemul_watch
+    pull block
+    mov y, osr
+.wrap_target
+away:
+    wait 1 gpio ROMEMUL_CE_GPIO
+    mov isr, null
+    in pins, 12
+    mov x, isr
+    jmp x!=y away
+    mov isr, null [31]
+    in pins, 12 [31]
+    mov x, isr
+    jmp x!=y away
+    push noblock
+    set x, 31
+hold:
+    jmp x-- hold [7]
+.wrap
+
+; Hotspot watcher (pio2, GPIO base 0; one per group of hotspots). For
+; bank switching: it reads A0-A11 while CE is high and pushes the address
+; each time the console reads one of its group's hotspots (the address with
+; its low bits dropped equal to its pattern), for core 1 to switch the bank.
+; As assembled a group is four (A0-A1 dropped); romemul.c rewrites the three
+; `out null, 2` to drop 1 to 7 bits (2 to 128 hotspots a group). Debounced as
+; the watcher above (a second sample about 130 ns later must still match);
+; then it waits until the address leaves the group or CE falls, so one read
+; counts once and the next bus cycle is never missed.
+;   in pins: A0-A11 (GPIO 6-17); IN shifts left, OUT right, no auto.
+;   jmp pin: CE.
+;   Y: the group's address bits above the dropped ones (pushed once).
+.program romemul_hotspot
+    pull block
+    mov y, osr
+.wrap_target
+away:
+    wait 1 gpio ROMEMUL_CE_GPIO
+    mov isr, null
+    in pins, 12
+    mov osr, isr
+    out null, 2
+    mov x, osr
+    jmp x!=y away
+    mov isr, null [15]
+    in pins, 12 [15]
+    mov osr, isr
+    out null, 2
+    mov x, osr
+    jmp x!=y away
+    push noblock                ; ISR: the hotspot's A0-A11
+held:
+    jmp pin still
+    jmp away                    ; CE fell
+still:
+    mov isr, null
+    in pins, 12
+    mov osr, isr
+    out null, 2
+    mov x, osr
+    jmp x!=y away               ; the address left the group
+    jmp held
+.wrap
+
+; Low watcher (pio2, GPIO base 0): for schemes whose hotspots have A12 low
+; (UA's $0220/$0240, 0840's $0800/$0840, decoded through a mask the PIO
+; cannot apply). Each time CE falls it samples A0-A11 ~300 ns later, as the
+; stuff watcher does (the 6507's address lines settle well after A12), and
+; again ~40 ns after; when both agree and CE is still low it pushes the
+; address for core 1 to decode, then waits for CE to rise: one push per
+; stretch of CE low.
+;   in pins: A0-A11 (GPIO 6-17); IN shifts left, no auto. jmp pin: CE.
+.program romemul_lowwatch
+.wrap_target
+idle:
+    wait 1 gpio ROMEMUL_CE_GPIO
+    wait 0 gpio ROMEMUL_CE_GPIO [31]   ; the address settles: ~300 ns in all
+    nop [31]
+    mov isr, null [7]
+    in pins, 12
+    mov y, isr [7]
+    mov isr, null
+    in pins, 12
+    mov x, isr
+    jmp x!=y idle
+    jmp pin idle                       ; CE rose: a transient
+    push noblock                       ; ISR: A0-A11
+.wrap
+
+; --- Bus stuffing (built with --stuff) ------------------------------------------
+; The 6507 stores $FF into the TIA through a mirror of its registers
+; ($40-$7F: the TIA decodes A0-A5 with A7 and A12 low), and the cartridge
+; pulls chosen data lines low in that write cycle: the TIA latches the
+; cartridge's byte. Three state machines: the stuff watcher (pio2) sees the
+; write cycle by its address; the stuff state machine (pio1) pulls the next
+; byte of the RP's stream low on D0-D7, values first, then directions, never
+; driving a line high; the data state machine (pio1, the parking variant
+; below) drives the next byte when CE rises, which ends the stuff.
+
+; Data state machine for builds with stuffing (pio1, GPIO base 16): as
+; romemul_data, but when CE falls it lets go of D0-D7 once and waits for CE
+; to rise, so the stuff state machine's pins stay as it set them. The FIFO is
+; drained one entry a turn while CE is high, as romemul_data does.
+;   out pins: D0-D7; jmp pin: CE; X: the newest byte.
+.program romemul_data_park
+    mov x, null
+.wrap_target
+turn:
+    pull noblock
+    mov x, osr
+    jmp pin drive
+    mov pindirs, null
+    wait 1 gpio ROMEMUL_CE_GPIO     ; absolute: the SDK maps it to pio1's base
+    jmp turn
+drive:
+    out pins, 8
+    mov pindirs, ~null
+.wrap
+
+; Stuff state machine (pio1, GPIO base 16): on IRQ 0 (raised from pio2 by
+; the stuff watcher) it takes the next byte of the stream and pulls its zero
+; bits low: the pin values to 0 first, then outputs only where the byte has
+; a 0. An empty FIFO gives X, all ones: nothing pulled, the TIA gets the
+; 6507's $FF. The data state machine ends the stuff when CE rises.
+;   out pins: D0-D7.
+.program romemul_stuff
+    mov x, ~null
+.wrap_target
+    wait 1 irq 0
+    pull noblock
+    mov pins, null
+    mov pindirs, ~osr
+.wrap
+
+; Stuff watcher (pio2, GPIO base 0): a cycle with CE (A12) low whose A6-A7
+; read 1, 0 (the TIA mirror $40-$7F) is a stuffed write; it must still read
+; so 13 PIO cycles (~55 ns) later (the lines skew), then the watcher raises
+; pio1's IRQ 0 and waits for CE to rise. The first sample waits ~300 ns after CE falls:
+; the 6507's address lines settle well after A12 (up to ~300 ns at 1 MHz, its
+; datasheet), and a sample at once reads the previous cycle's address (seen
+; on the console: no stuffing where the code's own address had A6 = 0; a
+; slow line could also make a false stuff). The bits are low ~460 ns after CE
+; falls (the bench), well before the TIA latches at the end of the cycle.
+;   in pins: A0-A7 (GPIO 6-13); IN shifts left, OUT right, no auto.
+;   Y: 1 (A6 = 1, A7 = 0), pushed once by romemul.c.
+.program romemul_stuffwatch
+    pull block
+    mov y, osr
+.wrap_target
+idle:
+    wait 1 gpio ROMEMUL_CE_GPIO
+    wait 0 gpio ROMEMUL_CE_GPIO [31]   ; the address settles: ~300 ns in all
+    nop [31]
+    mov isr, null [7]
+    in pins, 8
+    mov osr, isr
+    out null, 6
+    mov x, osr
+    jmp x!=y idle
+    mov isr, null [7]
+    in pins, 8
+    mov osr, isr
+    out null, 6
+    mov x, osr
+    jmp x!=y idle
+    irq prev set 0
+.wrap

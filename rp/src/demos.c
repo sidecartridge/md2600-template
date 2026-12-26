@@ -1,0 +1,113 @@
+/**
+ * File: demos.c
+ * Author: Diego Parrilla Santamaría
+ * Date: December 2026
+ * Copyright: 2026 - GOODDATA LABS SL
+ * Description: The table of the app's demos (see demos.h). A new demo is an
+ * entry at its end.
+ */
+
+#include "include/demos.h"
+
+#include <assert.h>
+#include <stddef.h>
+
+#include "include/banks_firmware.h"
+#include "include/banks_ntsc_firmware.h"
+#include "include/banksdemo.h"
+#include "include/capture_firmware.h"
+#include "include/capture_ntsc_firmware.h"
+#include "include/command_firmware.h"
+#include "include/command_ntsc_firmware.h"
+#include "include/commanddemo.h"
+#include "include/fb_firmware.h"
+#include "include/fb_ntsc_firmware.h"
+#include "include/fbdemo.h"
+#include "include/hand_firmware.h"
+#include "include/hand_ntsc_firmware.h"
+#include "include/input_firmware.h"
+#include "include/input_ntsc_firmware.h"
+#include "include/inputdemo.h"
+#include "include/menu.h"
+#include "include/snake.h"
+#include "include/text_firmware.h"
+#include "include/text_ntsc_firmware.h"
+#include "include/textdemo.h"
+
+static_assert(HAND_ROM_SIZE == ROMEMUL_ROM_SIZE &&
+                  HAND_NTSC_ROM_SIZE == ROMEMUL_ROM_SIZE &&
+                  CAPTURE_ROM_SIZE == ROMEMUL_ROM_SIZE &&
+                  CAPTURE_NTSC_ROM_SIZE == ROMEMUL_ROM_SIZE &&
+                  INPUT_ROM_SIZE == ROMEMUL_ROM_SIZE &&
+                  INPUT_NTSC_ROM_SIZE == ROMEMUL_ROM_SIZE &&
+                  FB_ROM_SIZE == ROMEMUL_ROM_SIZE &&
+                  FB_NTSC_ROM_SIZE == ROMEMUL_ROM_SIZE,
+              "a ROM must be 4 KB");
+static_assert(BANKS_ROM_SIZE == DEMOS_ROM_MAX &&
+                  BANKS_NTSC_ROM_SIZE == DEMOS_ROM_MAX &&
+                  TEXT_ROM_SIZE == DEMOS_ROM_MAX &&
+                  TEXT_NTSC_ROM_SIZE == DEMOS_ROM_MAX &&
+                  COMMAND_ROM_SIZE == DEMOS_ROM_MAX &&
+                  COMMAND_NTSC_ROM_SIZE == DEMOS_ROM_MAX,
+              "a banked ROM must be 8 banks of 4 KB");
+
+const Demo demos[] = {
+    // The menu: textrom.asm draws any text.
+    {.name = "The menu",
+     .rom = {[TV_PAL] = text_rom, [TV_NTSC] = text_ntsc_rom},
+     .banks = BANKS_F4_COUNT,
+     .sends = true,
+     .start = menu_start,
+     .poll = menu_poll},
+    // docs/hand-over.md
+    {.name = "The hand-over",
+     .rom = {[TV_PAL] = hand_rom, [TV_NTSC] = hand_ntsc_rom},
+     .banks = 1},
+    // docs/capture.md
+    {.name = "The capture",
+     .rom = {[TV_PAL] = capture_rom, [TV_NTSC] = capture_ntsc_rom},
+     .banks = 1,
+     .sends = true},
+    // docs/input-windows.md
+    {.name = "The input windows",
+     .rom = {[TV_PAL] = input_rom, [TV_NTSC] = input_ntsc_rom},
+     .banks = 1,
+     .sends = true,
+     .frame = inputdemo_frame},
+    // docs/bank-switching.md
+    {.name = "Bank switching",
+     .rom = {[TV_PAL] = banks_rom, [TV_NTSC] = banks_ntsc_rom},
+     .banks = BANKS_F4_COUNT,
+     .start = banksdemo_start},
+    // docs/text.md
+    {.name = "Text",
+     .rom = {[TV_PAL] = text_rom, [TV_NTSC] = text_ntsc_rom},
+     .banks = BANKS_F4_COUNT,
+     .sends = true,
+     .start = textdemo_start,
+     .poll = textdemo_poll},
+    // docs/framebuffer.md
+    {.name = "The framebuffer",
+     .rom = {[TV_PAL] = fb_rom, [TV_NTSC] = fb_ntsc_rom},
+     .banks = 1,
+     .sends = true,
+     .start = fbdemo_start,
+     .frame = fbdemo_frame,
+     .poll = fbdemo_poll},
+    // docs/command-channel.md
+    {.name = "The command channel",
+     .rom = {[TV_PAL] = command_rom, [TV_NTSC] = command_ntsc_rom},
+     .banks = BANKS_F4_COUNT,
+     .sends = true,
+     .start = commanddemo_start,
+     .frame = commanddemo_frame,
+     .command = commanddemo_command},
+    // docs/games.md: the framebuffer's ROM
+    {.name = "Snake",
+     .rom = {[TV_PAL] = fb_rom, [TV_NTSC] = fb_ntsc_rom},
+     .banks = 1,
+     .sends = true,
+     .start = snake_start,
+     .frame = snake_frame},
+};
+const uint32_t demosCount = sizeof(demos) / sizeof(demos[0]);

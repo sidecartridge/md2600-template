@@ -1,0 +1,53 @@
+name: Build
+
+# On a pull request: the host tests, the known bugs, and the firmware's
+# release and debug builds, as `make check` runs them. The rest of
+# `make check` stays on the developer's computer: the 2600 programs' checks
+# need the Atari 2600 toolkit's DASM and emuMD2600's Stella built, the app's
+# need that Stella, the lint needs clang-tidy, and the documents' check reads
+# the full history.
+#
+# From rp2350-booster-bootloader (github.com/sidecartridge/rp2350-booster-bootloader)
+# .github/workflows/build.yml at commit 9076077 (unchanged at 417a118).
+# Changed: the firmware is built by tools/dev/flash.sh --build-only, as the
+# developer builds it. Cut: Booster's own build.
+
+# Trigger when a pull request is received
+on:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  host-tests:
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout the code
+      uses: actions/checkout@v3
+
+    - name: Host tests (the firmware's pure logic, under ASan and UBSan)
+      run: make -C tests/host test
+
+    - name: Known bugs (each bug_*.c must still fail until its fix renames it)
+      run: make -C tests/host known-bugs
+
+  # The firmware, built as the developer tools build it: the submodules at
+  # the commits this repository pins, nothing checked out. No picotool is
+  # installed, so the SDK fetches the one it needs.
+  firmware:
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout the code and the SDK submodules
+      uses: actions/checkout@v3
+      with:
+        submodules: recursive
+
+    - name: Install the Pico Toolchain
+      run: |
+          sudo DEBIAN_FRONTEND=noninteractive apt update
+          sudo DEBIAN_FRONTEND=noninteractive apt install -y cmake gcc-arm-none-eabi libnewlib-arm-none-eabi build-essential libstdc++-arm-none-eabi-newlib
+
+    - name: Build the firmware, release
+      run: tools/dev/flash.sh release --build-only
+
+    - name: Build the firmware, debug
+      run: tools/dev/flash.sh debug --build-only

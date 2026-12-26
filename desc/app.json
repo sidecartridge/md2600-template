@@ -1,0 +1,15 @@
+{
+  "uuid": "<APP_UUID>",
+  "name": "Multi-device 2600 template",
+  "description": "Microfirmware app template for the Atari 2600",
+  "image": "https://placehold.co/256x256/png",
+  "tags": [
+    "Sample"
+  ],
+  "devices": [
+    "2600"
+  ],
+  "binary": "<APP_BINARY_URL>",
+  "md5": "<BINARY_MD5_HASH>",
+  "version": "<APP_VERSION>"
+}
