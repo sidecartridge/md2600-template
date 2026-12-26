@@ -14,7 +14,7 @@ changed or "unchanged".
 
 | File | Source | Commit | Changed here |
 | --- | --- | --- | --- |
-| `swd.py` | vcs-rom-emulator `tools/dev/` | `7d641f4` | the app is `rp`; Booster known at its flash origin; `bootsel` added from rp2350-booster-bootloader at `417a118` |
+| `swd.py` | vcs-rom-emulator `tools/dev/` | `ec99bee` | the app is `rp`; Booster known at its flash origin; `bootsel` added from rp2350-booster-bootloader at `417a118` |
 | `console.py` | vcs-rom-emulator `tools/dev/` | `154da13` | the boot banner |
 | `harnesslib.py` | vcs-rom-emulator `tools/dev/` | `e8574f6` | the boot banner |
 | `tools_harness.py`, `boot_harness.py` | vcs-rom-emulator `tools/dev/` | `e8574f6` | the app's name and the boot banner |
@@ -42,6 +42,7 @@ changed or "unchanged".
 | `../../target/atari2600/` (`txttool.py`, `txtfont.py`, `fbtool.py`, `ref/`) | vcs-rom-emulator `target/atari2600/` | `fb74bc6` | unchanged |
 | `../../.clang-format`, `../../.clang-tidy`, `../../.clangd` | vcs-rom-emulator | `e8574f6` | unchanged |
 | `../../.github/workflows/build.yml` | rp2350-booster-bootloader | `9076077` | builds with `flash.sh` |
+| `../../.github/workflows/release.yml` | md-framebuffer-template | `35c7ef0` | the board, the toolkit, the changelog's section; an `APP_UUID` of the app's own or no release; no S3 |
 | `../../mdfw.ini`, `../../emu/mdfw_app.c`, `../../tests/emu/common.py`, `../../tests/emu/app_test.py` | emuMD2600's hello example and its test of this app | `v1.0.0` | started from them: this app's sources, more checks |
 
 The firmware keeps the names these tools read (`vcsromHeartbeat`, `vcsromMainUs`,
@@ -109,9 +110,7 @@ Every tool follows these; follow them too when driving the probe by hand.
 - **One owner per probe and per UART.** Only one program can use the probe: close any other
   debug session first. Only `console.py watch` reads the UART; everything else reads its log.
 - **Never read the flash over SWD while the firmware writes it.** `swd.py` reads the flash only
-  with core 0 halted outside a flash operation. A `verify` that finds a difference leaves core 0
-  halted: run `swd.py resume` after it. After `make deploy` or a launch, wait until the app runs before
-  `verify`, or the launch stops there.
+  with core 0 halted outside a flash operation, and releases it also when the read fails.
 - **With the console running, read the board only with commands that do not halt the cores**
   (the table below).
 

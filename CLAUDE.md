@@ -114,7 +114,9 @@ command channel and Snake, a whole game. `examples/hello` takes them out and lea
   `make check` once, before asking for the go-ahead. Don't repeat a check that passed, or a
   measurement, unless what it covers has changed. The bus engine, the boot path, the linker and
   flash writes get as much checking as they need.
-- `tools/release_check.sh` runs before a tag (`make tag`); `tools/dev/docs_check.py` checks
+- `make tag` runs `tools/release_check.sh` and pushes the tag: GitHub then builds that commit and publishes the
+  release (`.github/workflows/release.yml`), only there, never on S3, and only with an `APP_UUID` secret that is not the
+  DEV APP's; `tools/dev/docs_check.py` checks
   every tracked Markdown file, and allows what this repository does not track only through its
   `ALLOWED`, each entry with its reason.
 

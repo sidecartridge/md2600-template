@@ -1,6 +1,6 @@
 # Changelog
 
-## v1.0.0 (unreleased)
+## v1.0.0 (2026-12-26)
 
 The first version of the template for the SidecarTridge Multi-device for Atari 2600: what a person or an agent
 needs to make a game or a demo in C, for PAL and NTSC, and to try it with no console.

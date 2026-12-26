@@ -10,7 +10,7 @@ running, so it works on a release build as on a debug one, and on a hung RP.
 Ported from sidecartos's tools/dev/swd.py, keeping its generic commands.
 
 From vcs-rom-emulator (github.com/sidecartridge/vcs-rom-emulator)
-tools/dev/swd.py at commit 7d641f4. Changed: the app is `rp` (its ELFs
+tools/dev/swd.py at commit ec99bee. Changed: the app is `rp` (its ELFs
 rp-<type>-<build id>.elf), and Booster is known at its own flash origin, so
 `program` writes the app and Booster in one run and `build-id` finds either;
 `build-id` with no ELF passes when one of the two matches. Added from
@@ -202,23 +202,66 @@ TRANSIENT = re.compile(r"Failed to read memory|Error connecting DP|"
 ATTEMPTS = 4
 
 
+# What a flash-guarded run (flash_guard) echoes: how it found core 0, and that
+# it reached its last command, the one after its resume.
+GUARD_FOUND = re.compile(r"^swd_was_halted=([01])\s*$", re.M)
+GUARD_END = "swd_guard_done"
+
+
+def release_core0() -> bool:
+    """Take core 0 out of a debug halt, a halt request still pending included,
+    and out of debug mode, in a run of its own. DHCSR is written, not
+    `resume`: OpenOCD refuses it for a target it holds as running. True when
+    core 0 then reads as running."""
+    args = openocd_command(core0_only=True) + [
+        "-c", "init", "-c", f"targets {CORES[0]}",
+        "-c", f"mww 0x{DHCSR:08x} 0x{DHCSR_RELEASE:08x}",
+        "-c", f"mdw 0x{DHCSR:08x}", "-c", "exit"]
+    proc = subprocess.run(args, capture_output=True, text=True)
+    m = re.search(rf"0x{DHCSR:08x}:\s+([0-9a-fA-F]{{8}})",
+                  proc.stdout + proc.stderr)
+    return (proc.returncode == 0 and m is not None
+            and not int(m.group(1), 16) & DHCSR_S_HALT)
+
+
 def openocd(*commands: str, check: bool = True, work_area: bool = False,
             core0_only: bool = False) -> str:
     """Run OpenOCD with `init`, the commands and `exit`; return its output.
-    A run that failed on a transient debug-port error is repeated."""
+    A run that failed on a transient debug-port error is repeated.
+
+    OpenOCD ends a run at the first command that fails, so a flash-guarded
+    run (`core0_only`) that fails after its halt never reaches its resume: a
+    `verify_image` that finds a difference, a read, a halt that times out.
+    Core 0 is then released here, before a repeat reads it as halted by
+    someone else and leaves it so."""
     args = openocd_command(work_area, core0_only) + ["-c", "init"]
     for c in commands:
         args += ["-c", c]
     args += ["-c", "exit"]
+    owed = False  # a guarded run halted core 0 and did not resume it
     for attempt in range(ATTEMPTS):
         proc = subprocess.run(args, capture_output=True, text=True)
         out = proc.stdout + proc.stderr
+        if core0_only:
+            found = GUARD_FOUND.search(out)
+            if found and found.group(1) == "0" and GUARD_END not in out:
+                owed = True
+            if owed:
+                owed = not release_core0()
         failed = proc.returncode != 0 or "Failed to read memory" in out
         if not (failed and TRANSIENT.search(out)) or attempt == ATTEMPTS - 1:
             break
         print(f"swd: transient debug-port error, retrying ({attempt + 1}/"
               f"{ATTEMPTS - 1})", file=sys.stderr)
         time.sleep(0.5)
+    for _ in range(ATTEMPTS - 1):
+        if not owed:
+            break
+        time.sleep(0.5)
+        owed = not release_core0()
+    if owed:
+        raise SwdError("a flash read left core 0 halted and it could not be "
+                       "released: run swd.py resume")
     if check and proc.returncode != 0:
         lines = [l for l in out.splitlines()
                  if l.startswith("Error") and "algo" not in l]
@@ -248,11 +291,13 @@ def touches_flash(ranges) -> bool:
 
 def flash_guard(commands: list[str]) -> list[str]:
     """`commands` wrapped so they run with core 0 halted outside a flash
-    operation. Run them with `openocd(..., core0_only=True)`."""
+    operation. Run them with `openocd(..., core0_only=True)`, which reads the
+    two echoes to release core 0 when the run fails before its resume."""
     return [
         f"targets {CORES[0]}",
         "set swd_was_halted [expr {([lindex [read_memory 0x%08x 32 1] 0] >> 17)"
         " & 1}]" % DHCSR,
+        'echo "swd_was_halted=$swd_was_halted"',
         "if {!$swd_was_halted} { halt 100 }",
         "set swd_ok 0",
         "for {set i 0} {$i < 100} {incr i} { if {([lindex [read_memory "
@@ -264,6 +309,7 @@ def flash_guard(commands: list[str]) -> list[str]:
         f"targets {CORES[0]}",
         "if {!$swd_was_halted} { resume; mww 0x%08x 0x%08x }"
         % (DHCSR, DHCSR_RELEASE),
+        f"echo {GUARD_END}",
     ]
 
 
@@ -1179,7 +1225,9 @@ def cmd_state(args: argparse.Namespace) -> int:
               + (f"; {stress} stress copies" if stress else "")
               + (f"; QR code {qr} x {qr} modules" if qr else ""))
     txt = elf_symbols(elf, "vcsromTxt").get("vcsromTxt")
-    if txt:
+    # TxtStats: five counters. As with vcsromFb, a smaller vcsromTxt is a
+    # firmware's own: reading 20 bytes of it would print what lies after it.
+    if txt and txt[1] >= 5 * 4:
         pages, failed, gen_us, size, cols = struct.unpack(
             "<5I", read_memory(txt[0], 20))
         print(f"text: {pages} pages generated ({cols} columns, {size} bytes), "

@@ -196,3 +196,8 @@ make deploy
 That UUID is the one Booster keeps for a build under development; the second line sends it over Wi-Fi, with
 what Booster needs ready first ([getting a build onto the board](booster.md#getting-a-build-onto-the-board)). To
 publish it, build it with your own UUID: `dist/` has the UF2 and the descriptor that a catalogue needs.
+
+`make tag` releases the version in `version.txt`, from `main`: it pushes the tag, and GitHub builds that commit and
+publishes the two files as a release, with the version's section of `CHANGELOG.md`. First store your UUID in
+the repository, once: `gh secret set APP_UUID`. With none, or with the DEV APP's, GitHub stops with an error and
+builds nothing.
