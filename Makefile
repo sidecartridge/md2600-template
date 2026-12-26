@@ -6,7 +6,8 @@
 #                the example applied to a copy
 #   make emu-check   the app on emuMD2600 only
 #   make tag     the release check, then the tag of version.txt's version,
-#                pushed
+#                pushed: GitHub builds it and publishes the release
+#                (.github/workflows/release.yml)
 #   make deploy  the DEV APP's build (./build.sh <board> <type> with the DEV
 #                APP's UUID) uploaded to Booster's developer API and launched:
 #                make deploy DEVICE=<address> (default sidecart.local)

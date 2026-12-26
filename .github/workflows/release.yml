@@ -1,0 +1,114 @@
+name: Release
+
+# `make tag` pushes the version's tag; then this builds what Booster installs
+# and publishes it as that version's release on GitHub: the UF2, its descriptor
+# and the version's section of CHANGELOG.md.
+#
+# From md-framebuffer-template (github.com/sidecartridge/md-framebuffer-template)
+# .github/workflows/release.yml at commit 35c7ef0. Changed: the board, the
+# Atari 2600's toolkit, the submodules with the tags that build.sh checks, the
+# changelog's section, the descriptor's address of the UF2, and no release
+# without an APP_UUID of the app's own. Cut: the upload to S3, as releases are
+# only on GitHub, and a run asked by hand, which has no tag.
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+env:
+  # The toolchain and the toolkit of a developer's build (tools/dev/README.md).
+  ARM_TOOLCHAIN_VERSION: 14.2.rel1
+  VCS2600_TOOLKIT_VERSION: 1.0.0
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+    # A release is built with the app's own UUID, the repository's secret
+    # APP_UUID. With none, or with the development one, nothing is built.
+    - name: Resolve APP_UUID
+      env:
+        APP_UUID_SECRET: ${{ secrets.APP_UUID }}
+      run: |
+          # In lower case, as Booster has it: macOS's uuidgen writes capitals.
+          uuid=$(echo "$APP_UUID_SECRET" | tr 'A-F' 'a-f')
+          if [ -z "$uuid" ]; then
+            why="this repository has no APP_UUID secret"
+          elif [ "$uuid" = 44444444-4444-4444-8444-444444444444 ]; then
+            why="the APP_UUID secret is the development UUID"
+          else
+            echo "APP_UUID=$uuid" >> "$GITHUB_ENV"
+            exit 0
+          fi
+          echo "::error title=Release cancelled::Nothing was built: $why. Set it to the app's own UUID (gh secret set APP_UUID), then run this job again."
+          exit 1
+
+    - name: Checkout the code
+      uses: actions/checkout@v4
+
+    - name: Checkout the SDKs, with their tags
+      run: |
+          git submodule update --init pico-sdk pico-extras fatfs-sdk
+          git -C pico-sdk submodule update --init
+
+    - name: Install the build tools
+      run: |
+          sudo DEBIAN_FRONTEND=noninteractive apt update
+          sudo DEBIAN_FRONTEND=noninteractive apt install -y cmake build-essential
+
+    - name: Cache the ARM GNU Toolchain
+      id: arm-toolchain
+      uses: actions/cache@v4
+      with:
+        path: ~/arm-gnu-toolchain
+        key: arm-gnu-toolchain-${{ env.ARM_TOOLCHAIN_VERSION }}-x86_64
+
+    - name: Download the ARM GNU Toolchain
+      if: steps.arm-toolchain.outputs.cache-hit != 'true'
+      run: |
+          mkdir -p ~/arm-gnu-toolchain
+          curl -fsSL "https://developer.arm.com/-/media/Files/downloads/gnu/${ARM_TOOLCHAIN_VERSION}/binrel/arm-gnu-toolchain-${ARM_TOOLCHAIN_VERSION}-x86_64-arm-none-eabi.tar.xz" \
+            | tar -xJ -C ~/arm-gnu-toolchain --strip-components=1
+
+    - name: Use the ARM GNU Toolchain
+      run: |
+          echo "$HOME/arm-gnu-toolchain/bin" >> "$GITHUB_PATH"
+          echo "PICO_TOOLCHAIN_PATH=$HOME/arm-gnu-toolchain/bin" >> "$GITHUB_ENV"
+
+    - name: Install the Atari 2600 toolkit
+      run: curl -fsSL "https://github.com/sidecartridge/atari2600-toolkit-docker/releases/download/v${VCS2600_TOOLKIT_VERSION}/install_atari2600_toolkit_docker.sh" | bash -s -- "$VCS2600_TOOLKIT_VERSION"
+
+    - name: Date the build by its commit
+      run: echo "RELEASE_DATE=$(git log -1 --format=%cd --date=format:'%Y-%m-%d %H:%M:%S')" >> "$GITHUB_ENV"
+
+    - name: Build the UF2 and its descriptor
+      run: |
+          export APP_BINARY_URL="https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/$APP_UUID-$(cat version.txt).uf2"
+          ./build.sh sidecartridge_vcs_16mb_rp2350b release "$APP_UUID"
+
+    - name: Take the version and its section of the changelog
+      run: |
+          {
+            echo "RELEASE_VERSION=$(cat version.txt)"
+            echo "CHANGELOG<<END_OF_CHANGELOG"
+            # Its links are to files of this version.
+            awk '/^## / { if (seen++) exit; next } seen' CHANGELOG.md \
+              | sed -E "s|\]\(([^):]*)\)|](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/\1)|g"
+            echo "END_OF_CHANGELOG"
+          } >> "$GITHUB_ENV"
+
+    - name: Publish the release
+      uses: svenstaro/upload-release-action@v2
+      with:
+        repo_token: ${{ secrets.GITHUB_TOKEN }}
+        file: dist/*
+        tag: ${{ github.ref }}
+        release_name: ${{ env.RELEASE_VERSION }}
+        body: ${{ env.CHANGELOG }}
+        file_glob: true
+        overwrite: true
+        make_latest: true

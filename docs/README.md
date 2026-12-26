@@ -53,7 +53,7 @@ git submodule update --init
 git -C pico-sdk submodule update --init
 ```
 
-The repository is private: the clone needs access to it. The tools it needs are listed in
+The tools it needs are listed in
 [the developer tools' environment](../tools/dev/README.md#environment).
 
 Build both firmware types, then flash one through the Debug Probe and check that the board runs
