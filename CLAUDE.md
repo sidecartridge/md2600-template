@@ -39,7 +39,7 @@ the UF2 and the descriptor in `dist/`; `make deploy` sends the DEV APP's build t
 Fi. It keeps the `vcsrom*` names the tools taken from vcs-rom-emulator read. `target/atari2600`
 holds the 2600 programs, the hand-over test ROM and the demos', checked on Stella for PAL and
 NTSC; their headers are in `rp/src/include`. `mdfw.ini`, `emu/` and `tests/emu` run the app itself
-on emuMD2600 (a submodule pinned to v1.2.1), with no board. A menu and eight demos: the
+on emuMD2600 (a submodule pinned to v1.3.0), with no board. A menu and eight demos: the
 hand-over, the capture, the input windows, the bank switching, the text, the framebuffer, the
 command channel and Snake, a whole game. `examples/hello` takes them out and leaves a small game with its checks.
 
