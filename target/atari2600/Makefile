@@ -41,6 +41,8 @@ BDIR = build/ntsc
 HAND_HEADER = ../../rp/src/include/hand_ntsc_firmware.h
 TEXT_HEADER = ../../rp/src/include/text_ntsc_firmware.h
 TEXT_NAME = text_ntsc_rom
+TEXTPAGE_HEADER = ../../rp/src/include/textpage_ntsc_firmware.h
+TEXTPAGE_NAME = textpage_ntsc_rom
 FB_HEADER = ../../rp/src/include/fb_ntsc_firmware.h
 FB_NAME = fb_ntsc_rom
 FB_LAYOUT = ../../rp/src/include/fb_ntsc_layout.h
@@ -53,6 +55,8 @@ BDIR = build/pal
 HAND_HEADER = ../../rp/src/include/hand_firmware.h
 TEXT_HEADER = ../../rp/src/include/text_firmware.h
 TEXT_NAME = text_rom
+TEXTPAGE_HEADER = ../../rp/src/include/textpage_firmware.h
+TEXTPAGE_NAME = textpage_rom
 FB_HEADER = ../../rp/src/include/fb_firmware.h
 FB_NAME = fb_rom
 FB_LAYOUT = ../../rp/src/include/fb_layout.h
@@ -78,7 +82,11 @@ HANDROM_vector_FLAGS = -DGO=1 -DBREAK_VECTOR=1
 TEXTROMS = textrom textrom-32 textrom-32odd textrom-12
 TEXT_LAYOUT = ../../rp/src/include/text_layout.h
 TXT_FONT = ../../rp/src/include/txt_font.h
-TXT_CHECK = python3 ../../tools/dev/txt_check.py --tv $(TV) --banked
+TXT_CHECK = python3 ../../tools/dev/txt_check.py --tv $(TV)
+
+# The text on one page, and the same three with its sample text.
+TEXTPAGEROMS = textpagerom textpagerom-32 textpagerom-32odd textpagerom-12
+TXT_LAYOUT = ../../rp/src/include/txt_layout.h
 FB_CHECK = python3 ../../tools/dev/fb_check.py --tv $(TV)
 TXT_REF = $(1)-$(if $(filter NTSC,$(TV)),ntsc,pal).png
 
@@ -98,6 +106,7 @@ HANDOVER_STAY = python3 -c "import sys; sys.path.insert(0, '../../tools/dev'); \
 all: $(BDIR)/handrom.bin $(HANDROM_VARIANTS:%=$(BDIR)/handrom-%.bin) \
 		$(HAND_HEADER) \
 		$(TEXTROMS:%=$(BDIR)/%.bin) $(TEXT_HEADER) $(TEXT_LAYOUT) $(TXT_FONT) \
+		$(TEXTPAGEROMS:%=$(BDIR)/%.bin) $(TEXTPAGE_HEADER) $(TXT_LAYOUT) \
 		$(FBROMS:%=$(BDIR)/%.bin) $(FB_HEADER) $(FB_LAYOUT)
 
 $(BDIR):
@@ -162,6 +171,34 @@ $(TEXT_LAYOUT): $(BDIR)/textrom.bin txttool.py
 
 $(TXT_FONT): txttool.py txtfont.py
 	python3 txttool.py font $@
+
+# The text on one page (src/textpagerom.asm), 4 KB, as the banked text above.
+# textpage_rom COLUMNS, PARITY, the call that writes the page
+define textpage_rom
+	mkdir -p $(basename $@)
+	python3 txttool.py setup $(1) $(2) $(basename $@)/txtsetup.inc
+	$(3) > $(basename $@)/txttool.log
+	$(VCS2600) dasm src/textpagerom.asm $(DASM_INCLUDES) -Isrc -I$(basename $@) \
+		$(TV_FLAGS) -f3 -o$@ -l$(basename $@).lst -s$(basename $@).sym \
+		> $(basename $@).log || { cat $(basename $@).log; exit 1; }
+endef
+
+TEXTPAGEROM_SOURCES = src/textpagerom.asm src/handover.inc txttool.py txtfont.py
+$(BDIR)/textpagerom.bin: $(TEXTPAGEROM_SOURCES) | $(BDIR)
+	$(call textpage_rom,32,0,python3 -c "import txttool as t; \
+		open('$(basename $@)/txtpage.inc'$(COMMA) 'w').write(t.inc(t.generate([''] * 5$(COMMA) 0)$(COMMA) 'five empty lines'))")
+$(BDIR)/textpagerom-32.bin: $(TEXTPAGEROM_SOURCES) | $(BDIR)
+	$(call textpage_rom,32,0,python3 txttool.py page 32 0 $(basename $@)/txtpage.inc)
+$(BDIR)/textpagerom-32odd.bin: $(TEXTPAGEROM_SOURCES) | $(BDIR)
+	$(call textpage_rom,32,1,python3 txttool.py page 32 1 $(basename $@)/txtpage.inc)
+$(BDIR)/textpagerom-12.bin: $(TEXTPAGEROM_SOURCES) | $(BDIR)
+	$(call textpage_rom,12,0,python3 txttool.py page 12 0 $(basename $@)/txtpage.inc)
+
+$(TEXTPAGE_HEADER): $(BDIR)/textpagerom.bin firmware.py
+	python3 firmware.py $< $@ $(TEXTPAGE_NAME)
+
+$(TXT_LAYOUT): $(BDIR)/textpagerom.bin txttool.py
+	python3 txttool.py layout $(BDIR)/textpagerom.sym $@
 
 # The playfield framebuffer (src/fbrom.asm), its header, and its layout for the
 # board: the arrays' offsets, the same for both standards, and the rows, which
@@ -239,13 +276,23 @@ check: all $(BDIR)/handrom-othertimer.bin
 	python3 ../../tools/dev/markpage_check.py --tv $(TV) check $(BDIR)/textrom.bin
 	python3 ../../tools/dev/input_check.py --tv $(TV) $(BDIR)/textrom.bin
 	python3 ../../tools/dev/banks_check.py --tv $(TV) --sends check $(BDIR)/textrom.bin
-	$(TXT_CHECK) $(BDIR)/textrom-32.bin $(call TXT_REF,ref/txtbank)
-	$(TXT_CHECK) $(BDIR)/textrom-32odd.bin $(call TXT_REF,ref/txtbank-odd)
-	$(TXT_CHECK) $(BDIR)/textrom-12.bin --glyphs 12
-	! $(TXT_CHECK) $(BDIR)/textrom-32.bin $(call TXT_REF,ref/txtbank-odd) \
+	$(TXT_CHECK) --banked $(BDIR)/textrom-32.bin $(call TXT_REF,ref/txtbank)
+	$(TXT_CHECK) --banked $(BDIR)/textrom-32odd.bin $(call TXT_REF,ref/txtbank-odd)
+	$(TXT_CHECK) --banked $(BDIR)/textrom-12.bin --glyphs 12
+	! $(TXT_CHECK) --banked $(BDIR)/textrom-32.bin $(call TXT_REF,ref/txtbank-odd) \
 		> $(BDIR)/check-textrom-odd.txt
 	grep -q 'FAIL: picture: differs from the reference' $(BDIR)/check-textrom-odd.txt \
 		|| { cat $(BDIR)/check-textrom-odd.txt; exit 1; }
+	python3 ../../tools/dev/handover_check.py agree $(BDIR)/textpagerom.sym
+	$(HANDOVER_STAY) --tv $(TV) stay $(BDIR)/textpagerom.bin
+	python3 ../../tools/dev/markpage_check.py --tv $(TV) check $(BDIR)/textpagerom.bin
+	$(TXT_CHECK) $(BDIR)/textpagerom-32.bin $(call TXT_REF,ref/txtrom)
+	$(TXT_CHECK) $(BDIR)/textpagerom-32odd.bin $(call TXT_REF,ref/txtrom-odd)
+	$(TXT_CHECK) $(BDIR)/textpagerom-12.bin --glyphs 12
+	! $(TXT_CHECK) $(BDIR)/textpagerom-32.bin $(call TXT_REF,ref/txtrom-odd) \
+		> $(BDIR)/check-textpagerom-odd.txt
+	grep -q 'FAIL: picture: differs from the reference' $(BDIR)/check-textpagerom-odd.txt \
+		|| { cat $(BDIR)/check-textpagerom-odd.txt; exit 1; }
 	python3 ../../tools/dev/handover_check.py agree $(BDIR)/fbrom.sym
 	$(HANDOVER_STAY) --tv $(TV) stay $(BDIR)/fbrom.bin
 	python3 ../../tools/dev/markpage_check.py --tv $(TV) check $(BDIR)/fbrom.bin

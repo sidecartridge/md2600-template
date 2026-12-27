@@ -138,6 +138,7 @@ working.** Change it to say what your game must do now, and the picture in `test
 | --- | --- |
 | A picture that moves, and sound | [The framebuffer](framebuffer.md): 40 cells by 113 rows, 95 on NTSC |
 | Words, a list, a table of scores | [Text](text.md), as another entry of the table |
+| A few words, with core 1 left for your own work | [The text on one page](text.md#five-lines-on-one-page): it cannot read the joysticks |
 | The joysticks, fire, the console's switches | [The input windows](input-windows.md) |
 | A direction that repeats while it is held, in a list | `rp/src/include/joystick.h`, as `menu.c` does in the template |
 | The 2600 to ask the board for something | [The command channel](command-channel.md): only when you write its program |

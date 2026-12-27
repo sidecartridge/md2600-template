@@ -1,0 +1,193 @@
+; ---------------------------------------------------------------------------
+; The one-page text's demo: five lines of text the board writes, in a plain
+; 4 KB cartridge. $F000-$FDFF is the page, the 6507 code that draws the text:
+; the board writes it again (rp/src/textpage.c) in every VBLANK, while this
+; program runs its own code at $FF00, and this program then runs it.
+;
+; Two kinds of text, by the page the board writes: 32 columns, where each
+; frame draws half of every letter, or 12, steady. The players' places differ,
+; so with each page the board leaves at TEXT_SETUP what the players need, and
+; at TEXT_BACKGROUND the colour behind the text.
+;
+; The page takes the input windows' and the command channel's places: this
+; program sends nothing, and must not be served with the capture running.
+;
+; It hands the console over (handover.inc) and reads the frame mark. The page:
+; docs/text.md. After vcs-rom-emulator's target/atari2600/src/txtrom.asm
+; at commit fb74bc6; the hand-over and the background are not in it. The names
+; txttool.py reads are its own.
+;
+; Build options (dasm -D...): TV_NTSC=1 for an NTSC frame (PAL otherwise).
+; ---------------------------------------------------------------------------
+
+        processor 6502
+        include "vcs.h"
+        include "macro.h"
+        include "handover.inc"
+
+        IFNCONST TV_NTSC
+TV_NTSC = 0
+        ENDIF
+
+TEXT_LINES      = 5
+GAP_LINES       = 2
+TEXT_SCANLINES  = TEXT_LINES * (1 + 12 + 1 + GAP_LINES) ; 80
+
+        IF TV_NTSC
+VBLANK_TIM      = 38            ; 37 lines with the players' 5
+VISIBLE_LINES   = 192
+OVERSCAN_TIM    = 35            ; 30 lines: 262 in all
+        ELSE
+VBLANK_TIM      = 47            ; 45 lines with the players' 5
+VISIBLE_LINES   = 228
+OVERSCAN_TIM    = 42            ; 36 lines: 312 in all
+        ENDIF
+EMPTY_LINES     = (VISIBLE_LINES - TEXT_SCANLINES) / 2 ; above, and below
+
+TEXT_CODE       = $F000         ; the board's page, up to the mark page
+MARK_FRAME_1    = $FE10         ; the frame mark (markpage.h)
+MARK_FRAME_2    = $FE20
+MARK_FRAME_3    = $FE30
+TEXT_BACKGROUND = $FEF3         ; the board's, with each page
+TEXT_SETUP      = $FEF8         ; the players': their places (0 and 1), then
+                                ; NUSIZ0, NUSIZ1, VDELP0, VDELP1, HMP0, HMP1
+CODE_END        = $FFF0         ; the hand-over's trigger is read there
+BORDERS         = %01110000     ; PF0: 12 pixels of black at each side, over
+                                ; the marks the 32 columns leave there
+
+; --- RIOT RAM --------------------------------------------------------------------
+        seg.u vars
+        org $80
+        ds 2                    ; $80-$81: as the other ROMs, unused here
+FRAMES          ds 2            ; $82-$83: frames since the last reset
+
+; --- The board's page: in the image, five empty lines -----------------------------
+        seg code
+        org TEXT_CODE
+        include "txtpage.inc"
+
+; --- The mark page: no code --------------------------------------------------------
+        org $FE00
+        ds TEXT_SETUP - ., 0    ; the go word among them: "stay"; black
+        include "txtsetup.inc"  ; the first page's setup
+        IF . != $FF00
+          ECHO "the players' setup is not 8 bytes"
+          ERR
+        ENDIF
+
+; --- The program: back from the page -------------------------------------------------
+        org $FF00
+TextDone
+        ldx #EMPTY_LINES
+.below  sta WSYNC
+        dex
+        bne .below
+
+; --- Overscan ----------------------------------------------------------------------
+        lda #2
+        sta VBLANK
+        lda #OVERSCAN_TIM
+        sta TIM64T
+.owait  bit TIMINT
+        bpl .owait
+        sta WSYNC
+
+; --- VSYNC: 3 lines --------------------------------------------------------------
+MainLoop
+        lda #2
+        sta VBLANK
+        sta VSYNC
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        lda #0
+        sta VSYNC
+
+; --- VBLANK: the frame mark, and the board writes the page; the go word -------------
+        bit MARK_FRAME_1
+        bit MARK_FRAME_2
+        bit MARK_FRAME_3
+        lda #VBLANK_TIM
+        sta TIM64T
+        inc FRAMES
+        bne .counted
+        inc FRAMES+1
+.counted
+        HANDOVER_CHECK
+.vwait  bit TIMINT
+        bpl .vwait
+
+; --- The background and the players, as this frame's page needs them: 5 lines --------
+        lda TEXT_BACKGROUND
+        sta COLUBK
+        lda TEXT_SETUP+0
+        ldx #0
+        jsr SetXPos
+        lda TEXT_SETUP+1
+        inx
+        jsr SetXPos
+        sta WSYNC
+        sta HMOVE
+        sta WSYNC
+        sta HMCLR
+        lda TEXT_SETUP+2
+        sta NUSIZ0
+        lda TEXT_SETUP+3
+        sta NUSIZ1
+        lda TEXT_SETUP+4
+        sta VDELP0
+        lda TEXT_SETUP+5
+        sta VDELP1
+        lda TEXT_SETUP+6
+        sta HMP0
+        lda TEXT_SETUP+7
+        sta HMP1
+        sta WSYNC
+        lda #0
+        sta VBLANK
+
+; --- Visible lines: empty, the board's page, empty --------------------------------------
+        ldx #EMPTY_LINES
+.above  sta WSYNC
+        dex
+        bne .above
+        jmp TEXT_CODE
+
+Reset
+        CLEAN_START             ; all RAM 0, and the border black
+        lda #BORDERS
+        sta PF0
+        lda #%00110001          ; the playfield reflected
+        sta CTRLPF
+        jmp MainLoop
+
+; Player X (0 or 1) to pixel A, in one line: the PlusCart menu's routine.
+SetXPos SUBROUTINE
+        sec
+        sta WSYNC
+.loop   sbc #15
+        bcs .loop
+        eor #7
+        asl
+        asl
+        asl
+        asl
+        sta HMP0,x
+        sta.w RESP0,x
+        rts
+
+; --- The hand-over -----------------------------------------------------------------
+HandoverGo
+        HANDOVER_PREPARE
+        HANDOVER_LEAVE
+
+        HANDOVER_ROUTINE
+
+        IF . > CODE_END
+          ECHO "the program runs into the hand-over's trigger at", .
+          ERR
+        ENDIF
+
+        org $FFFC
+        .word Reset             ; RESET
+        .word Reset             ; IRQ/BRK

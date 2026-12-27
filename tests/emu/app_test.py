@@ -5,11 +5,12 @@ standard's ROM, hands the console over and refuses to start as it should.
     make emu-check
 
 builds mdfw.ini's .mdfw and runs it in emuMD2600's Stella with no window, for
-PAL and NTSC, then thirteen builds with one fault each, which must fail:
+PAL and NTSC, then fourteen builds with one fault each, which must fail:
 emu/always_pal.c the NTSC check, emu/blocking_loop.c the frames' one,
 emu/stray_byte.c the capture's, emu/crossing_index.c the inputs',
 emu/bare_reboot.c SELECT's, emu/written_hotspot.c and emu/slow_page_work.c the
-banks', emu/stale_setup.c the text's, emu/wrong_entry.c the menu's, emu/late_copy.c the
+banks', emu/stale_setup.c the text's, emu/late_page.c the one-page text's,
+emu/wrong_entry.c the menu's, emu/late_copy.c the
 framebuffer's, emu/counts_twice.c the command channel's, emu/pal_speed.c and
 emu/hidden_score.c Snake's. One more,
 emu/slow_start.c, must pass. Exit 0 when every check passes. A pass says nothing
@@ -29,7 +30,8 @@ import common
 import snake
 from common import (APP, FB_ROWS, FLAG, JUMPED_TO_BOOSTER, NO_SETTINGS, NTSC, OUT, PAL, REPO,
                     SETTINGS_OFFSET, UUID, VISIBLE_LINES, build, check_all, check_reset, drawn,
-                    drawn_last, fb_drawn, flash, frames, must_fail, png, rom, run, serving,
+                    drawn_last, fb_drawn, flash, frames, must_fail, page_written, png, rom,
+                    run, serving,
                     settings_flash, written)
 
 FAULTY = os.path.join(OUT, "always-pal.mdfw")
@@ -47,10 +49,11 @@ PAL_SPEED = os.path.join(OUT, "pal-speed.mdfw")
 SLOW_START = os.path.join(OUT, "slow-start.mdfw")
 HIDDEN = os.path.join(OUT, "hidden-score.mdfw")
 NO_GO = os.path.join(OUT, "no-go-word.mdfw")
+LATE_PAGE = os.path.join(OUT, "late-page.mdfw")
 # The menu's list (demos.c, menu.c), and its colours, as the text's below.
 DEMOS = ["The hand-over", "The capture", "The input windows", "Bank switching", "Text",
-         "The framebuffer", "The command channel", "Snake"]
-MENU, HAND, CAPTURE, INPUT, BANKED, TEXT, FRAMEBUFFER, COMMANDS, SNAKE = range(9)
+         "The framebuffer", "The command channel", "Snake", "Text on one page"]
+MENU, HAND, CAPTURE, INPUT, BANKED, TEXT, FRAMEBUFFER, COMMANDS, SNAKE, PAGED = range(10)
 MENU_ROWS = 8  # of a page
 MENU_COLOURS = {"pal": bytes.fromhex("2c0e 0e0e 0e9c d0"),
                 "ntsc": bytes.fromhex("1c0e 0e0e 0eac 80")}
@@ -97,6 +100,17 @@ TO_FB = "60 set vcsromNextChoice 6\n60 set vcsromHandoverAsk 1\n"
 FB_LATE, FB_SCALE = {"pal": 0x66, "ntsc": 0x46}, 0x06
 TO_SNAKE = "60 set vcsromNextChoice 8\n60 set vcsromHandoverAsk 1\n"
 TO_COMMANDS = "60 set vcsromNextChoice 7\n60 set vcsromHandoverAsk 1\n"
+TO_PAGE = "60 set vcsromNextChoice 9\n60 set vcsromHandoverAsk 1\n"
+# textpagedemo.c's two texts, white on the text's background; and how long these
+# runs declare that a page's writing takes: all there is on NTSC, the shorter,
+# after a mark that waited as long as frame_poll() lets it.
+PAGE_TEXTS = {
+    32: ["FIVE LINES OF 32 COLUMNS", "on one page of a 4 KB cartridge",
+         "Frame %d, second %d", "Written every frame, in %d us",
+         "The board's SELECT: one level up"],
+    12: ["12 COLUMNS", "Frame %d", "Second %d", "In %d us", "SELECT: up"],
+}
+PAGE_US = 1500
 # commanddemo.c's text and its colours, the counts' (lines 6 and 7) when they
 # agree and when not; what the demo answers to hello (emu/shims/build_id.h).
 COMMAND_TEXT = ["THE COMMAND CHANNEL", "The 2600 asks, the board answers",
@@ -411,6 +425,40 @@ def check_stale(standard):
     """The build whose players stay as 32 columns need them."""
     return must_fail(lambda tmp: texted(tmp, "stale-" + standard[0], STALE, standard, 320, 12),
                      "^not the text$")
+
+
+def paged(tmp, name, what, standard, count, columns):
+    """The text on one page, reached by the hand-over: a page written in each
+    frame, before the 6507 reads any of it, or the run ends; and on the TV in
+    that same frame."""
+    j, shot, _ = run(tmp, name, what, standard[0], "time=1", "time.work=%d" % PAGE_US,
+                     script=TO_PAGE, count=count)
+    v = j["variables"]
+    assert (v["vcsromChoice"], v["vcsromTvStandard"]) == (PAGED, standard[1]), v
+    frames(j, standard, least=150)
+    sent = v["vcsromFrameMarks"]
+    assert (v["vcsromTextPage.written"], v["vcsromTextPage.refused"]) == (sent, 0), v
+    assert set(j["lines"][-100:]) == {standard[2]}, j["lines"]
+    lines = PAGE_TEXTS[columns]
+    said = "\n".join(lines) % (sent, sent // {"pal": 50, "ntsc": 60}[standard[0]],
+                               v["vcsromTextPage.writeUs"])
+    lines = said.split("\n")
+    *_, white, background = TEXT_COLOURS[standard[0]]
+    assert png(shot) == page_written(tmp, name + "-rom", standard, columns, lines, white,
+                                     background, drawn_last(j)), "not the text"
+    around(tmp, name + "-plain", standard, shot)
+
+
+def check_page(count, columns, standard):
+    return lambda tmp: paged(tmp, "page-%s-%d" % (standard[0], count), APP, standard, count,
+                             columns)
+
+
+def check_late_page(standard):
+    """The build that writes the page while the 6507 runs the one before."""
+    return must_fail(lambda tmp: paged(tmp, "late-page-" + standard[0], LATE_PAGE, standard, 250,
+                                       32),
+                     r"^status 12, not 0:[\s\S]*the 6507 read \$F\w+ and \$F\w+ while core 0 was")
 
 
 def bounce(n, span):
@@ -777,6 +825,18 @@ CHECKS = common.CHECKS + [
     ("SELECT in the text: the menu, PAL", check_one_up("text", TO_TEXT, PAL)),
     ("SELECT in the text: the menu, NTSC", check_one_up("text", TO_TEXT, NTSC)),
 ] + [
+    ("the text on one page: %d columns%s, %s" % (columns, what, standard[0].upper()),
+     check_page(count, columns, standard))
+    for count, columns, what in ((250, 32, ", a frame"), (251, 32, ", the next"), (320, 12, ""))
+    for standard in (PAL, NTSC)
+] + [
+    ("the text on one page: " + what + standard[0].upper(), check(standard))
+    for standard in (PAL, NTSC)
+    for what, check in (
+        ("the build that writes it too late, ", check_late_page),
+        ("SELECT, to the menu, ", lambda s: check_one_up("page", TO_PAGE, s)),
+        ("back to Booster, ", lambda s: check_back_from("page", TO_PAGE, s)))
+] + [
     ("the framebuffer: " + what + standard[0].upper(), check(standard))
     for standard in (PAL, NTSC)
     for what, check in (
@@ -866,6 +926,7 @@ FAULTS = [
     ("rp/src/snake.c", "emu/hidden_score.c", HIDDEN),
     ("rp/src/channel.c", "emu/slow_start.c", SLOW_START),
     ("rp/src/main.c", "emu/no_go_word.c", NO_GO),
+    ("rp/src/textpagedemo.c", "emu/late_page.c", LATE_PAGE),
 ]
 
 if __name__ == "__main__":
