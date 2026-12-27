@@ -155,6 +155,15 @@ the banked `text.h` is better: it has the inputs.
 - [ ] `write` on core 1, never blocking, in SRAM with all it calls and reads (`SRAM_ONLY`, `SRAM_DATA`).
 - [ ] No `.sends`, no banks. `vcsromStream.incomplete` is 0 in `app_test.py`.
 
+To show a picture 128 pixels across (`bitmap.h`; `docs/bitmap.md`), no ROM is written: `bitmap_rom` and `bitmap_ntsc_rom`.
+
+- [ ] A PNG: `python3 tools/dev/picture.py convert NAME.png rp/src/include/NAME.h --preview OUT.png`, look at the preview,
+      then `bitmap_show(&NAME[standard])`. Colours that change down the picture, a plain background.
+- [ ] Drawn: 96 rows, steady, unless the detail is worth a flicker (`twoFrames`, 192 rows). All four colours of each row.
+- [ ] Nothing one pixel wide on columns 88, 104 and 120. On NTSC the last row, or two, is not there.
+- [ ] `bitmap_show()` once a frame at most; with `twoFrames`, every second one.
+- [ ] No `.sends`, no banks, no joystick: SELECT leaves. A game goes on the framebuffer.
+
 To draw a picture that moves (`docs/framebuffer.md`), no ROM is written either: `fbrom.asm` is served as it is,
 with `.sends` true.
 

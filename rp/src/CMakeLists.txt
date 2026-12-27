@@ -93,6 +93,9 @@ add_executable(${PROJECT_NAME}
         textpagedemo.c
         stream.c
         textstreamdemo.c
+        bmpcode.c
+        bitmap.c
+        bitmapdemo.c
         txtgen.c
         fbconv.c
         fb.c

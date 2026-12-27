@@ -5,13 +5,14 @@ standard's ROM, hands the console over and refuses to start as it should.
     make emu-check
 
 builds mdfw.ini's .mdfw and runs it in emuMD2600's Stella with no window, for
-PAL and NTSC, then sixteen builds with one fault each, which must fail:
+PAL and NTSC, then eighteen builds with one fault each, which must fail:
 emu/always_pal.c the NTSC check, emu/blocking_loop.c the frames' one,
 emu/stray_byte.c the capture's, emu/crossing_index.c the inputs',
 emu/bare_reboot.c SELECT's, emu/written_hotspot.c and emu/slow_page_work.c the
 banks', emu/stale_setup.c the text's, emu/late_page.c the one-page text's,
-emu/late_piece.c and emu/skipped_piece.c the streamed text's, emu/wrong_entry.c the menu's, emu/late_copy.c the
-framebuffer's, emu/counts_twice.c the command channel's, emu/pal_speed.c and
+emu/late_piece.c and emu/skipped_piece.c the streamed text's,
+emu/late_bitmap.c and emu/swapped_groups.c the bitmap's, emu/wrong_entry.c the
+menu's, emu/late_copy.c the framebuffer's, emu/counts_twice.c the command channel's, emu/pal_speed.c and
 emu/hidden_score.c Snake's. One more,
 emu/slow_start.c, must pass. Exit 0 when every check passes. A pass says nothing
 about timing, nor about the bus engine, which is emuMD2600's model
@@ -33,6 +34,9 @@ from common import (APP, FB_ROWS, FLAG, JUMPED_TO_BOOSTER, NO_SETTINGS, NTSC, OU
                     drawn_last, fb_drawn, flash, frames, must_fail, page_written, png, rom,
                     run, serving,
                     settings_flash, written)
+sys.path.insert(0, os.path.join(REPO, "tools", "dev"))
+import bitmap_check  # noqa: E402
+import picture  # noqa: E402
 
 FAULTY = os.path.join(OUT, "always-pal.mdfw")
 BLOCKING = os.path.join(OUT, "blocking-loop.mdfw")
@@ -52,12 +56,14 @@ NO_GO = os.path.join(OUT, "no-go-word.mdfw")
 LATE_PAGE = os.path.join(OUT, "late-page.mdfw")
 LATE_PIECE = os.path.join(OUT, "late-piece.mdfw")
 SKIPPED_PIECE = os.path.join(OUT, "skipped-piece.mdfw")
+LATE_BITMAP = os.path.join(OUT, "late-bitmap.mdfw")
+SWAPPED = os.path.join(OUT, "swapped-groups.mdfw")
 # The menu's list (demos.c, menu.c), and its colours, as the text's below.
 DEMOS = ["The hand-over", "The capture", "The input windows", "Bank switching", "Text",
          "The framebuffer", "The command channel", "Snake", "Text on one page",
-         "Streamed text"]
-MENU, HAND, CAPTURE, INPUT, BANKED, TEXT, FRAMEBUFFER, COMMANDS, SNAKE, PAGED, STREAMED = \
-    range(11)
+         "Streamed text", "The bitmap"]
+MENU, HAND, CAPTURE, INPUT, BANKED, TEXT, FRAMEBUFFER, COMMANDS, SNAKE, PAGED, STREAMED, \
+    BITMAP = range(12)
 MENU_ROWS = 8  # of a page
 MENU_COLOURS = {"pal": bytes.fromhex("2c0e 0e0e 0e9c d0"),
                 "ntsc": bytes.fromhex("1c0e 0e0e 0eac 80")}
@@ -130,6 +136,16 @@ STORY = ["A PROGRAM LONGER THAN ITS WINDOW", "The 2600 sees 4 KB. These twelve",
 STREAM_COLOURS = {"pal": bytes.fromhex("0e2c 0e2c 0e2c d0"),
                   "ntsc": bytes.fromhex("0e1c 0e1c 0e1c 80")}
 PIECES = 6
+TO_BITMAP = "60 set vcsromNextChoice 11\n60 set vcsromHandoverAsk 1\n"
+# bitmapdemo.c's two scenes, of so many seconds; the drawing's colours, one for
+# each 12 rows, and its background; and how long these runs declare that a piece's
+# writing takes, of the 1.5 ms that 24 lines are.
+LANDSCAPE = os.path.join(REPO, "target", "atari2600", "landscape.png")
+SCENE = 6
+DRAWING = {"pal": bytes.fromhex("0e0e 2c4c 6c8c accc bc9c 7c5c"),
+           "ntsc": bytes.fromhex("0e0e 1c2c 3c4c 5c6c 7c8c accc")}
+BITMAP_US = 1300
+BITMAP_PIECES = 8
 # commanddemo.c's text and its colours, the counts' (lines 6 and 7) when they
 # agree and when not; what the demo answers to hello (emu/shims/build_id.h).
 COMMAND_TEXT = ["THE COMMAND CHANNEL", "The 2600 asks, the board answers",
@@ -530,6 +546,83 @@ def check_skipped_piece(standard):
     return check
 
 
+def ball(standard, step):
+    """bitmapdemo.c's drawing: a ruler with a line every 8 columns, and a ball."""
+    rows = {"pal": 192, "ntsc": 190}[standard[0]]
+    lit = [[16 <= y < 40 and x % 8 == 0 for x in range(128)] for y in range(192)]
+    left, top = bounce(step * 2, 104), 48 + bounce(step * 2, rows - 96)
+    for y in range(48):
+        for x in range(24):
+            if (2 * (x - 11.5)) ** 2 + (y - 23.5) ** 2 < 24 ** 2:
+                lit[top + y][left + x] = True
+    return ([bytes(sum(row[8 * b + i] << 7 - i for i in range(8)) for b in range(16))
+             for row in lit],
+            [[DRAWING[standard[0]][y // 12 % 12]] * 4 for y in range(192)])
+
+
+def bitmapped(tmp, name, what, standard, count, blocked=False):
+    """The bitmap, reached by the hand-over: every piece of every frame written
+    before the 6507 runs it, or the run ends. Its picture, and which of the demo's
+    frames it is."""
+    j, shot, _ = run(tmp, name, what, standard[0], "time=1", "time.work=%d" % BITMAP_US,
+                     script=TO_BITMAP, count=count)
+    v = j["variables"]
+    assert (v["vcsromChoice"], v["vcsromTvStandard"]) == (BITMAP, standard[1]), v
+    sent = j["ram"][2] | j["ram"][3] << 8
+    if blocked:
+        assert v["vcsromFramesMissed"] > sent - 10, v
+    else:
+        frames(j, standard, least=100)
+    assert (v["vcsromStream.frames"], v["vcsromBitmap.frames"], v["vcsromStream.incomplete"],
+            v["vcsromStream.pieces"]) == (sent, sent, 0, BITMAP_PIECES * sent), (v, sent)
+    assert set(j["lines"][-90:]) == {standard[2]}, j["lines"]
+    return shot, sent
+
+
+def landscaped(tmp, name, what, standard, count, blocked=False):
+    """The first scene, against the PNG it comes from: every pixel."""
+    shot, _ = bitmapped(tmp, name, what, standard, count, blocked)
+    tv = standard[0].upper()
+    pixels, colours, ground = picture.convert(picture.scaled(LANDSCAPE, 96), tv)
+    bad = bitmap_check.wrong(shot, tv, bitmap_check.lines_of(pixels, colours, tv, 0, False), ground)
+    assert bad == 0, "not the picture: %d pixels" % bad
+
+
+def check_landscape(standard, count=200, blocked=False):
+    return lambda tmp: landscaped(tmp, "land-%s-%d%d" % (standard[0], count, blocked),
+                                  BLOCKING if blocked else APP, standard, count, blocked)
+
+
+def check_drawing(standard):
+    """The second scene in four frames one after the other: each is half of a
+    drawing, the two halves in turn, and both of the same drawing."""
+    def check(tmp):
+        tv, seen = standard[0].upper(), []
+        for count in range(520, 524):
+            shot, sent = bitmapped(tmp, "ball-%s-%d" % (standard[0], count), APP, standard, count)
+            found = [(step, half) for step in range(sent // 2 - 2, sent // 2 + 1) for half in (0, 1)
+                     if bitmap_check.wrong(shot, tv, bitmap_check.lines_of(
+                         *ball(standard, step), tv, half, True),
+                         TEXT_COLOURS[standard[0]][-1]) == 0]
+            assert len(found) == 1, "not a half of a drawing: %s" % found
+            seen += found
+        first = seen[0][0] * 2 + seen[0][1]
+        assert [step * 2 + half for step, half in seen] == list(range(first, first + 4)), seen
+    return check
+
+
+def check_late_bitmap(standard):
+    """The build whose pieces take 1.7 ms: the 6507 is there before."""
+    return must_fail(lambda tmp: landscaped(tmp, "late-bitmap-" + standard[0], LATE_BITMAP,
+                                            standard, 200),
+                     r"^status 12, not 0:[\s\S]*the 6507 read \$F\w+ and \$F\w+ while core 1 was")
+
+
+def check_swapped(standard):
+    return must_fail(lambda tmp: landscaped(tmp, "swapped-" + standard[0], SWAPPED, standard, 200),
+                     r"^not the picture: \d+ pixels$")
+
+
 def bounce(n, span):
     return span - abs(n % (2 * span) - span)
 
@@ -918,6 +1011,19 @@ CHECKS = common.CHECKS + [
         ("SELECT, to the menu, ", lambda s: check_one_up("stream", TO_STREAM, s)),
         ("back to Booster, ", lambda s: check_back_from("stream", TO_STREAM, s)))
 ] + [
+    ("the bitmap: " + what + standard[0].upper(), check(standard))
+    for standard in (PAL, NTSC)
+    for what, check in (
+        ("the picture, ", check_landscape),
+        ("with the main loop stopped at every frame, ",
+         lambda s: check_landscape(s, 290, blocked=True)),
+        ("the drawing, two frames each, ", check_drawing),
+        ("the picture again, after it, ", lambda s: check_landscape(s, 60 + 2 * SCENE * 60 + 60)),
+        ("the build that writes a piece too late, ", check_late_bitmap),
+        ("the build that swaps the groups' colours, ", check_swapped),
+        ("SELECT, to the menu, ", lambda s: check_one_up("bitmap", TO_BITMAP, s)),
+        ("back to Booster, ", lambda s: check_back_from("bitmap", TO_BITMAP, s)))
+] + [
     ("the framebuffer: " + what + standard[0].upper(), check(standard))
     for standard in (PAL, NTSC)
     for what, check in (
@@ -1010,6 +1116,8 @@ FAULTS = [
     ("rp/src/textpagedemo.c", "emu/late_page.c", LATE_PAGE),
     ("rp/src/text.c", "emu/late_piece.c", LATE_PIECE),
     ("rp/src/text.c", "emu/skipped_piece.c", SKIPPED_PIECE),
+    ("rp/src/bitmap.c", "emu/late_bitmap.c", LATE_BITMAP),
+    ("rp/src/bitmap.c", "emu/swapped_groups.c", SWAPPED),
 ]
 
 if __name__ == "__main__":

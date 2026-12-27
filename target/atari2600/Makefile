@@ -45,6 +45,10 @@ TEXTPAGE_HEADER = ../../rp/src/include/textpage_ntsc_firmware.h
 TEXTPAGE_NAME = textpage_ntsc_rom
 TEXTSTREAM_HEADER = ../../rp/src/include/textstream_ntsc_firmware.h
 TEXTSTREAM_NAME = textstream_ntsc_rom
+BITMAP_HEADER = ../../rp/src/include/bitmap_ntsc_firmware.h
+BITMAP_NAME = bitmap_ntsc_rom
+BITMAP_LAYOUT = ../../rp/src/include/bitmap_ntsc_layout.h
+BITMAP_ROWS = 190
 FB_HEADER = ../../rp/src/include/fb_ntsc_firmware.h
 FB_NAME = fb_ntsc_rom
 FB_LAYOUT = ../../rp/src/include/fb_ntsc_layout.h
@@ -61,6 +65,10 @@ TEXTPAGE_HEADER = ../../rp/src/include/textpage_firmware.h
 TEXTPAGE_NAME = textpage_rom
 TEXTSTREAM_HEADER = ../../rp/src/include/textstream_firmware.h
 TEXTSTREAM_NAME = textstream_rom
+BITMAP_HEADER = ../../rp/src/include/bitmap_firmware.h
+BITMAP_NAME = bitmap_rom
+BITMAP_LAYOUT = ../../rp/src/include/bitmap_layout.h
+BITMAP_ROWS = 192
 FB_HEADER = ../../rp/src/include/fb_firmware.h
 FB_NAME = fb_rom
 FB_LAYOUT = ../../rp/src/include/fb_layout.h
@@ -95,6 +103,9 @@ TXT_LAYOUT = ../../rp/src/include/txt_layout.h
 # The streamed text, and the first two of its pieces with the sample text.
 TEXTSTREAMROMS = textstreamrom textstreamrom-32 textstreamrom-32odd textstreamrom-12
 TEXTSTREAM_LAYOUT = ../../rp/src/include/textstream_layout.h
+
+# The bitmap's ROM, and the first two of its pieces with bmpcode.py's picture.
+BITMAPROMS = bitmaprom bitmaprom-test bitmaprom-odd
 FB_CHECK = python3 ../../tools/dev/fb_check.py --tv $(TV)
 TXT_REF = $(1)-$(if $(filter NTSC,$(TV)),ntsc,pal).png
 
@@ -116,6 +127,7 @@ all: $(BDIR)/handrom.bin $(HANDROM_VARIANTS:%=$(BDIR)/handrom-%.bin) \
 		$(TEXTROMS:%=$(BDIR)/%.bin) $(TEXT_HEADER) $(TEXT_LAYOUT) $(TXT_FONT) \
 		$(TEXTPAGEROMS:%=$(BDIR)/%.bin) $(TEXTPAGE_HEADER) $(TXT_LAYOUT) \
 		$(TEXTSTREAMROMS:%=$(BDIR)/%.bin) $(TEXTSTREAM_HEADER) $(TEXTSTREAM_LAYOUT) \
+		$(BITMAPROMS:%=$(BDIR)/%.bin) $(BITMAP_HEADER) $(BITMAP_LAYOUT) \
 		$(FBROMS:%=$(BDIR)/%.bin) $(FB_HEADER) $(FB_LAYOUT)
 
 $(BDIR):
@@ -235,6 +247,33 @@ $(TEXTSTREAM_HEADER): $(BDIR)/textstreamrom.bin firmware.py
 $(TEXTSTREAM_LAYOUT): $(BDIR)/textstreamrom.bin txttool.py
 	python3 txttool.py streamlayout $(BDIR)/textstreamrom.sym $@
 
+# The bitmap: the same program with BITMAP=1 too. Its image has black pieces.
+$(BITMAPROMS:%=$(BDIR)/%.bin): TEXTPAGEROM_FLAGS = -DSTREAMED=1 -DBITMAP=1
+$(BDIR)/bitmaprom.bin: $(TEXTPAGEROM_SOURCES) bmpcode.py | $(BDIR)
+	$(call textpage_rom,32,0,python3 -c "import bmpcode as b$(COMMA) txttool as t; \
+		[open('$(basename $@)/stream' + 'ab'[k] + '.inc'$(COMMA) 'w').write( \
+		t.inc((c + [255] * t.REGION_SIZE)[:t.REGION_SIZE]$(COMMA) 'black')) \
+		for k in (0$(COMMA) 1) for c in [b.segment([bytes(16)] * $(BITMAP_ROWS)$(COMMA) 0$(COMMA) k$(COMMA) \
+		(t.REGION_B$(COMMA) t.TEXT_DONE)[k]$(COMMA) k == 1)]]")
+# bitmap_rom PARITY
+define bitmap_rom
+	$(call textpage_rom,32,$(1),python3 bmpcode.py region a $(1) $(BITMAP_ROWS) $(basename $@)/streama.inc && \
+		python3 bmpcode.py region b $(1) $(BITMAP_ROWS) $(basename $@)/streamb.inc)
+endef
+$(BDIR)/bitmaprom-test.bin: $(TEXTPAGEROM_SOURCES) bmpcode.py | $(BDIR)
+	$(call bitmap_rom,0)
+$(BDIR)/bitmaprom-odd.bin: $(TEXTPAGEROM_SOURCES) bmpcode.py | $(BDIR)
+	$(call bitmap_rom,1)
+
+$(BITMAP_HEADER): $(BDIR)/bitmaprom.bin firmware.py
+	python3 firmware.py $< $@ $(BITMAP_NAME)
+
+# The two standards' figures side by side in one build: NTSC's by a name of
+# their own.
+$(BITMAP_LAYOUT): $(BDIR)/bitmaprom.bin bmpcode.py
+	python3 bmpcode.py layout $(BDIR)/bitmaprom.sym $@
+	$(if $(filter NTSC,$(TV)),sed 's/BMPSTREAM_/BMPSTREAM_NTSC_/' $@ > $@.tmp && mv $@.tmp $@)
+
 # The playfield framebuffer (src/fbrom.asm), its header, and its layout for the
 # board: the arrays' offsets, the same for both standards, and the rows, which
 # are not. fbtool.py's header names one standard's, so the NTSC build keeps of
@@ -338,6 +377,15 @@ check: all $(BDIR)/handrom-othertimer.bin
 		> $(BDIR)/check-textstreamrom-odd.txt
 	grep -q 'FAIL: picture: differs from the reference' $(BDIR)/check-textstreamrom-odd.txt \
 		|| { cat $(BDIR)/check-textstreamrom-odd.txt; exit 1; }
+	python3 ../../tools/dev/handover_check.py agree $(BDIR)/bitmaprom.sym
+	$(HANDOVER_STAY) --tv $(TV) stay $(BDIR)/bitmaprom.bin
+	python3 ../../tools/dev/markpage_check.py --tv $(TV) check $(BDIR)/bitmaprom.bin
+	python3 ../../tools/dev/bitmap_check.py --tv $(TV) $(BDIR)/bitmaprom-test.bin
+	python3 ../../tools/dev/bitmap_check.py --tv $(TV) --odd $(BDIR)/bitmaprom-odd.bin
+	! python3 ../../tools/dev/bitmap_check.py --tv $(TV) $(BDIR)/bitmaprom-odd.bin \
+		> $(BDIR)/check-bitmaprom-odd.txt
+	grep -q 'FAIL: picture: [0-9]* pixels wrong$$' $(BDIR)/check-bitmaprom-odd.txt \
+		|| { cat $(BDIR)/check-bitmaprom-odd.txt; exit 1; }
 	python3 ../../tools/dev/handover_check.py agree $(BDIR)/fbrom.sym
 	$(HANDOVER_STAY) --tv $(TV) stay $(BDIR)/fbrom.bin
 	python3 ../../tools/dev/markpage_check.py --tv $(TV) check $(BDIR)/fbrom.bin

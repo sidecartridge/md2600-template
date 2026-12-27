@@ -202,7 +202,8 @@ Three watchers of the bus engine tell the board when: one at the start of each r
 
 - **Do not choose it for text alone**: the banked twelve lines look the same and send [the
   inputs](input-windows.md); here the regions take their place, `$F800`-`$FDFF`, and only the board's SELECT leaves.
-- **Choose the technique**, `rp/src/include/stream.h`, for a frame of your own code that does not fit 4 KB.
+- **Choose the technique**, `rp/src/include/stream.h`, for a frame of your own code that does not fit 4 KB, as [the
+  bitmap](bitmap.md) does.
 
 **The demo** is `rp/src/textstreamdemo.c`, "Streamed text" in the menu, demo 10: a text that goes up a line twice a
 second. White lines run in region A, yellow ones in B. The 2600's program is `textpagerom.asm`, built with
