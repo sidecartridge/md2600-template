@@ -70,9 +70,10 @@ All in `make check`, for PAL and NTSC:
 1. **The rules, on the host**: `tests/host/test_snake.c` has `snake.c` inside it. Steps in a second, turns, growth, each way to
    end, where the food falls, and a game played until the snake fills the grid.
 2. **The game, on emuMD2600** (`snaked()` in `tests/emu/app_test.py`): `tests/emu/snake.py` is the same game written
-   apart. It plays 1,300 frames, and its joystick goes to the app as a script. The last picture must be the same, and
-   so must the three bytes of sound that the 2600 plays in every frame. The build that counts PAL's frames on both
-   (`emu/pal_speed.c`) passes on PAL and must fail on NTSC.
+   apart. It plays 1,300 frames, and its joystick goes to the app as a script. The last picture must be the same, one
+   of every 25 before it too, and so must the three bytes of sound that the 2600 plays in every frame. The build that
+   counts PAL's frames on both (`emu/pal_speed.c`) passes on PAL and must fail on NTSC. The one that hides the score
+   for a moment (`emu/hidden_score.c`) ends with the right picture, and must fail on those before it.
 
 **On the board**, in a PAL console: no frame missed, and its tick and its crash heard on the TV.
 

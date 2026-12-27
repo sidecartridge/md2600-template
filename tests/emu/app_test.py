@@ -5,12 +5,13 @@ standard's ROM, hands the console over and refuses to start as it should.
     make emu-check
 
 builds mdfw.ini's .mdfw and runs it in emuMD2600's Stella with no window, for
-PAL and NTSC, then twelve builds with one fault each, which must fail:
+PAL and NTSC, then thirteen builds with one fault each, which must fail:
 emu/always_pal.c the NTSC check, emu/blocking_loop.c the frames' one,
 emu/stray_byte.c the capture's, emu/crossing_index.c the inputs',
 emu/bare_reboot.c SELECT's, emu/written_hotspot.c and emu/slow_page_work.c the
 banks', emu/stale_setup.c the text's, emu/wrong_entry.c the menu's, emu/late_copy.c the
-framebuffer's, emu/counts_twice.c the command channel's, emu/pal_speed.c Snake's. One more,
+framebuffer's, emu/counts_twice.c the command channel's, emu/pal_speed.c and
+emu/hidden_score.c Snake's. One more,
 emu/slow_start.c, must pass. Exit 0 when every check passes. A pass says nothing
 about timing, nor about the bus engine, which is emuMD2600's model
 (docs/verification.md).
@@ -44,6 +45,7 @@ LATE = os.path.join(OUT, "late-copy.mdfw")
 TWICE = os.path.join(OUT, "counts-twice.mdfw")
 PAL_SPEED = os.path.join(OUT, "pal-speed.mdfw")
 SLOW_START = os.path.join(OUT, "slow-start.mdfw")
+HIDDEN = os.path.join(OUT, "hidden-score.mdfw")
 NO_GO = os.path.join(OUT, "no-go-word.mdfw")
 # The menu's list (demos.c, menu.c), and its colours, as the text's below.
 DEMOS = ["The hand-over", "The capture", "The input windows", "Bank switching", "Text",
@@ -543,14 +545,17 @@ def check_twice(standard):
 
 def snaked(tmp, name, what, standard, crash=None):
     """Snake, reached by the hand-over and played by snake.py for 1,300 frames,
-    or until it goes into a wall after `crash`: the picture at the end, and the
-    sound the 2600 played in each frame."""
+    or until it goes into a wall after `crash`: the picture at the end and in
+    one frame of 25 before it, and the sound the 2600 played in each frame."""
     count, tv = 1400, standard[0]
     asked_at = run(tmp, name + "-first", what, tv, script=TO_SNAKE, count=100)[0]
     first = 100 - asked_at["variables"]["vcsromFrameMarks"]
     # A frame shows, and plays, what the frame before it made.
-    script, sounds, game = snake.played(tv, first, 100, crash or count, count - 1)
-    j, shot, _ = run(tmp, name, what, tv, script=TO_SNAKE + script, count=count,
+    script, sounds, pictures, game = snake.played(tv, first, 100, crash or count, count - 1, 25)
+    saved = {frame: os.path.join(tmp, "%s-%d.png" % (name, frame)) for frame in pictures}
+    script += ["%d screenshot %s\n" % at for at in saved.items()]
+    script.sort(key=lambda line: int(line.split()[0]))
+    j, shot, _ = run(tmp, name, what, tv, script=TO_SNAKE + "".join(script), count=count,
                      trace="0015,0017,0019")
     v = j["variables"]
     assert (v["vcsromChoice"], v["vcsromTvStandard"]) == (SNAKE, standard[1]), v
@@ -560,7 +565,11 @@ def snaked(tmp, name, what, standard, crash=None):
     states = ("waiting", "playing", "over")
     assert (states[v["game.state"]], v["game.score"], v["game.length"]) \
         == (game.state, game.score, len(game.body)), (v, vars(game))
-    assert png(shot) == fb_drawn(tmp, name + "-rom", standard, *game.picture()), "not the picture"
+    assert png(shot) == fb_drawn(tmp, name + "-rom", standard, *game.picture()), \
+        "not the picture at the end"
+    wrong = [frame for frame, picture in pictures.items()
+             if png(saved[frame]) != fb_drawn(tmp, name + "-rom", standard, *picture)]
+    assert not wrong, "not the picture, in %d frames from %d" % (len(wrong), wrong[0])
     heard = {}
     with open(os.path.join(tmp, name + ".trace")) as f:
         for line in f:
@@ -593,6 +602,12 @@ def check_pal_speed(standard):
     if standard is PAL:
         return lambda tmp: snaked(tmp, name, PAL_SPEED, PAL)
     return must_fail(lambda tmp: snaked(tmp, name, PAL_SPEED, NTSC), r"'vcsromChoice': 8")
+
+
+def check_hidden_score(standard):
+    """The build whose score goes out for a moment: right at the end."""
+    return must_fail(lambda tmp: snaked(tmp, "hidden-" + standard[0], HIDDEN, standard),
+                     "^not the picture, in ")
 
 
 def check_back_from(demo, script, standard):
@@ -791,6 +806,7 @@ CHECKS = common.CHECKS + [
         ("a crash, ", lambda s: check_snake(s, crash=1300)),
         ("fire held since the menu is no start, ", check_held),
         ("the build that counts PAL's frames, ", check_pal_speed),
+        ("the build that hides the score while it eats, ", check_hidden_score),
         ("SELECT, to the menu, ", lambda s: check_one_up("snake", TO_SNAKE, s)),
         ("the console's SELECT, to the menu, ",
          lambda s: check_one_up("snake", TO_SNAKE, s, "console")),
@@ -847,6 +863,7 @@ FAULTS = [
     ("rp/src/fbdemo.c", "emu/late_copy.c", LATE),
     ("rp/src/commanddemo.c", "emu/counts_twice.c", TWICE),
     ("rp/src/snake.c", "emu/pal_speed.c", PAL_SPEED),
+    ("rp/src/snake.c", "emu/hidden_score.c", HIDDEN),
     ("rp/src/channel.c", "emu/slow_start.c", SLOW_START),
     ("rp/src/main.c", "emu/no_go_word.c", NO_GO),
 ]
