@@ -58,7 +58,7 @@ With a window, and the keyboard as the joystick, the last line is
 
 | You write | It must |
 | --- | --- |
-| `start(rom, image, standard)` | Be there for a banked ROM: copy the other banks and start the switching, as `banksdemo_start()` or `text_start()`. False blinks [error 3](booster.md#the-start-on-the-emul-led) |
+| `start(rom, image, standard)` | Be there for a banked ROM: copy the other banks and start the switching, as `banksdemo_start()` or `text_start()`; or for [a streamed one](text.md#twelve-lines-streamed). False blinks [error 3](booster.md#the-start-on-the-emul-led) |
 | `frame(rom, standard)` | Put in the next frame, in [the time there is](frame.md) |
 | `poll()` | Never block |
 | `command(...)` | Be safe to do twice, and never block: [the command channel](command-channel.md) |

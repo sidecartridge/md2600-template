@@ -3,8 +3,10 @@ emu/crossing_index.c
 emu/hidden_score.c
 emu/late_copy.c
 emu/late_page.c
+emu/late_piece.c
 emu/no_go_word.c
 emu/pal_speed.c
+emu/skipped_piece.c
 emu/slow_page_work.c
 emu/slow_start.c
 emu/stale_setup.c
@@ -30,11 +32,13 @@ rp/src/include/menu.h
 rp/src/include/snake.h
 rp/src/include/textdemo.h
 rp/src/include/textpagedemo.h
+rp/src/include/textstreamdemo.h
 rp/src/inputdemo.c
 rp/src/menu.c
 rp/src/snake.c
 rp/src/textdemo.c
 rp/src/textpagedemo.c
+rp/src/textstreamdemo.c
 target/atari2600/demos.mk
 target/atari2600/src/banksrom.asm
 target/atari2600/src/capturerom.asm

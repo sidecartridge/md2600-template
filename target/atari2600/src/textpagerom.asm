@@ -1,6 +1,6 @@
 ; ---------------------------------------------------------------------------
-; The one-page text's demo: five lines of text the board writes, in a plain
-; 4 KB cartridge. $F000-$FDFF is the page, the 6507 code that draws the text:
+; Text the board writes, in a plain 4 KB cartridge: five lines on one page, or
+; twelve, streamed. $F000-$FDFF is the page, the 6507 code that draws the text:
 ; the board writes it again (rp/src/textpage.c) in every VBLANK, while this
 ; program runs its own code at $FF00, and this program then runs it.
 ;
@@ -9,15 +9,23 @@
 ; so with each page the board leaves at TEXT_SETUP what the players need, and
 ; at TEXT_BACKGROUND the colour behind the text.
 ;
-; The page takes the input windows' and the command channel's places: this
-; program sends nothing, and must not be served with the capture running.
+; With STREAMED=1, twelve lines: more code than the window holds, in six pieces
+; of two lines that this program runs from two regions, A ($F000) and B
+; ($F700), in turn. Each piece jumps to the other region, the last one to
+; TextDone. While it runs one, the board writes the next piece in the other
+; (rp/src/stream.c). It only moves forward: where it was, there is new code.
+;
+; The page, or the regions, take the input windows' and the command channel's
+; places: this program sends nothing, and must not be served with the capture
+; running.
 ;
 ; It hands the console over (handover.inc) and reads the frame mark. The page:
-; docs/text.md. After vcs-rom-emulator's target/atari2600/src/txtrom.asm
-; at commit fb74bc6; the hand-over and the background are not in it. The names
+; docs/text.md. After vcs-rom-emulator's target/atari2600/src/txtrom.asm and
+; txtstream.asm at commit fb74bc6; the hand-over and the background are not in it. The names
 ; txttool.py reads are its own.
 ;
-; Build options (dasm -D...): TV_NTSC=1 for an NTSC frame (PAL otherwise).
+; Build options (dasm -D...): TV_NTSC=1 for an NTSC frame (PAL otherwise);
+; STREAMED=1, above.
 ; ---------------------------------------------------------------------------
 
         processor 6502
@@ -29,9 +37,19 @@
 TV_NTSC = 0
         ENDIF
 
+        IFNCONST STREAMED
+STREAMED = 0
+        ENDIF
+
+        IF STREAMED
+SEGMENT_LINES   = 2
+SEGMENTS        = 6
+TEXT_LINES      = SEGMENT_LINES * SEGMENTS
+        ELSE
 TEXT_LINES      = 5
+        ENDIF
 GAP_LINES       = 2
-TEXT_SCANLINES  = TEXT_LINES * (1 + 12 + 1 + GAP_LINES) ; 80
+TEXT_SCANLINES  = TEXT_LINES * (1 + 12 + 1 + GAP_LINES) ; 80, or 192
 
         IF TV_NTSC
 VBLANK_TIM      = 38            ; 37 lines with the players' 5
@@ -42,9 +60,13 @@ VBLANK_TIM      = 47            ; 45 lines with the players' 5
 VISIBLE_LINES   = 228
 OVERSCAN_TIM    = 42            ; 36 lines: 312 in all
         ENDIF
-EMPTY_LINES     = (VISIBLE_LINES - TEXT_SCANLINES) / 2 ; above, and below
+EMPTY_LINES     = (VISIBLE_LINES - TEXT_SCANLINES) / 2 ; above, and below;
+                                ; none on NTSC with twelve lines
 
 TEXT_CODE       = $F000         ; the board's page, up to the mark page
+REGION_A        = TEXT_CODE     ; or its two regions
+REGION_B        = $F700
+REGION_END      = $FE00
 MARK_FRAME_1    = $FE10         ; the frame mark (markpage.h)
 MARK_FRAME_2    = $FE20
 MARK_FRAME_3    = $FE30
@@ -61,10 +83,17 @@ BORDERS         = %01110000     ; PF0: 12 pixels of black at each side, over
         ds 2                    ; $80-$81: as the other ROMs, unused here
 FRAMES          ds 2            ; $82-$83: frames since the last reset
 
-; --- The board's page: in the image, five empty lines -----------------------------
+; --- The board's code: in the image, empty lines -----------------------------------
+; Of the pieces, the first two: the second is long, to the end of the picture.
         seg code
         org TEXT_CODE
+        IF STREAMED
+        include "streama.inc"
+        org REGION_B
+        include "streamb.inc"
+        ELSE
         include "txtpage.inc"
+        ENDIF
 
 ; --- The mark page: no code --------------------------------------------------------
         org $FE00
@@ -78,10 +107,12 @@ FRAMES          ds 2            ; $82-$83: frames since the last reset
 ; --- The program: back from the page -------------------------------------------------
         org $FF00
 TextDone
+        IF EMPTY_LINES > 0
         ldx #EMPTY_LINES
 .below  sta WSYNC
         dex
         bne .below
+        ENDIF
 
 ; --- Overscan ----------------------------------------------------------------------
         lda #2
@@ -146,11 +177,13 @@ MainLoop
         lda #0
         sta VBLANK
 
-; --- Visible lines: empty, the board's page, empty --------------------------------------
+; --- Visible lines: empty, the board's code, empty --------------------------------------
+        IF EMPTY_LINES > 0
         ldx #EMPTY_LINES
 .above  sta WSYNC
         dex
         bne .above
+        ENDIF
         jmp TEXT_CODE
 
 Reset

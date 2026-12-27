@@ -91,6 +91,8 @@ add_executable(${PROJECT_NAME}
         textdemo.c
         textpage.c
         textpagedemo.c
+        stream.c
+        textstreamdemo.c
         txtgen.c
         fbconv.c
         fb.c
