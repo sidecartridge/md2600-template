@@ -1,5 +1,6 @@
 emu/counts_twice.c
 emu/crossing_index.c
+emu/hidden_score.c
 emu/late_copy.c
 emu/no_go_word.c
 emu/pal_speed.c

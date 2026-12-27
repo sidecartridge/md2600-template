@@ -128,11 +128,12 @@ class Snake:
         return cells, colours
 
 
-def played(tv, first, start, crash, end):
+def played(tv, first, start, crash, end, every):
     """A game from the frame `first` of the run to `end`: started at `start` and,
     from `crash` on, let run into a wall. The script of its joystick, the game
-    after each of the app's frames as its sound, and the game at the end."""
-    game, script, sounds, held = Snake(tv), [], [], None
+    after each of the app's frames as its sound, the picture on the TV in one
+    frame of `every`, by its number, and the game at the end."""
+    game, script, sounds, pictures, held = Snake(tv), [], [], {}, None
     for frame in range(first, end):
         before = held  # the app has a frame's inputs in the next one
         if frame == start:
@@ -145,4 +146,6 @@ def played(tv, first, start, crash, end):
             script.append("%d p0 %s\n" % (frame, held or ""))
         game.frame(before)
         sounds.append(game.sound)
-    return "".join(script), sounds, game
+        if (frame + 1) % every == 0:  # a frame shows what the one before it made
+            pictures[frame + 1] = game.picture()
+    return script, sounds, pictures, game

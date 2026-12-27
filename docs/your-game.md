@@ -159,6 +159,7 @@ make check
    SELECT, the settings, the way back to Booster. A run is of 300 frames; `run()` takes another number as `count`.
    - A line of a script is a frame and what is held from it on: `60 p0 down fire`, and `90 p0` to let go
      ([all of them](https://github.com/sidecartridge/emuMD2600/blob/v1.3.0/docs/GUIDE.md)).
+   - `120 screenshot FILE` saves the picture of frame 120: with it, a check sees the game before its last frame too.
    - A variable of yours, a `static` one too, is in the run's report once `mdfw.ini` lists it, as
      `rp/src/game.c: game.fire`.
 3. **A build that must fail**: a copy of your source with one mistake, in `emu/`, named in `FAULTS`. If it passes, the
