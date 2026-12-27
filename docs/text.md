@@ -28,6 +28,8 @@ The text has a colour for every two lines, on one background. At each side stay 
 - **Do not choose it** for a game: nothing moves but the text, and it takes core 1 and the eight banks.
 - **Five lines are enough**, and core 1 or the banks are wanted for something else: [the text on one
   page](#five-lines-on-one-page).
+- **To learn how a program longer than its window runs**, with no banks: [the streamed
+  text](#twelve-lines-streamed).
 
 ## The demo
 
@@ -179,6 +181,79 @@ console. Here it has not been measured on the board yet.
 touch; `txt_check.py` compares the ROM alone with vcs-rom-emulator's pictures; `paged()` in `tests/emu/app_test.py`
 compares the app's text in both widths and both halves with one made without the app, and declares that each page takes
 those 1.5 ms to write. A build that writes it too late must fail (`emu/late_page.c`).
+
+## Twelve lines, streamed
+
+The twelve lines again, in a plain 4 KB program. Their code is 8 KB, twice what the 2600 sees. So it is cut in six
+pieces of two lines, and the 6507 runs them from two **regions**, A at `$F000` and B at `$F700`, in turn. While it
+runs one piece, the board writes the next where the last one was:
+
+```text
+the frame mark             the board writes piece 0 in A, and piece 1 in B
+the 6507 goes into A       it runs 0; B is ready
+             into B        it runs 1; the board writes 2 in A
+             into A        it runs 2; the board writes 3 in B
+             into B        it runs 3; the board writes 4 in A
+             into A        it runs 4; the board writes 5 in B
+             into B        it runs 5, and goes back to the program
+```
+
+Three watchers of the bus engine tell the board when: one at the start of each region, one at the mark.
+
+- **Do not choose it for text alone**: the banked twelve lines look the same and send [the
+  inputs](input-windows.md); here the regions take their place, `$F800`-`$FDFF`, and only the board's SELECT leaves.
+- **Choose the technique**, `rp/src/include/stream.h`, for a frame of your own code that does not fit 4 KB.
+
+**The demo** is `rp/src/textstreamdemo.c`, "Streamed text" in the menu, demo 10: a text that goes up a line twice a
+second. White lines run in region A, yellow ones in B. The 2600's program is `textpagerom.asm`, built with
+`STREAMED=1`. [The commands above](#the-demo) run it with a 10 in place of the 5.
+
+**For text**, [the interface](#the-interface) is `text.h`'s. Only the entry and the start change, with
+`textstream_firmware.h` and `textstream_ntsc_firmware.h` included:
+
+```c
+{.name = "My text",
+ .rom = {[TV_PAL] = textstream_rom, [TV_NTSC] = textstream_ntsc_rom},
+ .banks = 1,
+ .start = my_start},
+
+bool my_start(RomemulEntry* rom, const uint8_t* image, tv_standard_t standard) {
+  if (!text_startStreamed(rom)) return false;
+  // fill a TextScreen
+  return text_show(&screen);
+}
+```
+
+**For code of your own**, `stream_start(regionB, pieces, write)`: core 1 calls `write(piece)` for each piece, in
+time; `regionB` is a multiple of 4. `streamPage()` in `rp/src/text.c` is the example. `vcsromStream`, over SWD, is `frames`, `pieces`, `entries`,
+`incomplete`, `writeUs`, `writeMaxUs` and `beginMaxUs`.
+
+**The rules**, with [the frame's](frame.md#the-rules):
+
+- **A streamed program only moves forward.** Where the last piece was there is new code: the jump at the end of piece
+  2 goes to `$F700`, where piece 1 was, and what runs is piece 3. A loop stays inside its piece, and what every piece
+  needs goes in the program's own code, at `$FF00`.
+- **The ROM's image has its own pieces 0 and 1**, for the frames before the first `write`: there, piece 1 ends the
+  picture and goes back to the program, not to A.
+- **A piece is written before the one that runs ends.** For the text, two lines: 2.0 ms. The first two are written in
+  VBLANK, as [the text on one page](#five-lines-on-one-page): 2.0 ms on NTSC.
+- **On core 1**, never in the main loop. When the board stops writing in the middle of a frame, the 6507 goes round the
+  two regions and that frame never ends. The main loop does stop: to [hand the console over](hand-over.md) it waits for a read that the
+  program does only between pictures.
+- **`write` is in SRAM** with all that it calls and reads: their names go in the `Makefile`'s `SRAM_ONLY` and `SRAM_DATA`.
+- **No bank switching and no capture** beside it: they want core 1 too. `.sends` stays false.
+- **`text_show()` once a frame at most**: a second call waits for the frame to end.
+
+**What it costs**: `.text` 0.4 KB, `.rodata` 8.6 KB (its two ROMs), `.data` 472 bytes and `.bss` 64, in the release build
+on 2026-12-27, against the same app without it. No more RAM for the pages: they are the banked text's. Its times have not been
+measured on the board yet.
+
+**How it is checked**, in `make check`, for PAL and NTSC: `tests/host/test_stream.c` has the order of the pieces, also with a
+frame cut short, and `test_text.c` where each one goes and jumps; `txt_check.py` compares the first two with
+vcs-rom-emulator's pictures; `streamed()` in `tests/emu/app_test.py` compares the app's text with the banked program's,
+declares 1.5 ms for the first two pieces and for each of the others, and stops the main loop at every frame. Two builds must fail: one that
+writes a piece too late (`emu/late_piece.c`), and one that never writes piece 3 (`emu/skipped_piece.c`), where piece 1 is still
+there and its two lines show again.
 
 ## More
 

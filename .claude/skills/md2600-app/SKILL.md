@@ -146,6 +146,15 @@ it is:
 - [ ] `textpage_write()` once in every call of the entry's `frame`, and nowhere else, with nothing long before it: 1.5 ms
       in all. Twice in a frame, half of each letter never shows; much later, it jams the 6507.
 
+To run a frame longer than 4 KB with no banks (`stream.h`; `docs/text.md`, "Twelve lines, streamed"). For text alone,
+the banked `text.h` is better: it has the inputs.
+
+- [ ] The code goes forward through its two regions: a loop stays inside a piece, and no piece jumps back.
+- [ ] Each piece ends with a jump to the other region, the last one to the program's own code in `$FF00`-`$FFEF`.
+- [ ] A piece runs for longer than the next takes to write: on the board, `vcsromStream.writeMaxUs` says how long.
+- [ ] `write` on core 1, never blocking, in SRAM with all it calls and reads (`SRAM_ONLY`, `SRAM_DATA`).
+- [ ] No `.sends`, no banks. `vcsromStream.incomplete` is 0 in `app_test.py`.
+
 To draw a picture that moves (`docs/framebuffer.md`), no ROM is written either: `fbrom.asm` is served as it is,
 with `.sends` true.
 

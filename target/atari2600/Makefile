@@ -43,6 +43,8 @@ TEXT_HEADER = ../../rp/src/include/text_ntsc_firmware.h
 TEXT_NAME = text_ntsc_rom
 TEXTPAGE_HEADER = ../../rp/src/include/textpage_ntsc_firmware.h
 TEXTPAGE_NAME = textpage_ntsc_rom
+TEXTSTREAM_HEADER = ../../rp/src/include/textstream_ntsc_firmware.h
+TEXTSTREAM_NAME = textstream_ntsc_rom
 FB_HEADER = ../../rp/src/include/fb_ntsc_firmware.h
 FB_NAME = fb_ntsc_rom
 FB_LAYOUT = ../../rp/src/include/fb_ntsc_layout.h
@@ -57,6 +59,8 @@ TEXT_HEADER = ../../rp/src/include/text_firmware.h
 TEXT_NAME = text_rom
 TEXTPAGE_HEADER = ../../rp/src/include/textpage_firmware.h
 TEXTPAGE_NAME = textpage_rom
+TEXTSTREAM_HEADER = ../../rp/src/include/textstream_firmware.h
+TEXTSTREAM_NAME = textstream_rom
 FB_HEADER = ../../rp/src/include/fb_firmware.h
 FB_NAME = fb_rom
 FB_LAYOUT = ../../rp/src/include/fb_layout.h
@@ -87,6 +91,10 @@ TXT_CHECK = python3 ../../tools/dev/txt_check.py --tv $(TV)
 # The text on one page, and the same three with its sample text.
 TEXTPAGEROMS = textpagerom textpagerom-32 textpagerom-32odd textpagerom-12
 TXT_LAYOUT = ../../rp/src/include/txt_layout.h
+
+# The streamed text, and the first two of its pieces with the sample text.
+TEXTSTREAMROMS = textstreamrom textstreamrom-32 textstreamrom-32odd textstreamrom-12
+TEXTSTREAM_LAYOUT = ../../rp/src/include/textstream_layout.h
 FB_CHECK = python3 ../../tools/dev/fb_check.py --tv $(TV)
 TXT_REF = $(1)-$(if $(filter NTSC,$(TV)),ntsc,pal).png
 
@@ -107,6 +115,7 @@ all: $(BDIR)/handrom.bin $(HANDROM_VARIANTS:%=$(BDIR)/handrom-%.bin) \
 		$(HAND_HEADER) \
 		$(TEXTROMS:%=$(BDIR)/%.bin) $(TEXT_HEADER) $(TEXT_LAYOUT) $(TXT_FONT) \
 		$(TEXTPAGEROMS:%=$(BDIR)/%.bin) $(TEXTPAGE_HEADER) $(TXT_LAYOUT) \
+		$(TEXTSTREAMROMS:%=$(BDIR)/%.bin) $(TEXTSTREAM_HEADER) $(TEXTSTREAM_LAYOUT) \
 		$(FBROMS:%=$(BDIR)/%.bin) $(FB_HEADER) $(FB_LAYOUT)
 
 $(BDIR):
@@ -179,8 +188,8 @@ define textpage_rom
 	python3 txttool.py setup $(1) $(2) $(basename $@)/txtsetup.inc
 	$(3) > $(basename $@)/txttool.log
 	$(VCS2600) dasm src/textpagerom.asm $(DASM_INCLUDES) -Isrc -I$(basename $@) \
-		$(TV_FLAGS) -f3 -o$@ -l$(basename $@).lst -s$(basename $@).sym \
-		> $(basename $@).log || { cat $(basename $@).log; exit 1; }
+		$(TV_FLAGS) $(TEXTPAGEROM_FLAGS) -f3 -o$@ -l$(basename $@).lst \
+		-s$(basename $@).sym > $(basename $@).log || { cat $(basename $@).log; exit 1; }
 endef
 
 TEXTPAGEROM_SOURCES = src/textpagerom.asm src/handover.inc txttool.py txtfont.py
@@ -199,6 +208,32 @@ $(TEXTPAGE_HEADER): $(BDIR)/textpagerom.bin firmware.py
 
 $(TXT_LAYOUT): $(BDIR)/textpagerom.bin txttool.py
 	python3 txttool.py layout $(BDIR)/textpagerom.sym $@
+
+# The streamed text: the same program with STREAMED=1.
+# textstream_rom COLUMNS, PARITY
+define textstream_rom
+	$(call textpage_rom,$(1),$(2),python3 txttool.py streampage $(1) $(2) a $(basename $@)/streama.inc && \
+		python3 txttool.py streampage $(1) $(2) b $(basename $@)/streamb.inc)
+endef
+
+$(TEXTSTREAMROMS:%=$(BDIR)/%.bin): TEXTPAGEROM_FLAGS = -DSTREAMED=1
+$(BDIR)/textstreamrom.bin: $(TEXTPAGEROM_SOURCES) | $(BDIR)
+	$(call textpage_rom,32,0,python3 -c "import txttool as t; \
+		[open('$(basename $@)/stream' + 'ab'[k] + '.inc'$(COMMA) 'w').write( \
+		t.inc(t.stream_segment([''] * 12$(COMMA) 0$(COMMA) 32$(COMMA) k$(COMMA) k == 1)$(COMMA) 'empty lines')) \
+		for k in (0$(COMMA) 1)]")
+$(BDIR)/textstreamrom-32.bin: $(TEXTPAGEROM_SOURCES) | $(BDIR)
+	$(call textstream_rom,32,0)
+$(BDIR)/textstreamrom-32odd.bin: $(TEXTPAGEROM_SOURCES) | $(BDIR)
+	$(call textstream_rom,32,1)
+$(BDIR)/textstreamrom-12.bin: $(TEXTPAGEROM_SOURCES) | $(BDIR)
+	$(call textstream_rom,12,0)
+
+$(TEXTSTREAM_HEADER): $(BDIR)/textstreamrom.bin firmware.py
+	python3 firmware.py $< $@ $(TEXTSTREAM_NAME)
+
+$(TEXTSTREAM_LAYOUT): $(BDIR)/textstreamrom.bin txttool.py
+	python3 txttool.py streamlayout $(BDIR)/textstreamrom.sym $@
 
 # The playfield framebuffer (src/fbrom.asm), its header, and its layout for the
 # board: the arrays' offsets, the same for both standards, and the rows, which
@@ -293,6 +328,16 @@ check: all $(BDIR)/handrom-othertimer.bin
 		> $(BDIR)/check-textpagerom-odd.txt
 	grep -q 'FAIL: picture: differs from the reference' $(BDIR)/check-textpagerom-odd.txt \
 		|| { cat $(BDIR)/check-textpagerom-odd.txt; exit 1; }
+	python3 ../../tools/dev/handover_check.py agree $(BDIR)/textstreamrom.sym
+	$(HANDOVER_STAY) --tv $(TV) stay $(BDIR)/textstreamrom.bin
+	python3 ../../tools/dev/markpage_check.py --tv $(TV) check $(BDIR)/textstreamrom.bin
+	$(TXT_CHECK) $(BDIR)/textstreamrom-32.bin $(call TXT_REF,ref/txtstream)
+	$(TXT_CHECK) $(BDIR)/textstreamrom-32odd.bin $(call TXT_REF,ref/txtstream-odd)
+	$(TXT_CHECK) $(BDIR)/textstreamrom-12.bin $(call TXT_REF,ref/txtstream12)
+	! $(TXT_CHECK) $(BDIR)/textstreamrom-32.bin $(call TXT_REF,ref/txtstream-odd) \
+		> $(BDIR)/check-textstreamrom-odd.txt
+	grep -q 'FAIL: picture: differs from the reference' $(BDIR)/check-textstreamrom-odd.txt \
+		|| { cat $(BDIR)/check-textstreamrom-odd.txt; exit 1; }
 	python3 ../../tools/dev/handover_check.py agree $(BDIR)/fbrom.sym
 	$(HANDOVER_STAY) --tv $(TV) stay $(BDIR)/fbrom.bin
 	python3 ../../tools/dev/markpage_check.py --tv $(TV) check $(BDIR)/fbrom.bin

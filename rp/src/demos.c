@@ -36,6 +36,9 @@
 #include "include/textpage_firmware.h"
 #include "include/textpage_ntsc_firmware.h"
 #include "include/textpagedemo.h"
+#include "include/textstream_firmware.h"
+#include "include/textstream_ntsc_firmware.h"
+#include "include/textstreamdemo.h"
 
 static_assert(HAND_ROM_SIZE == ROMEMUL_ROM_SIZE &&
                   HAND_NTSC_ROM_SIZE == ROMEMUL_ROM_SIZE &&
@@ -46,7 +49,9 @@ static_assert(HAND_ROM_SIZE == ROMEMUL_ROM_SIZE &&
                   FB_ROM_SIZE == ROMEMUL_ROM_SIZE &&
                   FB_NTSC_ROM_SIZE == ROMEMUL_ROM_SIZE &&
                   TEXTPAGE_ROM_SIZE == ROMEMUL_ROM_SIZE &&
-                  TEXTPAGE_NTSC_ROM_SIZE == ROMEMUL_ROM_SIZE,
+                  TEXTPAGE_NTSC_ROM_SIZE == ROMEMUL_ROM_SIZE &&
+                  TEXTSTREAM_ROM_SIZE == ROMEMUL_ROM_SIZE &&
+                  TEXTSTREAM_NTSC_ROM_SIZE == ROMEMUL_ROM_SIZE,
               "a ROM must be 4 KB");
 static_assert(BANKS_ROM_SIZE == DEMOS_ROM_MAX &&
                   BANKS_NTSC_ROM_SIZE == DEMOS_ROM_MAX &&
@@ -119,5 +124,11 @@ const Demo demos[] = {
      .rom = {[TV_PAL] = textpage_rom, [TV_NTSC] = textpage_ntsc_rom},
      .banks = 1,
      .frame = textpagedemo_frame},
+    // docs/text.md: its regions are where the inputs would be sent from
+    {.name = "Streamed text",
+     .rom = {[TV_PAL] = textstream_rom, [TV_NTSC] = textstream_ntsc_rom},
+     .banks = 1,
+     .start = textstreamdemo_start,
+     .frame = textstreamdemo_frame},
 };
 const uint32_t demosCount = sizeof(demos) / sizeof(demos[0]);

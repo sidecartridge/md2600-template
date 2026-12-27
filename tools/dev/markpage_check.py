@@ -89,8 +89,10 @@ def names(page: dict, sym: dict) -> list[str]:
         elif name not in sym and (name.startswith("MARK_FRAME_")
                                   or name == "HANDOVER_GO"):
             problems.append(f"the ROM has no {name}")
+    # REGION_END, which txttool.py wants, is where the code before it ends.
     problems += [f"{n} at ${at:04X}: not in markpage.h" for n, at in sym.items()
-                 if at & ~0xFF == 0xF000 | PAGE and n not in asm]
+                 if at & ~0xFF == 0xF000 | PAGE and n not in asm
+                 and (n, at) != ("REGION_END", 0xF000 | PAGE)]
     return problems
 
 

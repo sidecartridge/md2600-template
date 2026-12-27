@@ -5,12 +5,12 @@ standard's ROM, hands the console over and refuses to start as it should.
     make emu-check
 
 builds mdfw.ini's .mdfw and runs it in emuMD2600's Stella with no window, for
-PAL and NTSC, then fourteen builds with one fault each, which must fail:
+PAL and NTSC, then sixteen builds with one fault each, which must fail:
 emu/always_pal.c the NTSC check, emu/blocking_loop.c the frames' one,
 emu/stray_byte.c the capture's, emu/crossing_index.c the inputs',
 emu/bare_reboot.c SELECT's, emu/written_hotspot.c and emu/slow_page_work.c the
 banks', emu/stale_setup.c the text's, emu/late_page.c the one-page text's,
-emu/wrong_entry.c the menu's, emu/late_copy.c the
+emu/late_piece.c and emu/skipped_piece.c the streamed text's, emu/wrong_entry.c the menu's, emu/late_copy.c the
 framebuffer's, emu/counts_twice.c the command channel's, emu/pal_speed.c and
 emu/hidden_score.c Snake's. One more,
 emu/slow_start.c, must pass. Exit 0 when every check passes. A pass says nothing
@@ -50,10 +50,14 @@ SLOW_START = os.path.join(OUT, "slow-start.mdfw")
 HIDDEN = os.path.join(OUT, "hidden-score.mdfw")
 NO_GO = os.path.join(OUT, "no-go-word.mdfw")
 LATE_PAGE = os.path.join(OUT, "late-page.mdfw")
+LATE_PIECE = os.path.join(OUT, "late-piece.mdfw")
+SKIPPED_PIECE = os.path.join(OUT, "skipped-piece.mdfw")
 # The menu's list (demos.c, menu.c), and its colours, as the text's below.
 DEMOS = ["The hand-over", "The capture", "The input windows", "Bank switching", "Text",
-         "The framebuffer", "The command channel", "Snake", "Text on one page"]
-MENU, HAND, CAPTURE, INPUT, BANKED, TEXT, FRAMEBUFFER, COMMANDS, SNAKE, PAGED = range(10)
+         "The framebuffer", "The command channel", "Snake", "Text on one page",
+         "Streamed text"]
+MENU, HAND, CAPTURE, INPUT, BANKED, TEXT, FRAMEBUFFER, COMMANDS, SNAKE, PAGED, STREAMED = \
+    range(11)
 MENU_ROWS = 8  # of a page
 MENU_COLOURS = {"pal": bytes.fromhex("2c0e 0e0e 0e9c d0"),
                 "ntsc": bytes.fromhex("1c0e 0e0e 0eac 80")}
@@ -111,6 +115,21 @@ PAGE_TEXTS = {
     12: ["12 COLUMNS", "Frame %d", "Second %d", "In %d us", "SELECT: up"],
 }
 PAGE_US = 1500
+TO_STREAM = "60 set vcsromNextChoice 10\n60 set vcsromHandoverAsk 1\n"
+# textstreamdemo.c's text, which goes up a line twice a second; the colours of
+# its two regions, then the background; and how long these runs declare that a
+# piece's writing takes: under two lines of text, 2.04 ms, and the time from the
+# mark that PAGE_US is.
+STORY = ["A PROGRAM LONGER THAN ITS WINDOW", "The 2600 sees 4 KB. These twelve",
+         "lines are 8 KB of its code.", "", "So the board cuts them in pieces",
+         "of two lines, and has two places", "for them. While the 2600 runs",
+         "one piece, the board writes the", "next where the last one was.", "",
+         "The colours are the places: one", "for the first, one for the other", "",
+         "The rule: never jump back. What", "was there is gone, and there is",
+         "new code in its place.", "", "The board's SELECT: one level up", "", ""]
+STREAM_COLOURS = {"pal": bytes.fromhex("0e2c 0e2c 0e2c d0"),
+                  "ntsc": bytes.fromhex("0e1c 0e1c 0e1c 80")}
+PIECES = 6
 # commanddemo.c's text and its colours, the counts' (lines 6 and 7) when they
 # agree and when not; what the demo answers to hello (emu/shims/build_id.h).
 COMMAND_TEXT = ["THE COMMAND CHANNEL", "The 2600 asks, the board answers",
@@ -459,6 +478,56 @@ def check_late_page(standard):
     return must_fail(lambda tmp: paged(tmp, "late-page-" + standard[0], LATE_PAGE, standard, 250,
                                        32),
                      r"^status 12, not 0:[\s\S]*the 6507 read \$F\w+ and \$F\w+ while core 0 was")
+
+
+def streamed(tmp, name, what, standard, count, blocked=False, again=False):
+    """The streamed text, reached by the hand-over: every piece of every frame
+    written before the 6507 runs it, or the run ends, and the text on the TV, as
+    the banked program shows it. With `blocked`, the main loop stops for longer
+    than a frame at each one, and the text stays as it was first. With `again`,
+    lines 3 and 4 in place of 7 and 8."""
+    j, shot, _ = run(tmp, name, what, standard[0], "time=1", "time.work=%d" % PAGE_US,
+                     script=TO_STREAM, count=count)
+    v = j["variables"]
+    assert (v["vcsromChoice"], v["vcsromTvStandard"]) == (STREAMED, standard[1]), v
+    sent = j["ram"][2] | j["ram"][3] << 8
+    if blocked:
+        assert v["vcsromFramesMissed"] > sent - 10, v
+    else:
+        frames(j, standard, least=150)
+    # The run ends in VBLANK, or in the frame that it shows.
+    assert (v["vcsromStream.frames"], v["vcsromStream.incomplete"], v["vcsromText.refused"]) \
+        == (sent, 0, 0), (v, sent)
+    assert v["vcsromStream.pieces"] == v["vcsromStream.entries"] == PIECES * sent, (v, sent)
+    assert set(j["lines"][-100:]) == {standard[2]}, j["lines"]
+    step = 0 if blocked else (sent - 1) * 2 // {"pal": 50, "ntsc": 60}[standard[0]]
+    lines = [STORY[(step + i) % len(STORY)] for i in range(12)]
+    if again:
+        lines[6:8] = lines[2:4]
+    assert png(shot) == written(tmp, name + "-rom", standard[0], standard, 32, lines,
+                                STREAM_COLOURS[standard[0]], drawn_last(j))[1], "not the text"
+    around(tmp, name + "-plain", standard, shot)
+
+
+def check_stream(count, standard, blocked=False):
+    return lambda tmp: streamed(tmp, "stream-%s-%d%s" % (standard[0], count, "b" * blocked),
+                                BLOCKING if blocked else APP, standard, count, blocked=blocked)
+
+
+def check_late_piece(standard):
+    """The build that writes a piece when the 6507 is back in its region."""
+    return must_fail(lambda tmp: streamed(tmp, "late-piece-" + standard[0], LATE_PIECE, standard,
+                                          300),
+                     r"^status 12, not 0:[\s\S]*the 6507 read \$F\w+ and \$F\w+ while core 1 was")
+
+
+def check_skipped_piece(standard):
+    """The build that never writes a piece: the one before it there, again."""
+    def check(tmp):
+        name = "skipped-piece-" + standard[0]
+        must_fail(lambda t: streamed(t, name, SKIPPED_PIECE, standard, 300), "^not the text$")(tmp)
+        streamed(tmp, name + "-again", SKIPPED_PIECE, standard, 300, again=True)
+    return check
 
 
 def bounce(n, span):
@@ -837,6 +906,18 @@ CHECKS = common.CHECKS + [
         ("SELECT, to the menu, ", lambda s: check_one_up("page", TO_PAGE, s)),
         ("back to Booster, ", lambda s: check_back_from("page", TO_PAGE, s)))
 ] + [
+    ("the streamed text: " + what + standard[0].upper(), check(standard))
+    for standard in (PAL, NTSC)
+    for what, check in (
+        ("a frame, ", lambda s: check_stream(300, s)),
+        ("the next, ", lambda s: check_stream(301, s)),
+        ("with the main loop stopped at every frame, ",
+         lambda s: check_stream(290, s, blocked=True)),
+        ("the build that writes a piece too late, ", check_late_piece),
+        ("the build that never writes a piece, ", check_skipped_piece),
+        ("SELECT, to the menu, ", lambda s: check_one_up("stream", TO_STREAM, s)),
+        ("back to Booster, ", lambda s: check_back_from("stream", TO_STREAM, s)))
+] + [
     ("the framebuffer: " + what + standard[0].upper(), check(standard))
     for standard in (PAL, NTSC)
     for what, check in (
@@ -927,6 +1008,8 @@ FAULTS = [
     ("rp/src/channel.c", "emu/slow_start.c", SLOW_START),
     ("rp/src/main.c", "emu/no_go_word.c", NO_GO),
     ("rp/src/textpagedemo.c", "emu/late_page.c", LATE_PAGE),
+    ("rp/src/text.c", "emu/late_piece.c", LATE_PIECE),
+    ("rp/src/text.c", "emu/skipped_piece.c", SKIPPED_PIECE),
 ]
 
 if __name__ == "__main__":

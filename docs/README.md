@@ -28,7 +28,7 @@ RP2350B, launched by Booster. These pages say how to set up, build, flash and ch
 - [The menu](menu.md): many programs in one app, each an entry in a table; how to add yours, and how to
   start your app from this one.
 - [Text](text.md): twelve lines of 32 or 12 columns, which stay on the TV while the app is busy, or
-  five on a plain 4 KB cartridge; their demos.
+  five on a plain 4 KB cartridge; and a program longer than its window, streamed; their demos.
 - [The framebuffer](framebuffer.md): a picture of 40 cells by 113 rows, drawn in C, a new one every
   frame, with its sound; its demo.
 - [A game the board runs](games.md): Snake: speeds, sounds, a start and an end, and a game that a test plays.
