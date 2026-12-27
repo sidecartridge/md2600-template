@@ -39,10 +39,10 @@ the UF2 and the descriptor in `dist/`; `make deploy` sends the DEV APP's build t
 Fi. It keeps the `vcsrom*` names the tools taken from vcs-rom-emulator read. `target/atari2600`
 holds the 2600 programs, the hand-over test ROM and the demos', checked on Stella for PAL and
 NTSC; their headers are in `rp/src/include`. `mdfw.ini`, `emu/` and `tests/emu` run the app itself
-on emuMD2600 (a submodule pinned to v1.3.1), with no board. A menu and ten demos: the
+on emuMD2600 (a submodule pinned to v1.3.1), with no board. A menu and eleven demos: the
 hand-over, the capture, the input windows, the bank switching, the text, the framebuffer, the
-command channel, Snake, a whole game, the text on one page and the streamed text. `examples/hello` takes them out and
-leaves a small game with its checks.
+command channel, Snake, a whole game, the text on one page, the streamed text and the bitmap. `examples/hello` takes
+them out and leaves a small game with its checks.
 
 ## Building and checking
 
@@ -92,6 +92,9 @@ leaves a small game with its checks.
   frame, 1.5 ms at most: the 6507 runs it.
 - **Streaming** (`stream.h`, `docs/text.md`): a frame of more than 4 KB of code, in pieces that core 1 writes ahead of the
   6507, never the main loop, which stops at the hand-over. The program only moves forward. No banks, no capture.
+- **The bitmap** (`docs/bitmap.md`): `bitmap_show()` writes a picture's code on core 0, core 1 streams it: 1.5 ms a piece.
+  Columns 88, 104 and 120 never show. `bmpcode.c` and `bmpcode.py` write the same bytes: both change at their source.
+  Text and bitmap share their two sets between the cores by `setswap.h`.
 - **The framebuffer** (`docs/framebuffer.md`): the app draws in `fbPicture` and calls `fb_show()`; `fb_copy()` first thing
   when `frame_poll()` says yes, never later: the screen tears. `fbrom.asm` serves any picture; its layout
   header comes from its symbols.

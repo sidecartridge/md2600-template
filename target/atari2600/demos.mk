@@ -1,6 +1,6 @@
 # The ROMs that only the template's demos use: the capture's, the input windows',
 # the bank switching's and the command channel's, for the standard that
-# Makefile, which includes this, was asked for. A ROM of yours is written as one
+# Makefile, which includes this, was asked for; and the bitmap's picture. A ROM of yours is written as one
 # of these: its name, the rule that assembles it, its header and its checks.
 
 SUFFIX = $(if $(filter NTSC,$(TV)),_ntsc)
@@ -8,11 +8,12 @@ CAPTURE_HEADER = ../../rp/src/include/capture$(SUFFIX)_firmware.h
 INPUT_HEADER = ../../rp/src/include/input$(SUFFIX)_firmware.h
 BANKS_HEADER = ../../rp/src/include/banks$(SUFFIX)_firmware.h
 COMMAND_HEADER = ../../rp/src/include/command$(SUFFIX)_firmware.h
+LANDSCAPE = ../../rp/src/include/landscape.h
 
 all: $(BDIR)/capturerom.bin $(CAPTURE_HEADER) \
 	$(BDIR)/inputrom.bin $(BDIR)/inputrom-cross.bin $(INPUT_HEADER) \
 	$(BDIR)/banksrom.bin $(BANKS_HEADER) \
-	$(BDIR)/commandrom.bin $(COMMAND_HEADER)
+	$(BDIR)/commandrom.bin $(COMMAND_HEADER) $(LANDSCAPE)
 
 # The capture's demo (src/capturerom.asm), and its header.
 $(BDIR)/capturerom.bin: src/capturerom.asm src/handover.inc | $(BDIR)
@@ -51,6 +52,10 @@ $(BDIR)/commandrom.bin: $(TEXTROM_SOURCES) src/command.inc src/commanddemo.inc |
 
 $(COMMAND_HEADER): $(BDIR)/commandrom.bin firmware.py
 	python3 firmware.py $< $@ command$(SUFFIX)_rom
+
+# The bitmap's demo: its picture, for both standards.
+$(LANDSCAPE): landscape.png ../../tools/dev/picture.py bmpcode.py
+	python3 ../../tools/dev/picture.py convert landscape.png $@
 
 .PHONY: check-demos
 check: check-demos

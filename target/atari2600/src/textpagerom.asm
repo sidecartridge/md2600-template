@@ -1,6 +1,6 @@
 ; ---------------------------------------------------------------------------
 ; Text the board writes, in a plain 4 KB cartridge: five lines on one page, or
-; twelve, streamed. $F000-$FDFF is the page, the 6507 code that draws the text:
+; twelve, streamed; or a picture, streamed. $F000-$FDFF is the page, the 6507 code that draws the text:
 ; the board writes it again (rp/src/textpage.c) in every VBLANK, while this
 ; program runs its own code at $FF00, and this program then runs it.
 ;
@@ -15,6 +15,10 @@
 ; TextDone. While it runs one, the board writes the next piece in the other
 ; (rp/src/stream.c). It only moves forward: where it was, there is new code.
 ;
+; With BITMAP=1 too, the pieces draw a picture 128 pixels wide in place of the
+; text: a line of 32 columns a row (rp/src/bmpcode.c), after a line of its own,
+; and one that clears the players. The page: docs/bitmap.md.
+;
 ; The page, or the regions, take the input windows' and the command channel's
 ; places: this program sends nothing, and must not be served with the capture
 ; running.
@@ -25,7 +29,7 @@
 ; txttool.py reads are its own.
 ;
 ; Build options (dasm -D...): TV_NTSC=1 for an NTSC frame (PAL otherwise);
-; STREAMED=1, above.
+; STREAMED=1, and BITMAP=1 with it, above.
 ; ---------------------------------------------------------------------------
 
         processor 6502
@@ -41,6 +45,10 @@ TV_NTSC = 0
 STREAMED = 0
         ENDIF
 
+        IFNCONST BITMAP
+BITMAP = 0
+        ENDIF
+
         IF STREAMED
 SEGMENT_LINES   = 2
 SEGMENTS        = 6
@@ -49,7 +57,17 @@ TEXT_LINES      = SEGMENT_LINES * SEGMENTS
 TEXT_LINES      = 5
         ENDIF
 GAP_LINES       = 2
+        IF BITMAP
+          IF TV_NTSC
+BITMAP_ROWS     = 190           ; NTSC's 192 visible lines less those two
+          ELSE
+BITMAP_ROWS     = 192
+          ENDIF
+BITMAP_SEGMENT_ROWS = 24        ; bmpcode.py's: rows a piece
+TEXT_SCANLINES  = 1 + BITMAP_ROWS + 1
+        ELSE
 TEXT_SCANLINES  = TEXT_LINES * (1 + 12 + 1 + GAP_LINES) ; 80, or 192
+        ENDIF
 
         IF TV_NTSC
 VBLANK_TIM      = 38            ; 37 lines with the players' 5
@@ -61,7 +79,7 @@ VISIBLE_LINES   = 228
 OVERSCAN_TIM    = 42            ; 36 lines: 312 in all
         ENDIF
 EMPTY_LINES     = (VISIBLE_LINES - TEXT_SCANLINES) / 2 ; above, and below;
-                                ; none on NTSC with twelve lines
+                                ; none on NTSC with twelve lines or a picture
 
 TEXT_CODE       = $F000         ; the board's page, up to the mark page
 REGION_A        = TEXT_CODE     ; or its two regions

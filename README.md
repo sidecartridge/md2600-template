@@ -41,6 +41,7 @@ It takes the demos out and leaves a game of 130 lines in their place, with its c
 | `text.h` | Twelve lines of text, which stay while the app is busy | [Text](docs/text.md) |
 | `textpage.h` | Five lines of text, with no banks and no second core | [Text on one page](docs/text.md#five-lines-on-one-page) |
 | `stream.h` | A frame of more code than the 2600 sees at once, written ahead of it | [Streamed text](docs/text.md#twelve-lines-streamed) |
+| `bitmap.h` | A picture 128 pixels across, drawn by the app or from a PNG | [The bitmap](docs/bitmap.md) |
 | `input.h` | The joysticks, the fire buttons and the console's switches | [The input windows](docs/input-windows.md) |
 | `demos.h` | Many programs in one app, and the way from one to another | [The menu](docs/menu.md) |
 | `commands.h` | Commands of your own from the 2600 to the board, and their answers | [The command channel](docs/command-channel.md) |

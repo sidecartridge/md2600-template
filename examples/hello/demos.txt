@@ -1,6 +1,7 @@
 emu/counts_twice.c
 emu/crossing_index.c
 emu/hidden_score.c
+emu/late_bitmap.c
 emu/late_copy.c
 emu/late_page.c
 emu/late_piece.c
@@ -11,14 +12,17 @@ emu/slow_page_work.c
 emu/slow_start.c
 emu/stale_setup.c
 emu/stray_byte.c
+emu/swapped_groups.c
 emu/written_hotspot.c
 emu/wrong_entry.c
 rp/src/banksdemo.c
+rp/src/bitmapdemo.c
 rp/src/commanddemo.c
 rp/src/fbdemo.c
 rp/src/include/banks_firmware.h
 rp/src/include/banks_ntsc_firmware.h
 rp/src/include/banksdemo.h
+rp/src/include/bitmapdemo.h
 rp/src/include/capture_firmware.h
 rp/src/include/capture_ntsc_firmware.h
 rp/src/include/command_firmware.h
@@ -28,6 +32,7 @@ rp/src/include/fbdemo.h
 rp/src/include/input_firmware.h
 rp/src/include/input_ntsc_firmware.h
 rp/src/include/inputdemo.h
+rp/src/include/landscape.h
 rp/src/include/menu.h
 rp/src/include/snake.h
 rp/src/include/textdemo.h
@@ -40,6 +45,7 @@ rp/src/textdemo.c
 rp/src/textpagedemo.c
 rp/src/textstreamdemo.c
 target/atari2600/demos.mk
+target/atari2600/landscape.png
 target/atari2600/src/banksrom.asm
 target/atari2600/src/capturerom.asm
 target/atari2600/src/commanddemo.inc

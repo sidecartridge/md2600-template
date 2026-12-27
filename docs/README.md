@@ -29,6 +29,8 @@ RP2350B, launched by Booster. These pages say how to set up, build, flash and ch
   start your app from this one.
 - [Text](text.md): twelve lines of 32 or 12 columns, which stay on the TV while the app is busy, or
   five on a plain 4 KB cartridge; and a program longer than its window, streamed; their demos.
+- [The bitmap](bitmap.md): a picture 128 pixels across, steady at 96 rows or 192 over two frames; one from a PNG
+  of your own, and the three columns that never show; its demo.
 - [The framebuffer](framebuffer.md): a picture of 40 cells by 113 rows, drawn in C, a new one every
   frame, with its sound; its demo.
 - [A game the board runs](games.md): Snake: speeds, sounds, a start and an end, and a game that a test plays.

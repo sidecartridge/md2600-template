@@ -38,7 +38,7 @@ examples/hello/apply.sh > /dev/null
 git add -A
 # What only a demo used is in demos.txt too, or it would stay in every app. The
 # text, the list's joystick and the hand-over's ROM stay for the app to use.
-KEPT='/(text|textpage|stream|joystick|(text|textpage|textstream|hand)(_ntsc)?_firmware)\.h$'
+KEPT='/(text|textpage|stream|bitmap|bmpcode|setswap|joystick|(text|textpage|textstream|bitmap|hand)(_ntsc)?_firmware)\.h$'
 left=$(for f in emu/*.c; do
     git grep -q "$f" -- tests/emu mdfw.ini || echo "$f"
 done

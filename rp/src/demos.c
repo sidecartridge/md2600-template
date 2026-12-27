@@ -15,6 +15,9 @@
 #include "include/banks_firmware.h"
 #include "include/banks_ntsc_firmware.h"
 #include "include/banksdemo.h"
+#include "include/bitmap_firmware.h"
+#include "include/bitmap_ntsc_firmware.h"
+#include "include/bitmapdemo.h"
 #include "include/capture_firmware.h"
 #include "include/capture_ntsc_firmware.h"
 #include "include/command_firmware.h"
@@ -51,7 +54,9 @@ static_assert(HAND_ROM_SIZE == ROMEMUL_ROM_SIZE &&
                   TEXTPAGE_ROM_SIZE == ROMEMUL_ROM_SIZE &&
                   TEXTPAGE_NTSC_ROM_SIZE == ROMEMUL_ROM_SIZE &&
                   TEXTSTREAM_ROM_SIZE == ROMEMUL_ROM_SIZE &&
-                  TEXTSTREAM_NTSC_ROM_SIZE == ROMEMUL_ROM_SIZE,
+                  TEXTSTREAM_NTSC_ROM_SIZE == ROMEMUL_ROM_SIZE &&
+                  BITMAP_ROM_SIZE == ROMEMUL_ROM_SIZE &&
+                  BITMAP_NTSC_ROM_SIZE == ROMEMUL_ROM_SIZE,
               "a ROM must be 4 KB");
 static_assert(BANKS_ROM_SIZE == DEMOS_ROM_MAX &&
                   BANKS_NTSC_ROM_SIZE == DEMOS_ROM_MAX &&
@@ -130,5 +135,11 @@ const Demo demos[] = {
      .banks = 1,
      .start = textstreamdemo_start,
      .frame = textstreamdemo_frame},
+    // docs/bitmap.md: the same regions
+    {.name = "The bitmap",
+     .rom = {[TV_PAL] = bitmap_rom, [TV_NTSC] = bitmap_ntsc_rom},
+     .banks = 1,
+     .start = bitmapdemo_start,
+     .frame = bitmapdemo_frame},
 };
 const uint32_t demosCount = sizeof(demos) / sizeof(demos[0]);

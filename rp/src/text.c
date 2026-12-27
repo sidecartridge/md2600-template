@@ -16,9 +16,9 @@
 #include <assert.h>
 #include <string.h>
 
-#include "hardware/sync.h"
 #include "include/banks.h"
 #include "include/markpage.h"
+#include "include/setswap.h"
 #include "include/stream.h"
 #include "include/text_layout.h"
 #include "include/textstream_layout.h"
@@ -29,10 +29,6 @@
 #define VARIANTS 2U
 #define PAGE_BYTES (TXT_CODE_END_OFFSET - TXT_CODE_OFFSET)
 #define PAGE_LINES 2
-#define WORD 4U
-#define SETS 2U
-#define NO_SET UINT32_MAX
-#define STOPPED_US 50000U  // two frames and a half of PAL
 
 static_assert(TXT_LINES == TEXT_LINES && TXT_PAGE_BANKS == TEXT_COLOURS &&
                   TEXT_COLOURS * PAGE_LINES == TEXT_LINES,
@@ -52,75 +48,48 @@ typedef struct {
 
 volatile TextStats vcsromText;
 
-static PageSet __uninitialized_ram(sets)[SETS] __attribute__((aligned(WORD)));
+static PageSet __uninitialized_ram(sets)[SETSWAP_SETS]
+    __attribute__((aligned(4)));
 static RomemulEntry* served;
 // Where each page jumps when it ends: the next bank's, or the other region's.
 static uint16_t pageEnds[TXT_PAGE_BANKS];
-// The set to show, core 0's word; and the one being copied, core 1's.
-static volatile uint32_t published = NO_SET;
-static volatile uint32_t copying = NO_SET;
-
-static __force_inline void copyWords(volatile uint32_t* dest,
-                                     const volatile uint32_t* from,
-                                     uint32_t bytes) {
-  for (uint32_t i = 0; i < (bytes + WORD - 1U) / WORD; i++) dest[i] = from[i];
-}
-
-// Core 1's: the set to show, NO_SET before the first, and core 0 kept away
-// from it until `copying` says no other.
-static __force_inline uint32_t takeSet(void) {
-  // Say which set, then look again: core 0 may have published the other one
-  // meanwhile, and be writing this.
-  uint32_t set = NO_SET;
-  do {
-    set = published;
-    if (set == NO_SET) break;
-    copying = set;
-    __dmb();
-  } while (published != set);
-  return set;
-}
+static SetSwap swap = SETSWAP_INIT;
 
 // The page work: core 1 runs it at the end of each picture. In SRAM with all
 // it reads.
 static void __no_inline_not_in_flash_func(copyPages)(void) {
-  const uint32_t set = takeSet();
-  if (set == NO_SET) return;
+  const uint32_t set = setswap_take(&swap);
+  if (set == SETSWAP_NONE) return;
   const PageSet* from = &sets[set];
   const uint32_t variant = vcsromText.copies % VARIANTS;
   for (uint32_t k = 0; k < TXT_PAGE_BANKS; k++) {
-    copyWords((volatile uint32_t*)&served[((k + 1U) * ROMEMUL_ROM_SIZE) +
-                                          TXT_CODE_OFFSET],
-              (const volatile uint32_t*)from->pages[variant][k],
-              from->bytes[k]);
+    setswap_copy(&served[((k + 1U) * ROMEMUL_ROM_SIZE) + TXT_CODE_OFFSET],
+                 from->pages[variant][k], from->bytes[k]);
   }
-  copyWords((volatile uint32_t*)&served[TXT_SETUP_OFFSET],
-            (const volatile uint32_t*)from->setup[variant], TXT_SETUP_BYTES);
+  setswap_copy(&served[TXT_SETUP_OFFSET], from->setup[variant],
+               TXT_SETUP_BYTES);
   served[MARKPAGE_TEXT_BACKGROUND] = (RomemulEntry)from->background;
   vcsromText.copies++;
-  __dmb();
-  copying = NO_SET;
+  setswap_release(&swap);
 }
 
 // stream.h's: core 1 puts in one page of the frame, and with the first what
 // the program reads before it runs any. In SRAM with all it reads.
 static bool __no_inline_not_in_flash_func(streamPage)(uint32_t piece) {
-  if (piece == 0U && takeSet() == NO_SET) return false;
-  const PageSet* from = &sets[copying];
+  if (piece == 0U && setswap_take(&swap) == SETSWAP_NONE) return false;
+  const PageSet* from = &sets[swap.taken];
   const uint32_t variant = vcsromText.copies % VARIANTS;
   if (piece == 0U) {
-    copyWords((volatile uint32_t*)&served[TXT_SETUP_OFFSET],
-              (const volatile uint32_t*)from->setup[variant], TXT_SETUP_BYTES);
+    setswap_copy(&served[TXT_SETUP_OFFSET], from->setup[variant],
+                 TXT_SETUP_BYTES);
     served[MARKPAGE_TEXT_BACKGROUND] = (RomemulEntry)from->background;
   }
-  copyWords((volatile uint32_t*)&served[piece % 2U == 0U ? TXT_REGION_A_OFFSET
-                                                         : TXT_REGION_B_OFFSET],
-            (const volatile uint32_t*)from->pages[variant][piece],
-            from->bytes[piece]);
+  setswap_copy(
+      &served[piece % 2U == 0U ? TXT_REGION_A_OFFSET : TXT_REGION_B_OFFSET],
+      from->pages[variant][piece], from->bytes[piece]);
   if (piece == TXT_SEGMENTS - 1U) {
     vcsromText.copies++;
-    __dmb();
-    copying = NO_SET;
+    setswap_release(&swap);
   }
   return true;
 }
@@ -152,20 +121,14 @@ static bool writeSet(PageSet* set, const TextScreen* screen) {
 
 bool text_show(const TextScreen* screen) {
   const uint32_t start = time_us_32();
-  const uint32_t set = published == 0U ? 1U : 0U;
-  // When the last screen was shown just now: at most the copy of a frame, or
-  // with the streamed text a whole frame. A 6507 that stopped in the middle of
-  // one runs none of it.
-  while (copying == set && time_us_32() - start < STOPPED_US) {
-    tight_loop_contents();
-  }
+  // It waits when the last screen was shown just now: at most the copy of a
+  // frame, or with the streamed text a whole frame.
+  const uint32_t set = setswap_free(&swap);
   if (!writeSet(&sets[set], screen)) {
     vcsromText.refused++;
     return false;
   }
-  __dmb();
-  published = set;
-  __dmb();
+  setswap_publish(&swap, set);
   const uint32_t took = time_us_32() - start;
   vcsromText.buildUs = took;
   if (took > vcsromText.buildMaxUs) vcsromText.buildMaxUs = took;
