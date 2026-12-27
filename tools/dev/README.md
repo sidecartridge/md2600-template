@@ -74,7 +74,7 @@ console) and what it runs before using the probe or the UART.
   atari2600-toolkit-docker at version 1.0.0 (`target/atari2600/Makefile` pins it through
   `VCS2600_IMAGE_TAG`); a host C compiler, `cc`.
 - For the 2600 programs' checks and the app's: emuMD2600, its submodule, `emu/emumd2600`, what
-  [its README](https://github.com/sidecartridge/emuMD2600/blob/v1.3.0/README.md#1-install-what-it-needs)
+  [its README](https://github.com/sidecartridge/emuMD2600/blob/v1.3.1/README.md#1-install-what-it-needs)
   installs (on a Mac, `brew install sdl2 libpng pkg-config`), and its Stella, built once for the
   computer in some minutes: `emu/emumd2600/tools/mdfw stella`.
 
@@ -250,7 +250,7 @@ start, the board's buttons, and the builds that must fail (`emu/always_pal.c`,
 `emu/written_hotspot.c`, `emu/slow_page_work.c`). A variable listed in `mdfw.ini` is in a
 run's report, and a script sets it (`--script`), as `swd.py word NAME --set` does on the board. The
 options, the scripts and the films are in
-[emuMD2600's guide](https://github.com/sidecartridge/emuMD2600/blob/v1.3.0/docs/GUIDE.md). A run
+[emuMD2600's guide](https://github.com/sidecartridge/emuMD2600/blob/v1.3.1/docs/GUIDE.md). A run
 says nothing about time ([what each level shows](../../docs/verification.md#the-levels)).
 
 ## Lint, measurements and the documents
