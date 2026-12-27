@@ -26,6 +26,8 @@ The text has a colour for every two lines, on one background. At each side stay 
 
 - **Choose it** for a menu, a status or a form, and for any screen shown while the app waits.
 - **Do not choose it** for a game: nothing moves but the text, and it takes core 1 and the eight banks.
+- **Five lines are enough**, and core 1 or the banks are wanted for something else: [the text on one
+  page](#five-lines-on-one-page).
 
 ## The demo
 
@@ -120,6 +122,65 @@ All in `make check`, for PAL and NTSC:
 
 **On the board**, in a PAL console on 2026-12-25: a new text every second with the two cores running, no page refused, no
 copy late and no frame missed.
+
+## Five lines on one page
+
+The same letters and widths with no bank switching: a plain 4 KB program, and core 0 alone. The board writes
+the one page of code in place, under the program, and does it again in every frame.
+
+| | Twelve lines, `text.h` | Five lines, `textpage.h` |
+| --- | --- | --- |
+| The ROM | 32 KB, eight banks | 4 KB |
+| Core 1 | Taken | Free |
+| The app writes | When the text changes | In every frame, first thing |
+| While the main loop is stopped | The text stays, whole | It stays; in 32 columns, half of each letter |
+| The joysticks and the console's switches | Sent, as [the inputs](input-windows.md) | Not sent: the page takes their place, `$F800`-`$FDFF` |
+| Colours | One for every two lines | One |
+| The way out | SELECT, the board's or the console's | The board's SELECT only |
+
+**The demo** is `target/atari2600/src/textpagerom.asm` and `rp/src/textpagedemo.c`, "Text on one page" in the menu,
+demo 9: a count of frames and one of seconds, in 32 columns, then in 12. [The commands above](#the-demo) run it with a
+9 in place of the 5.
+
+**The interface**, `rp/src/include/textpage.h`, is one function. [The entry](menu.md#the-interface), with
+`textpage_firmware.h` and `textpage_ntsc_firmware.h` included, and its `frame`:
+
+```c
+{.name = "My text",
+ .rom = {[TV_PAL] = textpage_rom, [TV_NTSC] = textpage_ntsc_rom},
+ .banks = 1,
+ .frame = my_frame},
+
+void my_frame(RomemulEntry* rom, tv_standard_t standard) {
+  const TextPage page = {.lines = {"Hello"}, .colour = 0x0E, .columns = 32};
+  textpage_write(rom, &page);
+}
+```
+
+It takes the lines as `text_show()` does, and returns false, with nothing written, when `columns` is neither 32
+nor 12. `vcsromTextPage`, over SWD, is `written`, `refused`, `writeUs` and `writeMaxUs`.
+
+**The rules**, with [the frame's](frame.md#the-rules):
+
+- **Only when `frame_poll()` has just said yes**, as an entry's `frame` is called, before anything longer. The 6507
+  runs this page: one half written jams it, and only a power cycle brings it back.
+- **Once in every frame**, also when the text is the same: each call writes the other half of the letters, so with two
+  calls a frame, one half never shows.
+- **1.5 ms at most on NTSC**, from the yes to the last byte, with what the app does before the call. The program
+  reads the background and the players' places 2.0 ms after its mark, which may have waited 0.5; later than that, a
+  frame shows letters out of place. It runs the page from 5.9 ms on, 7.6 on PAL: later than that, it can jam.
+- **`.sends` stays false.** The board would take the page's own code for the 2600's reads.
+
+**What it costs**: `.text` 424 bytes, `.rodata` 8,432 (its two ROMs) and `.bss` 20, in the release build on
+2026-12-27, against the same app without it. A page took 325 µs at most in vcs-rom-emulator's firmware, on a PAL
+console. Here it has not been measured on the board yet.
+
+**How it is checked**, in `make check`, for PAL and NTSC: `tests/host/test_textpage.c` has odd input, and what no page may
+touch; `txt_check.py` compares the ROM alone with vcs-rom-emulator's pictures; `paged()` in `tests/emu/app_test.py`
+compares the app's text in both widths and both halves with one made without the app, and declares that each page takes
+those 1.5 ms to write. A build that writes it too late must fail (`emu/late_page.c`).
+
+## More
 
 vcs-rom-emulator's page, with how each kernel draws:
 [Text](https://github.com/sidecartridge/vcs-rom-emulator/blob/v0.1.4/docs/screens/text.md). That repository

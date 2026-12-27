@@ -33,6 +33,9 @@
 #include "include/text_firmware.h"
 #include "include/text_ntsc_firmware.h"
 #include "include/textdemo.h"
+#include "include/textpage_firmware.h"
+#include "include/textpage_ntsc_firmware.h"
+#include "include/textpagedemo.h"
 
 static_assert(HAND_ROM_SIZE == ROMEMUL_ROM_SIZE &&
                   HAND_NTSC_ROM_SIZE == ROMEMUL_ROM_SIZE &&
@@ -41,7 +44,9 @@ static_assert(HAND_ROM_SIZE == ROMEMUL_ROM_SIZE &&
                   INPUT_ROM_SIZE == ROMEMUL_ROM_SIZE &&
                   INPUT_NTSC_ROM_SIZE == ROMEMUL_ROM_SIZE &&
                   FB_ROM_SIZE == ROMEMUL_ROM_SIZE &&
-                  FB_NTSC_ROM_SIZE == ROMEMUL_ROM_SIZE,
+                  FB_NTSC_ROM_SIZE == ROMEMUL_ROM_SIZE &&
+                  TEXTPAGE_ROM_SIZE == ROMEMUL_ROM_SIZE &&
+                  TEXTPAGE_NTSC_ROM_SIZE == ROMEMUL_ROM_SIZE,
               "a ROM must be 4 KB");
 static_assert(BANKS_ROM_SIZE == DEMOS_ROM_MAX &&
                   BANKS_NTSC_ROM_SIZE == DEMOS_ROM_MAX &&
@@ -109,5 +114,10 @@ const Demo demos[] = {
      .sends = true,
      .start = snake_start,
      .frame = snake_frame},
+    // docs/text.md: its page is where the inputs would be sent from
+    {.name = "Text on one page",
+     .rom = {[TV_PAL] = textpage_rom, [TV_NTSC] = textpage_ntsc_rom},
+     .banks = 1,
+     .frame = textpagedemo_frame},
 };
 const uint32_t demosCount = sizeof(demos) / sizeof(demos[0]);

@@ -89,6 +89,8 @@ add_executable(${PROJECT_NAME}
         tvsetting.c
         text.c
         textdemo.c
+        textpage.c
+        textpagedemo.c
         txtgen.c
         fbconv.c
         fb.c

@@ -37,7 +37,7 @@ CPU_HZ = {"pal": 1182298, "ntsc": 1193182}
 SCREEN_COLOUR_OFFSET = 0x04E  # handrom.asm's
 BRIGHT = {"pal": 0x28, "ntsc": 0x18}  # a colour to find the visible lines with
 VISIBLE_LINES = {"pal": 228, "ntsc": 192}
-# textrom.asm's: the background's colour, and the players' setup.
+# textrom.asm's and textpagerom.asm's: the background's colour, and the players' setup.
 TEXT_BACKGROUND, TEXT_SETUP = 0xEF3, 0xEF8
 FB_ROWS = {"pal": 113, "ntsc": 95}  # fbrom.asm's
 # SELECT held from frame 60: the reset's frame, 10 s later.
@@ -203,6 +203,22 @@ def written(tmp, name, console, standard, columns, lines, shades, variant, count
         f.write(data)
     j, shot, _ = run(tmp, name, path, console, count=count)
     return j, png(shot)
+
+
+def page_written(tmp, name, standard, columns, lines, colour, background, variant):
+    """The picture of a text on one page (textpage.h), made as written() makes
+    the banked text's."""
+    suffix = "_ntsc" if standard[0] == "ntsc" else ""
+    data = firmware("textpage%s_firmware.h" % suffix, "textpage%s_rom" % suffix, 4096)
+    txttool.TEXT_COLOUR = colour
+    page = txttool.generate(lines, variant, columns)
+    data[:len(page)] = bytes(page)
+    data[TEXT_BACKGROUND] = background
+    data[TEXT_SETUP:TEXT_SETUP + 8] = bytes(txttool.setup(columns, variant))
+    path = os.path.join(tmp, name + ".bin")
+    with open(path, "wb") as f:
+        f.write(data)
+    return png(run(tmp, name, path, standard[0], count=60)[1])
 
 
 def drawn_last(j):

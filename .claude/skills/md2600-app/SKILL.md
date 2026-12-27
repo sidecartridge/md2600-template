@@ -137,6 +137,15 @@ To put text on the screen (`docs/text.md`), no ROM is written: `textrom.asm` is 
 - [ ] 12 columns for what is read for long, 32 for lists. On NTSC the first line and the last may be hidden.
 - [ ] Its screen is the one to show while the app waits for the card or the radio.
 
+Which text screen: `text.h` for up to twelve lines, for anything the player answers with the joystick, and for a
+screen that must stay while the app waits. `textpage.h` (`docs/text.md`, "Five lines on one page") for five lines or
+fewer that the player only reads, when core 1 is wanted for something else. For that one, `textpagerom.asm` is served as
+it is:
+
+- [ ] `.banks = 1`, no `.sends`, no `.command`: the page fills `$F000`-`$FDFF`, so no inputs and no console's SELECT.
+- [ ] `textpage_write()` once in every call of the entry's `frame`, and nowhere else, with nothing long before it: 1.5 ms
+      in all. Twice in a frame, half of each letter never shows; much later, it jams the 6507.
+
 To draw a picture that moves (`docs/framebuffer.md`), no ROM is written either: `fbrom.asm` is served as it is,
 with `.sends` true.
 
