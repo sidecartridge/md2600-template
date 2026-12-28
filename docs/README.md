@@ -22,7 +22,7 @@ RP2350B, launched by Booster. These pages say how to set up, build, flash and ch
 - [The command channel](command-channel.md): commands of your own from the 2600 to the board, and their
   answers; its demo.
 - [The input windows](input-windows.md): the joysticks, the fire buttons and the console's switches,
-  a set a frame; its demo.
+  a set a frame; its demo; and the input test, to see what your program receives.
 - [Bank switching](bank-switching.md): a program larger than 4 KB, and the moment each frame when the
   board can rewrite it; its demo.
 - [The menu](menu.md): many programs in one app, each an entry in a table; how to add yours, and how to

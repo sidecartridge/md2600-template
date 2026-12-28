@@ -81,6 +81,7 @@ add_executable(${PROJECT_NAME}
         commanddemo.c
         input.c
         inputdemo.c
+        inputtest.c
         buttons.c
         select.c
         factoryreset.c
