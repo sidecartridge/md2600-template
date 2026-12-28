@@ -9,7 +9,9 @@ ROWS = {"pal": 113, "ntsc": 95}
 HUES = {"pal": bytes.fromhex("2a4a 6a8a caba 9a5a"), "ntsc": bytes.fromhex("1a2a 4a5a 7a8a aaca")}
 SCORE = {"pal": 0x2E, "ntsc": 0x1E}
 OVER = {"pal": (0x66, 0x62), "ntsc": (0x46, 0x42)}
-TICK, EAT, CRASH = (12, 24, 3), (4, 6, 12), (8, 20, 15)
+# A sound: how much it matters, its AUDC, its AUDF, and the volume it goes down from,
+# one every three fiftieths of a second.
+TICK, EAT, CRASH = (0, 12, 24, 3), (1, 4, 6, 12), (2, 8, 20, 15)
 STICK = {"up": (0, -1), "down": (0, 1), "left": (-1, 0), "right": (1, 0)}
 
 
@@ -17,10 +19,24 @@ class Snake:
     def __init__(self, tv):
         self.tv, self.fps, self.height = tv, FPS[tv], HEIGHT[tv]
         self.random, self.released, self.flash = 1, False, 0
-        self.sound = (0, 0, 0)
-        self.counts = {"fade": 0, "flash": 0, "step": 0}
+        self.sound, self.playing, self.heard = (0, 0, 0), None, 0
+        self.counts = {"flash": 0, "step": 0}
         self.begin()
         self.state = "waiting"
+
+    def play(self, sound):
+        if not self.playing or self.playing[0] <= sound[0]:
+            self.playing, self.heard = sound, 0
+
+    def hear(self):
+        """The sound of this frame, and whether there is one in the next."""
+        self.sound = (0, 0, 0)
+        if self.playing:
+            _, audc, audf, loudest = self.playing
+            self.sound = (audc, audf, loudest - self.heard * 50 // self.fps // 3)
+            self.heard += 1
+            if self.heard * 50 // self.fps >= 3 * loudest:
+                self.playing = None
 
     def begin(self):
         row = self.height // 2
@@ -68,7 +84,8 @@ class Snake:
         self.direction = self.wanted
         place = self.ahead(self.direction)
         if self.deadly(place):
-            self.state, self.released, self.sound = "over", False, CRASH
+            self.state, self.released = "over", False
+            self.play(CRASH)
             return
         if self.growing:
             self.growing -= 1
@@ -78,15 +95,17 @@ class Snake:
         if place == self.food:
             self.score += 1
             self.growing += 3
-            self.sound = EAT
+            self.play(EAT)
             self.new_food()
-        elif self.sound[2] == 0:
-            self.sound = TICK
+        elif not self.playing:
+            self.play(TICK)
 
     def frame(self, stick):
         """A frame with the joystick held one way, or None."""
-        if self.due("fade", 17) and self.sound[2]:
-            self.sound = self.sound[:2] + (self.sound[2] - 1,)
+        self.rules(stick)
+        self.hear()
+
+    def rules(self, stick):
         if self.due("flash", 4):
             self.flash ^= 1
         if self.state == "playing":
@@ -95,7 +114,7 @@ class Snake:
                 self.step()
             return
         self.chance()
-        if not stick and self.sound[2] == 0:
+        if not stick and not self.playing:
             self.released = True
         if stick and self.released:
             self.begin()

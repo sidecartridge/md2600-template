@@ -22,6 +22,8 @@ The page is `docs/your-game.md`; read it whole before the first line of code.
       parts of a cell, as `game.c`'s, or things that happen so many times a second, as `snake.c`'s `due()`; colours from the table in `docs/pal-and-ntsc.md`.
 - [ ] A frame's work has a limit however the player does: no loop that tries until it finds. `docs/games.md`
       says what else to take from `snake.c`, which is a demo.
+- [ ] A sound for what the player does: `effect.h` (`docs/sound.md`). What comes often has the least priority;
+      `effect_frame()` in every frame; the last steps go down to a low volume.
 - [ ] A row has one colour: two things on one row share it.
 - [ ] Nothing the player needs in the first rows, the last, or a column or two at each side: a TV may hide them.
 - [ ] The rules in `tests/host/test_game.c`; the game played, and its picture, in `tests/emu/app_test.py`; a build that must

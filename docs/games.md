@@ -1,8 +1,8 @@
 # A game the board runs: Snake
 
 A whole game in C: the board reads the joystick, moves the snake, draws the picture and chooses the sound, in
-every frame of the console, and the 2600 shows it. The tools are [the framebuffer](framebuffer.md) and
-[the input windows](input-windows.md); this page is what a game puts on top of them, and how one is checked.
+every frame of the console, and the 2600 shows it. The tools are [the framebuffer](framebuffer.md),
+[the input windows](input-windows.md) and [the sound effects](sound.md); this page is what a game puts on top of them, and how one is checked.
 
 ## What it is
 
@@ -38,7 +38,7 @@ On the board, with the console running: `swd.py word vcsromNextChoice --set 8 --
 | You need | In `snake.c` |
 | --- | --- |
 | The same speed on PAL and on NTSC | `due()`: called every frame, it says yes so many times a second |
-| A sound | An `FbSound` in `fbPicture.sound`, and `play()` takes one from its volume 17 times a second |
+| A sound | A table for each, `effect_play()` when it happens: [the sound effects](sound.md) |
 | Waiting, playing, over | `State`, and what `play()` does in each one |
 | A new game only when the stick has been let go | `game.released` |
 | Chance | `chance()`, which runs on while the game waits for the player |

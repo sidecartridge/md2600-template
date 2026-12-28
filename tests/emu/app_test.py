@@ -5,13 +5,14 @@ standard's ROM, hands the console over and refuses to start as it should.
     make emu-check
 
 builds mdfw.ini's .mdfw and runs it in emuMD2600's Stella with no window, for
-PAL and NTSC, then eighteen builds with one fault each, which must fail:
+PAL and NTSC, then twenty builds with one fault each, which must fail:
 emu/always_pal.c the NTSC check, emu/blocking_loop.c the frames' one,
 emu/stray_byte.c the capture's, emu/crossing_index.c the inputs',
 emu/bare_reboot.c SELECT's, emu/written_hotspot.c and emu/slow_page_work.c the
 banks', emu/stale_setup.c the text's, emu/late_page.c the one-page text's,
 emu/late_piece.c and emu/skipped_piece.c the streamed text's,
-emu/late_bitmap.c and emu/swapped_groups.c the bitmap's, emu/wrong_entry.c the
+emu/late_bitmap.c and emu/swapped_groups.c the bitmap's, emu/no_priority.c
+and emu/effect_in_frames.c the sound effects', emu/wrong_entry.c the
 menu's, emu/late_copy.c the framebuffer's, emu/counts_twice.c the command channel's, emu/pal_speed.c and
 emu/hidden_score.c Snake's. One more,
 emu/slow_start.c, must pass. Exit 0 when every check passes. A pass says nothing
@@ -28,6 +29,7 @@ import re
 import sys
 
 import common
+import effects
 import snake
 from common import (APP, FB_ROWS, FLAG, JUMPED_TO_BOOSTER, NO_SETTINGS, NTSC, OUT, PAL, REPO,
                     SETTINGS_OFFSET, UUID, VISIBLE_LINES, build, check_all, check_reset, drawn,
@@ -52,6 +54,8 @@ TWICE = os.path.join(OUT, "counts-twice.mdfw")
 PAL_SPEED = os.path.join(OUT, "pal-speed.mdfw")
 SLOW_START = os.path.join(OUT, "slow-start.mdfw")
 HIDDEN = os.path.join(OUT, "hidden-score.mdfw")
+NO_PRIORITY = os.path.join(OUT, "no-priority.mdfw")
+IN_FRAMES = os.path.join(OUT, "effect-in-frames.mdfw")
 NO_GO = os.path.join(OUT, "no-go-word.mdfw")
 LATE_PAGE = os.path.join(OUT, "late-page.mdfw")
 LATE_PIECE = os.path.join(OUT, "late-piece.mdfw")
@@ -61,9 +65,9 @@ SWAPPED = os.path.join(OUT, "swapped-groups.mdfw")
 # The menu's list (demos.c, menu.c), and its colours, as the text's below.
 DEMOS = ["The hand-over", "The capture", "The input windows", "Bank switching", "Text",
          "The framebuffer", "The command channel", "Snake", "Text on one page",
-         "Streamed text", "The bitmap"]
+         "Streamed text", "The bitmap", "Sound effects"]
 MENU, HAND, CAPTURE, INPUT, BANKED, TEXT, FRAMEBUFFER, COMMANDS, SNAKE, PAGED, STREAMED, \
-    BITMAP = range(12)
+    BITMAP, EFFECTS = range(13)
 MENU_ROWS = 8  # of a page
 MENU_COLOURS = {"pal": bytes.fromhex("2c0e 0e0e 0e9c d0"),
                 "ntsc": bytes.fromhex("1c0e 0e0e 0eac 80")}
@@ -137,6 +141,7 @@ STREAM_COLOURS = {"pal": bytes.fromhex("0e2c 0e2c 0e2c d0"),
                   "ntsc": bytes.fromhex("0e1c 0e1c 0e1c 80")}
 PIECES = 6
 TO_BITMAP = "60 set vcsromNextChoice 11\n60 set vcsromHandoverAsk 1\n"
+TO_EFFECTS = "60 set vcsromNextChoice 12\n60 set vcsromHandoverAsk 1\n"
 # bitmapdemo.c's two scenes, of so many seconds; the drawing's colours, one for
 # each 12 rows, and its background; and how long these runs declare that a piece's
 # writing takes, of the 1.5 ms that 24 lines are.
@@ -777,9 +782,11 @@ def snaked(tmp, name, what, standard, crash=None):
         == (game.state, game.score, len(game.body)), (v, vars(game))
     assert png(shot) == fb_drawn(tmp, name + "-rom", standard, *game.picture()), \
         "not the picture at the end"
-    wrong = [frame for frame, picture in pictures.items()
-             if png(saved[frame]) != fb_drawn(tmp, name + "-rom", standard, *picture)]
-    assert not wrong, "not the picture, in %d frames from %d" % (len(wrong), wrong[0])
+    compare(tmp, name, standard, first, sounds, pictures, saved)
+
+
+def compare(tmp, name, standard, first, sounds, pictures, saved):
+    """The three bytes the 2600 played in each frame, and the pictures saved."""
     heard = {}
     with open(os.path.join(tmp, name + ".trace")) as f:
         for line in f:
@@ -789,6 +796,47 @@ def snaked(tmp, name, what, standard, crash=None):
                     heard.setdefault(int(frame), []).append(int(value, 16))
     wrong = [i for i, sound in enumerate(sounds, first + 1) if heard.get(i) != list(sound)]
     assert not wrong, "not the sound, in %d frames from %d" % (len(wrong), wrong[0])
+    wrong = [frame for frame, picture in pictures.items()
+             if png(saved[frame]) != fb_drawn(tmp, name + "-rom", standard, *picture)]
+    assert not wrong, "not the picture, in %d frames from %d" % (len(wrong), wrong[0])
+
+
+def effected(tmp, name, what, standard):
+    """The sound effects' board, reached by the hand-over: each effect to its end
+    over the tick, and cut by it with the stick to the right."""
+    tv = standard[0]
+    asked_at = run(tmp, name + "-first", what, tv, script=TO_EFFECTS, count=100)[0]
+    first = 100 - asked_at["variables"]["vcsromFrameMarks"]
+    script, sounds, pictures, board, count = effects.board(tv, first, 100, 29)
+    saved = {frame: os.path.join(tmp, "%s-%d.png" % (name, frame)) for frame in pictures}
+    script += ["%d screenshot %s\n" % at for at in saved.items()]
+    script.sort(key=lambda line: int(line.split()[0]))
+    j, _, _ = run(tmp, name, what, tv, script=TO_EFFECTS + "".join(script), count=count,
+                  trace="0015,0017,0019")
+    v = j["variables"]
+    assert (v["vcsromChoice"], v["vcsromTvStandard"]) == (EFFECTS, standard[1]), v
+    frames(j, standard, least=count - 100)
+    assert set(j["lines"][-100:]) == {standard[2]}, j["lines"]
+    compare(tmp, name, standard, first, sounds, pictures, saved)
+    assert (v["vcsromEffect.played"], v["vcsromEffect.refused"]) == (board.played, board.refused), v
+
+
+def check_effects(standard):
+    return lambda tmp: effected(tmp, "effects-" + standard[0], APP, standard)
+
+
+def check_no_priority(standard):
+    """The build where the tick cuts every effect."""
+    return must_fail(lambda tmp: effected(tmp, "no-priority-" + standard[0], NO_PRIORITY,
+                                          standard), "^not the sound, in ")
+
+
+def check_in_frames(standard):
+    """The build whose effects last frames: right on PAL, short on NTSC."""
+    name = "in-frames-" + standard[0]
+    if standard is PAL:
+        return lambda tmp: effected(tmp, name, IN_FRAMES, PAL)
+    return must_fail(lambda tmp: effected(tmp, name, IN_FRAMES, NTSC), "^not the sound, in ")
 
 
 def check_snake(standard, crash=None):
@@ -1011,6 +1059,15 @@ CHECKS = common.CHECKS + [
         ("SELECT, to the menu, ", lambda s: check_one_up("stream", TO_STREAM, s)),
         ("back to Booster, ", lambda s: check_back_from("stream", TO_STREAM, s)))
 ] + [
+    ("the sound effects: " + what + standard[0].upper(), check(standard))
+    for standard in (PAL, NTSC)
+    for what, check in (
+        ("each one, heard and cut, ", check_effects),
+        ("the build where nothing matters more, ", check_no_priority),
+        ("the build that counts frames, ", check_in_frames),
+        ("SELECT, to the menu, ", lambda s: check_one_up("effects", TO_EFFECTS, s)),
+        ("back to Booster, ", lambda s: check_back_from("effects", TO_EFFECTS, s)))
+] + [
     ("the bitmap: " + what + standard[0].upper(), check(standard))
     for standard in (PAL, NTSC)
     for what, check in (
@@ -1111,6 +1168,8 @@ FAULTS = [
     ("rp/src/commanddemo.c", "emu/counts_twice.c", TWICE),
     ("rp/src/snake.c", "emu/pal_speed.c", PAL_SPEED),
     ("rp/src/snake.c", "emu/hidden_score.c", HIDDEN),
+    ("rp/src/effect.c", "emu/no_priority.c", NO_PRIORITY),
+    ("rp/src/effect.c", "emu/effect_in_frames.c", IN_FRAMES),
     ("rp/src/channel.c", "emu/slow_start.c", SLOW_START),
     ("rp/src/main.c", "emu/no_go_word.c", NO_GO),
     ("rp/src/textpagedemo.c", "emu/late_page.c", LATE_PAGE),
