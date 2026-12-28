@@ -34,6 +34,7 @@
 #include "include/input_firmware.h"
 #include "include/input_ntsc_firmware.h"
 #include "include/inputdemo.h"
+#include "include/inputtest.h"
 #include "include/menu.h"
 #include "include/sampledemo.h"
 #include "include/snake.h"
@@ -161,5 +162,12 @@ const Demo demos[] = {
      .sends = true,
      .start = sampledemo_start,
      .frame = sampledemo_frame},
+    // docs/input-windows.md: the text's ROM
+    {.name = "Input test",
+     .rom = {[TV_PAL] = text_rom, [TV_NTSC] = text_ntsc_rom},
+     .banks = BANKS_F4_COUNT,
+     .sends = true,
+     .start = inputtest_start,
+     .poll = inputtest_poll},
 };
 const uint32_t demosCount = sizeof(demos) / sizeof(demos[0]);

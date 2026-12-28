@@ -5,9 +5,9 @@ standard's ROM, hands the console over and refuses to start as it should.
     make emu-check
 
 builds mdfw.ini's .mdfw and runs it in emuMD2600's Stella with no window, for
-PAL and NTSC, then twenty-one builds with one fault each, which must fail:
+PAL and NTSC, then twenty-two builds with one fault each, which must fail:
 emu/always_pal.c the NTSC check, emu/blocking_loop.c the frames' one,
-emu/stray_byte.c the capture's, emu/crossing_index.c the inputs',
+emu/stray_byte.c the capture's, emu/crossing_index.c the inputs', emu/held_is_pressed.c the input test's,
 emu/bare_reboot.c SELECT's, emu/written_hotspot.c and emu/slow_page_work.c the
 banks', emu/stale_setup.c the text's, emu/late_page.c the one-page text's,
 emu/late_piece.c and emu/skipped_piece.c the streamed text's,
@@ -59,6 +59,7 @@ HIDDEN = os.path.join(OUT, "hidden-score.mdfw")
 NO_PRIORITY = os.path.join(OUT, "no-priority.mdfw")
 IN_FRAMES = os.path.join(OUT, "effect-in-frames.mdfw")
 PLAYING = os.path.join(OUT, "playing-samples.mdfw")
+HELD_PRESSED = os.path.join(OUT, "held-is-pressed.mdfw")
 NO_GO = os.path.join(OUT, "no-go-word.mdfw")
 LATE_PAGE = os.path.join(OUT, "late-page.mdfw")
 LATE_PIECE = os.path.join(OUT, "late-piece.mdfw")
@@ -68,9 +69,9 @@ SWAPPED = os.path.join(OUT, "swapped-groups.mdfw")
 # The menu's list (demos.c, menu.c), and its colours, as the text's below.
 DEMOS = ["The hand-over", "The capture", "The input windows", "Bank switching", "Text",
          "The framebuffer", "The command channel", "Snake", "Text on one page",
-         "Streamed text", "The bitmap", "Sound effects", "Samples"]
+         "Streamed text", "The bitmap", "Sound effects", "Samples", "Input test"]
 MENU, HAND, CAPTURE, INPUT, BANKED, TEXT, FRAMEBUFFER, COMMANDS, SNAKE, PAGED, STREAMED, \
-    BITMAP, EFFECTS, SAMPLES = range(14)
+    BITMAP, EFFECTS, SAMPLES, INPUT_TEST = range(15)
 MENU_ROWS = 8  # of a page
 MENU_COLOURS = {"pal": bytes.fromhex("2c0e 0e0e 0e9c d0"),
                 "ntsc": bytes.fromhex("1c0e 0e0e 0eac 80")}
@@ -145,6 +146,7 @@ STREAM_COLOURS = {"pal": bytes.fromhex("0e2c 0e2c 0e2c d0"),
 PIECES = 6
 TO_BITMAP = "60 set vcsromNextChoice 11\n60 set vcsromHandoverAsk 1\n"
 TO_EFFECTS = "60 set vcsromNextChoice 12\n60 set vcsromHandoverAsk 1\n"
+TO_INPUT_TEST = "60 set vcsromNextChoice 14\n60 set vcsromHandoverAsk 1\n"
 TO_SAMPLES = "60 set vcsromNextChoice 13\n60 set vcsromHandoverAsk 1\n"
 # bitmapdemo.c's two scenes, of so many seconds; the drawing's colours, one for
 # each 12 rows, and its background; and how long these runs declare that a piece's
@@ -843,6 +845,75 @@ def check_in_frames(standard):
     return must_fail(lambda tmp: effected(tmp, name, IN_FRAMES, NTSC), "^not the sound, in ")
 
 
+# Fire's presses, each a frame and how many it lasts, and what is held at the end, with
+# the lines it makes (inputtest.c), and its colours, as the text's.
+PRESSES = [(103, 12), (121, 1), (125, 2), (140, 15), (160, 1), (163, 1), (166, 1), (180, 8)]
+INPUTS_AT = 250
+INPUTS_HELD = {
+    "pal": (["p0 up fire", "p1 down", "tv bw", "console select"],
+            ["Player 0 up   -    -    -   fire", "Player 1  - down   -    -     - ",
+             "Console    -   select", "Switches b/w     left B  right B",
+             "SWCHA $ED  FIRE $40  SWCHB $%02X"]),
+    "ntsc": (["p0 right", "p1 up left fire", "difficulty0 a", "console reset select"],
+             ["Player 0  -   -    -  right   - ", "Player 1 up   -  left   -   fire",
+              "Console  reset select", "Switches colour  left A  right B",
+              "SWCHA $7A  FIRE $80  SWCHB $%02X"]),
+}
+INPUT_TEST_COLOURS = {"pal": bytes.fromhex("0e2c 5c9c 0e0e d0"),
+                      "ntsc": bytes.fromhex("0e1c ccac 0e0e 80")}
+
+
+def input_tested(tmp, name, what, standard, count=330):
+    """The input test, reached by the hand-over: the names and the bytes of what is
+    held, the frames, and fire's presses counted in both ways."""
+    tv, rate = standard[0], {"pal": 50, "ntsc": 60}[standard[0]]
+    held, lines = INPUTS_HELD[tv]
+    script = TO_INPUT_TEST + "".join("%d p0 fire\n%d p0\n" % (at, at + long)
+                                     for at, long in PRESSES)
+    script += "".join("%d %s\n" % (INPUTS_AT, line) for line in held)
+    j, shot, _ = run(tmp, name, what, tv, script=script, count=count)
+    v = j["variables"]
+    assert (v["vcsromChoice"], v["vcsromTvStandard"]) == (INPUT_TEST, standard[1]), v
+    frames(j, standard, least=200)
+    sets = v["vcsromInput.sets"]
+    assert (sets, v["vcsromInput.partial"], v["vcsromInput.missedFrames"]) \
+        == (v["vcsromFrameMarks"], 0, 0), v
+    # Its own count of the same presses: the set n is of the run's frame first + n.
+    first = count - 1 - sets
+    down = {frame for at, long in PRESSES for frame in range(at, at + long)}
+    if tv == "pal":
+        down |= set(range(INPUTS_AT, count))
+    every, late, looked, before = 0, 0, True, True
+    drawn_at = 0
+    for n in range(1, sets):  # a frame shows what was written before it began
+        now = first + n in down
+        every += now and not before
+        if n % (rate // 10) == 0:
+            late += now and not looked
+            looked = now
+        if n % rate == 0 or n > 1 and now != before or first + n == INPUTS_AT:
+            drawn_at = n
+        before = now
+    assert every > late > 1, (every, late)
+    text = ["WHAT YOUR PROGRAM RECEIVES", ""] + lines[:4] \
+        + [lines[4] % v["vcsromInput.set.swchb"], "In a byte, a 0 is pressed",
+           "Frames %d  missed 0" % drawn_at, "Fire pressed %d times" % every,
+           "Seen 10 times a second: %d" % late, "SELECT, let go: one level up"]
+    assert png(shot) == written(tmp, name + "-rom", tv, standard, 32, text,
+                                INPUT_TEST_COLOURS[tv], drawn_last(j))[1], \
+        "not the inputs' text: %s" % text
+
+
+def check_input_test(standard):
+    return lambda tmp: input_tested(tmp, "input-test-" + standard[0], APP, standard)
+
+
+def check_held_pressed(standard):
+    """The build that counts a fire held as a press in every frame."""
+    return must_fail(lambda tmp: input_tested(tmp, "held-pressed-" + standard[0], HELD_PRESSED,
+                                              standard), "^not the inputs' text")
+
+
 def sampled(tmp, name, what, standard):
     """The samples' drum pad, reached by the hand-over: the level of every line, the
     other channel's sound, and the picture."""
@@ -1132,6 +1203,16 @@ CHECKS = common.CHECKS + [
         ("SELECT, to the menu, ", lambda s: check_one_up("samples", TO_SAMPLES, s)),
         ("back to Booster, ", lambda s: check_back_from("samples", TO_SAMPLES, s)))
 ] + [
+    ("the input test: " + what + standard[0].upper(), check(standard))
+    for standard in (PAL, NTSC)
+    for what, check in (
+        ("the names, the bytes and the presses, ", check_input_test),
+        ("the build that takes a held fire for presses, ", check_held_pressed),
+        ("SELECT, to the menu, ", lambda s: check_one_up("input-test", TO_INPUT_TEST, s)),
+        ("the console's SELECT, to the menu, ",
+         lambda s: check_one_up("input-test", TO_INPUT_TEST, s, "console")),
+        ("back to Booster, ", lambda s: check_back_from("input-test", TO_INPUT_TEST, s)))
+] + [
     ("the bitmap: " + what + standard[0].upper(), check(standard))
     for standard in (PAL, NTSC)
     for what, check in (
@@ -1235,6 +1316,7 @@ FAULTS = [
     ("rp/src/effect.c", "emu/no_priority.c", NO_PRIORITY),
     ("rp/src/effect.c", "emu/effect_in_frames.c", IN_FRAMES),
     ("rp/src/sample.c", "emu/playing_samples.c", PLAYING),
+    ("rp/src/inputtest.c", "emu/held_is_pressed.c", HELD_PRESSED),
     ("rp/src/channel.c", "emu/slow_start.c", SLOW_START),
     ("rp/src/main.c", "emu/no_go_word.c", NO_GO),
     ("rp/src/textpagedemo.c", "emu/late_page.c", LATE_PAGE),

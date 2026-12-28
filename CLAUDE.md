@@ -39,10 +39,10 @@ the UF2 and the descriptor in `dist/`; `make deploy` sends the DEV APP's build t
 Fi. It keeps the `vcsrom*` names the tools taken from vcs-rom-emulator read. `target/atari2600`
 holds the 2600 programs, the hand-over test ROM and the demos', checked on Stella for PAL and
 NTSC; their headers are in `rp/src/include`. `mdfw.ini`, `emu/` and `tests/emu` run the app itself
-on emuMD2600 (a submodule pinned to v1.3.1), with no board. A menu and thirteen demos: the
+on emuMD2600 (a submodule pinned to v1.3.1), with no board. A menu and fourteen demos: the
 hand-over, the capture, the input windows, the bank switching, the text, the framebuffer, the
 command channel, Snake, a whole game, the text on one page, the streamed text, the bitmap, the sound
-effects and the samples. `examples/hello` takes them out and leaves a small game with its checks.
+effects, the samples and the input test. `examples/hello` takes them out and leaves a small game with its checks.
 
 ## Building and checking
 
@@ -82,7 +82,7 @@ effects and the samples. `examples/hello` takes them out and leaves a small game
   command with an answer is safe to do twice, and never blocks. The 2600's side is `command.inc`.
 - **The input windows** (`docs/input-windows.md`): the joysticks, fire and the console's switches, sent
   once a frame, the frame counter last; `input_get()` has the set. `$F800`-`$FBFF` free in every ROM
-  served with the capture running.
+  served with the capture running. The input test (`inputtest.c`) shows what a program receives.
 - **Bank switching** (`docs/bank-switching.md`): F4, core 1 switching; the page work runs on core 1 after
   each switch to bank 0. A hotspot (`$FFF4`-`$FFFB`) is read, never written; the page work never blocks and
   uses nothing in flash, its functions in the `Makefile`'s `SRAM_ONLY`, its tables in `SRAM_DATA`.

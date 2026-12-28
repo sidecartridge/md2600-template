@@ -26,6 +26,8 @@ The page is `docs/your-game.md`; read it whole before the first line of code.
       `effect_frame()` in every frame; the last steps go down to a low volume.
 - [ ] A recorded sound: `clip.py` on a WAV that the user may give away, `sample.h` and `fbsound_rom` (`docs/samples.md`).
       `sample_frame()` right after `fb_copy()`, in every frame; `vcsromSample.late` stays 0.
+- [ ] A press is a button that was up in the last frame's set and is down in this one, looked at in every frame. When the
+      game does not react, see first what it receives: the template's input test, or `vcsromInput` (`docs/input-windows.md`).
 - [ ] A row has one colour: two things on one row share it.
 - [ ] Nothing the player needs in the first rows, the last, or a column or two at each side: a TV may hide them.
 - [ ] The rules in `tests/host/test_game.c`; the game played, and its picture, in `tests/emu/app_test.py`; a build that must

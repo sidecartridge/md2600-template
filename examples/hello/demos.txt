@@ -1,6 +1,7 @@
 emu/counts_twice.c
 emu/crossing_index.c
 emu/effect_in_frames.c
+emu/held_is_pressed.c
 emu/hidden_score.c
 emu/late_bitmap.c
 emu/late_copy.c
@@ -38,6 +39,7 @@ rp/src/include/fbdemo.h
 rp/src/include/input_firmware.h
 rp/src/include/input_ntsc_firmware.h
 rp/src/include/inputdemo.h
+rp/src/include/inputtest.h
 rp/src/include/kick.h
 rp/src/include/landscape.h
 rp/src/include/menu.h
@@ -50,6 +52,7 @@ rp/src/include/textpagedemo.h
 rp/src/include/textstreamdemo.h
 rp/src/include/tom.h
 rp/src/inputdemo.c
+rp/src/inputtest.c
 rp/src/menu.c
 rp/src/sampledemo.c
 rp/src/snake.c
@@ -70,6 +73,7 @@ tests/emu/snake.py
 tests/host/test_commanddemo.c
 tests/host/test_fbdemo.c
 tests/host/test_inputdemo.c
+tests/host/test_inputtest.c
 tests/host/test_menu.c
 tests/host/test_snake.c
 tools/dev/windows_check.py
