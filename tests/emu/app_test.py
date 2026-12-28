@@ -5,7 +5,7 @@ standard's ROM, hands the console over and refuses to start as it should.
     make emu-check
 
 builds mdfw.ini's .mdfw and runs it in emuMD2600's Stella with no window, for
-PAL and NTSC, then twenty-two builds with one fault each, which must fail:
+PAL and NTSC, then twenty-four builds with one fault each, which must fail:
 emu/always_pal.c the NTSC check, emu/blocking_loop.c the frames' one,
 emu/stray_byte.c the capture's, emu/crossing_index.c the inputs', emu/held_is_pressed.c the input test's,
 emu/bare_reboot.c SELECT's, emu/written_hotspot.c and emu/slow_page_work.c the
@@ -14,7 +14,7 @@ emu/late_piece.c and emu/skipped_piece.c the streamed text's,
 emu/late_bitmap.c and emu/swapped_groups.c the bitmap's, emu/no_priority.c
 and emu/effect_in_frames.c the sound effects', emu/playing_samples.c the
 samples', emu/wrong_entry.c the
-menu's, emu/late_copy.c the framebuffer's, emu/counts_twice.c the command channel's, emu/pal_speed.c and
+menu's, emu/late_copy.c the framebuffer's, emu/counts_twice.c the command channel's, emu/mirrored_digits.c the digits', emu/no_go_word.c SELECT's too, emu/pal_speed.c and
 emu/hidden_score.c Snake's. One more,
 emu/slow_start.c, must pass. Exit 0 when every check passes. A pass says nothing
 about timing, nor about the bus engine, which is emuMD2600's model
@@ -30,6 +30,7 @@ import re
 import sys
 
 import common
+import digits
 import effects
 import samples
 import snake
@@ -59,6 +60,7 @@ HIDDEN = os.path.join(OUT, "hidden-score.mdfw")
 NO_PRIORITY = os.path.join(OUT, "no-priority.mdfw")
 IN_FRAMES = os.path.join(OUT, "effect-in-frames.mdfw")
 PLAYING = os.path.join(OUT, "playing-samples.mdfw")
+MIRRORED = os.path.join(OUT, "mirrored-digits.mdfw")
 HELD_PRESSED = os.path.join(OUT, "held-is-pressed.mdfw")
 NO_GO = os.path.join(OUT, "no-go-word.mdfw")
 LATE_PAGE = os.path.join(OUT, "late-page.mdfw")
@@ -69,9 +71,10 @@ SWAPPED = os.path.join(OUT, "swapped-groups.mdfw")
 # The menu's list (demos.c, menu.c), and its colours, as the text's below.
 DEMOS = ["The hand-over", "The capture", "The input windows", "Bank switching", "Text",
          "The framebuffer", "The command channel", "Snake", "Text on one page",
-         "Streamed text", "The bitmap", "Sound effects", "Samples", "Input test"]
+         "Streamed text", "The bitmap", "Sound effects", "Samples", "Input test",
+         "Digits"]
 MENU, HAND, CAPTURE, INPUT, BANKED, TEXT, FRAMEBUFFER, COMMANDS, SNAKE, PAGED, STREAMED, \
-    BITMAP, EFFECTS, SAMPLES, INPUT_TEST = range(15)
+    BITMAP, EFFECTS, SAMPLES, INPUT_TEST, DIGITS = range(16)
 MENU_ROWS = 8  # of a page
 MENU_COLOURS = {"pal": bytes.fromhex("2c0e 0e0e 0e9c d0"),
                 "ntsc": bytes.fromhex("1c0e 0e0e 0eac 80")}
@@ -146,6 +149,7 @@ STREAM_COLOURS = {"pal": bytes.fromhex("0e2c 0e2c 0e2c d0"),
 PIECES = 6
 TO_BITMAP = "60 set vcsromNextChoice 11\n60 set vcsromHandoverAsk 1\n"
 TO_EFFECTS = "60 set vcsromNextChoice 12\n60 set vcsromHandoverAsk 1\n"
+TO_DIGITS = "60 set vcsromNextChoice 15\n60 set vcsromHandoverAsk 1\n"
 TO_INPUT_TEST = "60 set vcsromNextChoice 14\n60 set vcsromHandoverAsk 1\n"
 TO_SAMPLES = "60 set vcsromNextChoice 13\n60 set vcsromHandoverAsk 1\n"
 # bitmapdemo.c's two scenes, of so many seconds; the drawing's colours, one for
@@ -845,6 +849,38 @@ def check_in_frames(standard):
     return must_fail(lambda tmp: effected(tmp, name, IN_FRAMES, NTSC), "^not the sound, in ")
 
 
+def counted(tmp, name, what, standard):
+    """The digits' demo, reached by the hand-over, with its clock put near
+    its end: the score and the clock in one frame of 23, and in the last."""
+    tv = standard[0]
+    asked_at = run(tmp, name + "-first", what, tv, script=TO_DIGITS, count=100)[0]
+    first = 100 - asked_at["variables"]["vcsromFrameMarks"]
+    script, pictures, game, count = digits.played(tv, first, 23)
+    saved = {frame: os.path.join(tmp, "%s-%d.png" % (name, frame)) for frame in pictures}
+    script += ["%d screenshot %s\n" % at for at in saved.items()]
+    script.sort(key=lambda line: int(line.split()[0]))
+    j, _, _ = run(tmp, name, what, tv, script=TO_DIGITS + "".join(script), count=count)
+    v = j["variables"]
+    assert (v["vcsromChoice"], v["vcsromTvStandard"]) == (DIGITS, standard[1]), v
+    frames(j, standard, least=count - 100)
+    assert set(j["lines"][-100:]) == {standard[2]}, j["lines"]
+    assert game.left() == 0 and game.score > 500, vars(game)
+    assert v["demo.score"] == game.score, (v, vars(game))
+    wrong = [frame for frame, picture in pictures.items()
+             if png(saved[frame]) != fb_drawn(tmp, name + "-rom", standard, *picture)]
+    assert not wrong, "not the numbers, in %d frames from %d" % (len(wrong), wrong[0])
+
+
+def check_digits(standard):
+    return lambda tmp: counted(tmp, "digits-" + standard[0], APP, standard)
+
+
+def check_mirrored(standard):
+    """The build that draws each digit from its right to its left."""
+    return must_fail(lambda tmp: counted(tmp, "mirrored-" + standard[0], MIRRORED, standard),
+                     "^not the numbers, in ")
+
+
 # Fire's presses, each a frame and how many it lasts, and what is held at the end, with
 # the lines it makes (inputtest.c), and its colours, as the text's.
 PRESSES = [(103, 12), (121, 1), (125, 2), (140, 15), (160, 1), (163, 1), (166, 1), (180, 8)]
@@ -1203,6 +1239,16 @@ CHECKS = common.CHECKS + [
         ("SELECT, to the menu, ", lambda s: check_one_up("samples", TO_SAMPLES, s)),
         ("back to Booster, ", lambda s: check_back_from("samples", TO_SAMPLES, s)))
 ] + [
+    ("the digits: " + what + standard[0].upper(), check(standard))
+    for standard in (PAL, NTSC)
+    for what, check in (
+        ("a score, and a clock to its end, ", check_digits),
+        ("the build that mirrors them, ", check_mirrored),
+        ("SELECT, to the menu, ", lambda s: check_one_up("digits", TO_DIGITS, s)),
+        ("the console's SELECT, to the menu, ",
+         lambda s: check_one_up("digits", TO_DIGITS, s, "console")),
+        ("back to Booster, ", lambda s: check_back_from("digits", TO_DIGITS, s)))
+] + [
     ("the input test: " + what + standard[0].upper(), check(standard))
     for standard in (PAL, NTSC)
     for what, check in (
@@ -1252,7 +1298,7 @@ CHECKS = common.CHECKS + [
     for standard in (PAL, NTSC)
     for what, check in (
         ("a game, its picture and its sound, ", check_snake),
-        ("a crash, ", lambda s: check_snake(s, crash=1300)),
+        ("a crash, ", lambda s: check_snake(s, crash=1150)),
         ("fire held since the menu is no start, ", check_held),
         ("the build that counts PAL's frames, ", check_pal_speed),
         ("the build that hides the score while it eats, ", check_hidden_score),
@@ -1316,6 +1362,7 @@ FAULTS = [
     ("rp/src/effect.c", "emu/no_priority.c", NO_PRIORITY),
     ("rp/src/effect.c", "emu/effect_in_frames.c", IN_FRAMES),
     ("rp/src/sample.c", "emu/playing_samples.c", PLAYING),
+    ("rp/src/digits.c", "emu/mirrored_digits.c", MIRRORED),
     ("rp/src/inputtest.c", "emu/held_is_pressed.c", HELD_PRESSED),
     ("rp/src/channel.c", "emu/slow_start.c", SLOW_START),
     ("rp/src/main.c", "emu/no_go_word.c", NO_GO),

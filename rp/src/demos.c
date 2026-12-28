@@ -23,6 +23,7 @@
 #include "include/command_firmware.h"
 #include "include/command_ntsc_firmware.h"
 #include "include/commanddemo.h"
+#include "include/digitsdemo.h"
 #include "include/effectdemo.h"
 #include "include/fb_firmware.h"
 #include "include/fb_ntsc_firmware.h"
@@ -169,5 +170,12 @@ const Demo demos[] = {
      .sends = true,
      .start = inputtest_start,
      .poll = inputtest_poll},
+    // docs/digits.md: the framebuffer's ROM
+    {.name = "Digits",
+     .rom = {[TV_PAL] = fb_rom, [TV_NTSC] = fb_ntsc_rom},
+     .banks = 1,
+     .sends = true,
+     .start = digitsdemo_start,
+     .frame = digitsdemo_frame},
 };
 const uint32_t demosCount = sizeof(demos) / sizeof(demos[0]);

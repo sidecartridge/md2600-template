@@ -1,4 +1,4 @@
-// units: rp/src/fb.c rp/src/fbconv.c rp/src/effect.c rp/src/tvsetting.c
+// units: rp/src/digits.c rp/src/fb.c rp/src/fbconv.c rp/src/effect.c rp/src/tvsetting.c
 // Snake's rules, with no console, for PAL and NTSC: the game itself is in here,
 // to see its state, and is played to its end by itself.
 #include <stdbool.h>
@@ -56,22 +56,28 @@ static void start(void) {
 // The picture against the state: the score, the walls, the snake and the food
 // in their cells, and nothing else.
 static uint32_t wrongCells(void) {
+  static const Digits place = {
+      .row = 5, .column = 1, .count = 3, .dotRows = DIGITS_TALL};
+  static FbPicture now;
+  static FbPicture score;  // by itself: its digits are test_digits.c's
+  now = fbPicture;
+  memset(&fbPicture, 0, sizeof(fbPicture));
+  digits_draw(&place, game.score, 1);
+  score = fbPicture;
+  fbPicture = now;
   uint32_t wrong = 0;
   for (uint32_t row = 0; row < fb_rows(); row++) {
     for (uint32_t column = 0; column < FB_COLUMNS; column++) {
-      bool lit = false;
-      if (row >= 5 && row < 8 && column < 39) {
-        lit = column >= 1 && column - 1 < game.score;
-      }
-      if (row >= 9 && row < 9 + (game.height * 3) && column >= 1 &&
+      bool lit = score.cells[row][column] != 0;
+      if (row >= 21 && row < 21 + (game.height * 3) && column >= 1 &&
           column < 39) {
-        const uint32_t down = (row - 9) / 3;
+        const uint32_t down = (row - 21) / 3;
         const uint32_t place = (down * 38) + column - 1;
         lit =
             column == 1 || column == 38 || down == 0 || down == game.height - 1;
         for (uint32_t i = 0; i < game.length; i++) {
-          lit |=
-              body[(game.tail + i) % PLACES_MAX] == place && (row - 9) % 3 != 2;
+          lit |= body[(game.tail + i) % PLACES_MAX] == place &&
+                 (row - 21) % 3 != 2;
         }
         lit |= game.state == PLAYING && game.food == place;
       }
@@ -92,9 +98,9 @@ static void rules(uint32_t framesPerSec) {
   frames(NONE, 50);
   CHECK_EQ(game.state, WAITING);
   CHECK_EQ(wrongCells(), 0);
-  CHECK_EQ(game.height, pal ? 33 : 27);
+  CHECK_EQ(game.height, pal ? 29 : 23);
   CHECK_EQ(fbPicture.colours[5], pal ? 0x2E : 0x1E);
-  CHECK_EQ(fbPicture.colours[9], pal ? 0x2A : 0x1A);
+  CHECK_EQ(fbPicture.colours[21], pal ? 0x2A : 0x1A);
   CHECK_EQ(fbPicture.colours[fb_rows() - 6U], pal ? 0x5A : 0xCA);
   held.fire = NONE;
   frames(NONE, 1);
@@ -155,7 +161,7 @@ static void rules(uint32_t framesPerSec) {
   stepTo(STICK_DOWN, 0);
   CHECK_EQ(game.state, OVER);
   CHECK_EQ(fbPicture.sound.audv, 15);
-  CHECK_EQ(fbPicture.colours[9] >> 4U, pal ? 6 : 4);
+  CHECK_EQ(fbPicture.colours[21] >> 4U, pal ? 6 : 4);
   CHECK_EQ(game.length, 7);
   frames(STICK_DOWN, framesPerSec * 5);
   CHECK_EQ(game.state, OVER);
@@ -177,8 +183,8 @@ static void rules(uint32_t framesPerSec) {
   uint32_t seen = 0;
   for (uint32_t i = 0; i < framesPerSec; i++) {
     frames(NONE, 1);
-    if (fbPicture.colours[9] == (pal ? 0x66 : 0x46)) seen |= 1U;
-    if (fbPicture.colours[9] == (pal ? 0x62 : 0x42)) seen |= 2U;
+    if (fbPicture.colours[21] == (pal ? 0x66 : 0x46)) seen |= 1U;
+    if (fbPicture.colours[21] == (pal ? 0x62 : 0x42)) seen |= 2U;
   }
   CHECK_EQ(seen, 3);
 

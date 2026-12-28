@@ -101,6 +101,8 @@ add_executable(${PROJECT_NAME}
         fbconv.c
         fb.c
         fbdemo.c
+        digits.c
+        digitsdemo.c
         effect.c
         effectdemo.c
         sample.c

@@ -33,6 +33,7 @@ RP2350B, launched by Booster. These pages say how to set up, build, flash and ch
   of your own, and the three columns that never show; its demo.
 - [The framebuffer](framebuffer.md): a picture of 40 cells by 113 rows, drawn in C, a new one every
   frame, with its sound; its demo.
+- [Digits](digits.md): a score or a clock in the framebuffer's picture, with one call; its demo.
 - [Sound effects](sound.md): a table for each, how long it lasts on any standard, and which one is heard when two
   want to be; their demo.
 - [Samples](samples.md): recorded sounds over the framebuffer, a value on every line of the TV; a WAV of your own; their

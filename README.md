@@ -41,6 +41,7 @@ It takes the demos out and leaves a game of 130 lines in their place, with its c
 | `text.h` | Twelve lines of text, which stay while the app is busy | [Text](docs/text.md) |
 | `textpage.h` | Five lines of text, with no banks and no second core | [Text on one page](docs/text.md#five-lines-on-one-page) |
 | `stream.h` | A frame of more code than the 2600 sees at once, written ahead of it | [Streamed text](docs/text.md#twelve-lines-streamed) |
+| `digits.h` | A score or a clock in the framebuffer's picture | [Digits](docs/digits.md) |
 | `effect.h` | A game's sound effects, from small tables | [Sound effects](docs/sound.md) |
 | `sample.h` | Recorded sounds, from WAV files, four at once over the picture | [Samples](docs/samples.md) |
 | `bitmap.h` | A picture 128 pixels across, drawn by the app or from a PNG | [The bitmap](docs/bitmap.md) |

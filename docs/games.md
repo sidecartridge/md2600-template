@@ -2,7 +2,7 @@
 
 A whole game in C: the board reads the joystick, moves the snake, draws the picture and chooses the sound, in
 every frame of the console, and the 2600 shows it. The tools are [the framebuffer](framebuffer.md),
-[the input windows](input-windows.md) and [the sound effects](sound.md); this page is what a game puts on top of them, and how one is checked.
+[the input windows](input-windows.md), [the digits](digits.md) and [the sound effects](sound.md); this page is what a game puts on top of them, and how one is checked.
 
 ## What it is
 
@@ -21,8 +21,8 @@ A press is on the TV two frames later at the soonest; a turn waits for the snake
 ## The demo
 
 Food is a point: the snake grows by three, and every four foods it goes faster. A wall, or the snake itself, ends the
-game. Any direction or fire starts, and RESET starts again at any moment. The bar at the top is the score, a cell
-for each food, up to 38.
+game. Any direction or fire starts, and RESET starts again at any moment. The number at the top is the score, in
+[digits](digits.md).
 
 In [the menu](menu.md) it is "Snake", demo 8. To play it, from the repository's root, with the arrows:
 
@@ -60,8 +60,9 @@ On the board, with the console running: `swd.py word vcsromNextChoice --set 8 --
 
 - **The image**, release builds on 2026-12-25, against the same app before it: `.text` 26,412 to 27,660 bytes,
   `.rodata` 233,300 to 233,372, `.bss` 10,796 to 10,864, `.data` the same. 3,766 bytes more of SRAM, not cleared at the
-  start.
-- **On the board**: 437 µs for a frame at most, with a short snake, in a PAL console on 2026-12-25.
+  start; 456 less since [the digits](digits.md) made the field smaller.
+- **On the board**: 437 µs for a frame at most, with a short snake, in a PAL console on 2026-12-25, before
+  the score was in digits.
 
 ## How it is checked
 

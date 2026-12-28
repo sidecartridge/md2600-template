@@ -2,9 +2,11 @@
 this one, gives the same joystick to the app, and compares the picture and the
 sound of every frame."""
 
+import digits
+
 PLACES = 38
 FPS = {"pal": 50, "ntsc": 60}
-HEIGHT = {"pal": 33, "ntsc": 27}
+HEIGHT = {"pal": 29, "ntsc": 23}
 ROWS = {"pal": 113, "ntsc": 95}
 HUES = {"pal": bytes.fromhex("2a4a 6a8a caba 9a5a"), "ntsc": bytes.fromhex("1a2a 4a5a 7a8a aaca")}
 SCORE = {"pal": 0x2E, "ntsc": 0x1E}
@@ -133,16 +135,14 @@ class Snake:
         """The framebuffer's cells and colours."""
         rows, tall = ROWS[self.tv], self.height * 3
         cells, colours = [[0] * 40 for _ in range(rows)], [0] * rows
-        for row in range(5, 8):
-            cells[row][1:39] = [int(i < self.score) for i in range(38)]
-            colours[row] = SCORE[self.tv]
+        digits.write(cells, colours, 5, 1, "%03d" % self.score, 3, SCORE[self.tv])
         food = self.food if self.state == "playing" else None
         for row in range(tall):
-            colours[9 + row] = OVER[self.tv][self.flash] if self.state == "over" \
+            colours[21 + row] = OVER[self.tv][self.flash] if self.state == "over" \
                 else HUES[self.tv][row * 8 // tall]
             for x in range(PLACES):
                 place = (x, row // 3)
-                cells[9 + row][1 + x] = int(self.wall(place) or place == food
+                cells[21 + row][1 + x] = int(self.wall(place) or place == food
                                             or (place in self.body and row % 3 < 2))
         return cells, colours
 
