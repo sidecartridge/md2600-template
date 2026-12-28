@@ -1,4 +1,4 @@
-// units: rp/src/game.c rp/src/fb.c rp/src/fbconv.c rp/src/effect.c rp/src/sample.c rp/src/tvsetting.c
+// units: rp/src/game.c rp/src/digits.c rp/src/fb.c rp/src/fbconv.c rp/src/effect.c rp/src/sample.c rp/src/tvsetting.c
 // The game's rules, with no console: where the square goes, for PAL and NTSC.
 #include <stdbool.h>
 #include <stdint.h>

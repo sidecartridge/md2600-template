@@ -13,7 +13,7 @@
 #include "include/fb.h"
 
 #define SCORE_TOP 5U  // snake.c's MARGIN_ROWS, and its SCORE_ROWS
-#define SCORE_TALL 3U
+#define SCORE_TALL 15U
 #define EAT_AUDC 4U
 
 static void showWithFault(void) {

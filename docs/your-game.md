@@ -125,8 +125,8 @@ working.** Change it to say what your game must do now, and the picture in `test
   }
   ```
 
-- **Numbers and words in the picture**: the framebuffer has none. A digit is 3 cells by 5 dots of 2 rows; a bar needs
-  no digits. For whole screens of words there is [the text](text.md).
+- **A number in the picture**: `digits_draw()`, a line for a score or a clock ([the digits](digits.md)). Words have
+  no tool there: for whole screens of them there is [the text](text.md).
 - **Sound**: a small table for each effect, `effect_play()` when it happens, and `fbPicture.sound = effect_frame(standard);`
   in every frame ([the sound effects](sound.md#the-interface)).
 
@@ -137,6 +137,7 @@ working.** Change it to say what your game must do now, and the picture in `test
 | You want | Use |
 | --- | --- |
 | A picture that moves | [The framebuffer](framebuffer.md): 40 cells by 113 rows, 95 on NTSC |
+| A score, a clock, the lives left | [The digits](digits.md), with the framebuffer |
 | A coin, a shot, a crash | [The sound effects](sound.md), with the framebuffer |
 | A drum, a voice, any recorded sound | [The samples](samples.md), with the framebuffer |
 | Words, a list, a table of scores | [Text](text.md), as another entry of the table |

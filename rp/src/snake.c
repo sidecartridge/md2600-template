@@ -17,6 +17,7 @@
 
 #include <string.h>
 
+#include "include/digits.h"
 #include "include/effect.h"
 #include "include/fb.h"
 #include "include/input.h"
@@ -37,12 +38,18 @@
 // the grid is a cell across by 3 rows, nearly a square.
 #define MARGIN_COLUMNS 1U
 #define MARGIN_ROWS 5U
-#define SCORE_ROWS 3U
+#define SCORE_DIGITS 3U
+#define SCORE_ROWS DIGITS_ROWS(DIGITS_TALL)
 #define GRID_ROW (MARGIN_ROWS + SCORE_ROWS + 1U)
 #define PLACE_ROWS 3U
 #define GRID_WIDTH (FB_COLUMNS - (2U * MARGIN_COLUMNS))
 #define GRID_MAX_HEIGHT ((FB_MAX_ROWS - GRID_ROW - MARGIN_ROWS) / PLACE_ROWS)
 #define PLACES_MAX (GRID_WIDTH * GRID_MAX_HEIGHT)
+
+static const Digits scorePlace = {.row = MARGIN_ROWS,
+                                  .column = MARGIN_COLUMNS,
+                                  .count = SCORE_DIGITS,
+                                  .dotRows = DIGITS_TALL};
 
 // How often things happen, in times a second: the same on PAL and on NTSC.
 #define STEPS_AT_START 6U
@@ -287,12 +294,7 @@ static void draw(const Look* look) {
                                             ? look->over[game.flash]
                                             : look->hues[row * HUES / rows];
   }
-  // The score: a cell for each food.
-  const uint32_t lit = game.score < GRID_WIDTH ? game.score : GRID_WIDTH;
-  memset(&fbPicture.colours[MARGIN_ROWS], look->score, SCORE_ROWS);
-  for (uint32_t i = 0; i < SCORE_ROWS; i++) {
-    memset(&fbPicture.cells[MARGIN_ROWS + i][MARGIN_COLUMNS], 1, lit);
-  }
+  digits_draw(&scorePlace, game.score, look->score);
 }
 
 bool snake_start(RomemulEntry* rom, const uint8_t* image,

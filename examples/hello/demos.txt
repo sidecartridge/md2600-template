@@ -7,6 +7,7 @@ emu/late_bitmap.c
 emu/late_copy.c
 emu/late_page.c
 emu/late_piece.c
+emu/mirrored_digits.c
 emu/no_go_word.c
 emu/no_priority.c
 emu/pal_speed.c
@@ -22,6 +23,7 @@ emu/wrong_entry.c
 rp/src/banksdemo.c
 rp/src/bitmapdemo.c
 rp/src/commanddemo.c
+rp/src/digitsdemo.c
 rp/src/effectdemo.c
 rp/src/fbdemo.c
 rp/src/include/banks_firmware.h
@@ -34,6 +36,7 @@ rp/src/include/command_firmware.h
 rp/src/include/command_ntsc_firmware.h
 rp/src/include/commanddemo.h
 rp/src/include/cymbal.h
+rp/src/include/digitsdemo.h
 rp/src/include/effectdemo.h
 rp/src/include/fbdemo.h
 rp/src/include/input_firmware.h
@@ -67,10 +70,12 @@ target/atari2600/src/banksrom.asm
 target/atari2600/src/capturerom.asm
 target/atari2600/src/commanddemo.inc
 target/atari2600/src/inputrom.asm
+tests/emu/digits.py
 tests/emu/effects.py
 tests/emu/samples.py
 tests/emu/snake.py
 tests/host/test_commanddemo.c
+tests/host/test_digitsdemo.c
 tests/host/test_fbdemo.c
 tests/host/test_inputdemo.c
 tests/host/test_inputtest.c

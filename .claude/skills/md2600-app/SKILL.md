@@ -22,6 +22,8 @@ The page is `docs/your-game.md`; read it whole before the first line of code.
       parts of a cell, as `game.c`'s, or things that happen so many times a second, as `snake.c`'s `due()`; colours from the table in `docs/pal-and-ntsc.md`.
 - [ ] A frame's work has a limit however the player does: no loop that tries until it finds. `docs/games.md`
       says what else to take from `snake.c`, which is a demo.
+- [ ] A score or a clock: `digits_draw()` in every frame (`digits.h`, `docs/digits.md`), on rows of its own: they take
+      its colour.
 - [ ] A sound for what the player does: `effect.h` (`docs/sound.md`). What comes often has the least priority;
       `effect_frame()` in every frame; the last steps go down to a low volume.
 - [ ] A recorded sound: `clip.py` on a WAV that the user may give away, `sample.h` and `fbsound_rom` (`docs/samples.md`).
