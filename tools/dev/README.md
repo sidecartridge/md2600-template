@@ -36,6 +36,7 @@ changed or "unchanged".
 | `fbconv_test.py` | vcs-rom-emulator `tools/dev/` | `644535f` | unchanged |
 | `txtgen_test.py`, `bmpcode_test.py` | vcs-rom-emulator `tools/dev/` | `40a5401` | unchanged |
 | `picture.py`, `bitmap_check.py` | this repository, after vcs-rom-emulator's photo tool and its bitmap's check | `da539e3` | PNGs of every kind with no Mac's tool, PAL and NTSC, a header; every pixel by its colour |
+| `clip.py`, `sample_check.py` | this repository, after vcs-rom-emulator's converter and its samples' check | `40a5401` | WAVs of every kind with no Mac's tool, a header; the cycles between two samples |
 | `../uf2_check.py` | written here, from rp2350-booster-bootloader's account of its copy into the app slot | | |
 | `../../build.sh`, `../../desc/app.json` | md-framebuffer-template | `35c7ef0` | the shape: its arguments, `dist/`, the MD5, the descriptor's placeholders |
 | `make deploy` (`../../Makefile`) | rp2350-booster-bootloader `docs/DEPLOY-API.md` | `8918a56` | the DEV APP's build in `dist/` |
@@ -234,7 +235,8 @@ ROM (`stay` and `go`), `markpage_check.py` its use of [the mark page](../../docs
 pages, `banks_check.py` [how it switches its banks](../../docs/bank-switching.md), `txtgen_test.py` and
 `txt_check.py` [the text](../../docs/text.md), `fbconv_test.py` and `fb_check.py`
 [the framebuffer](../../docs/framebuffer.md), `bmpcode_test.py` and `bitmap_check.py`
-[the bitmap](../../docs/bitmap.md), whose pictures `picture.py` makes;
+[the bitmap](../../docs/bitmap.md), whose pictures `picture.py` makes, `sample_check.py`
+[the samples](../../docs/samples.md), whose clips `clip.py` makes;
 `emu_check.py` is what they run Stella with.
 
 ## The app on emuMD2600

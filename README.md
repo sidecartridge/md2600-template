@@ -42,6 +42,7 @@ It takes the demos out and leaves a game of 130 lines in their place, with its c
 | `textpage.h` | Five lines of text, with no banks and no second core | [Text on one page](docs/text.md#five-lines-on-one-page) |
 | `stream.h` | A frame of more code than the 2600 sees at once, written ahead of it | [Streamed text](docs/text.md#twelve-lines-streamed) |
 | `effect.h` | A game's sound effects, from small tables | [Sound effects](docs/sound.md) |
+| `sample.h` | Recorded sounds, from WAV files, four at once over the picture | [Samples](docs/samples.md) |
 | `bitmap.h` | A picture 128 pixels across, drawn by the app or from a PNG | [The bitmap](docs/bitmap.md) |
 | `input.h` | The joysticks, the fire buttons and the console's switches | [The input windows](docs/input-windows.md) |
 | `demos.h` | Many programs in one app, and the way from one to another | [The menu](docs/menu.md) |

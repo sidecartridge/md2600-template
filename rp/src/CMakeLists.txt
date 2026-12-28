@@ -102,6 +102,8 @@ add_executable(${PROJECT_NAME}
         fbdemo.c
         effect.c
         effectdemo.c
+        sample.c
+        sampledemo.c
         snake.c
 )
 # The hand-over (handover.h): the bench's pulses for it (benchtest.c) are a

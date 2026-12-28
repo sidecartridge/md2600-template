@@ -35,6 +35,8 @@ RP2350B, launched by Booster. These pages say how to set up, build, flash and ch
   frame, with its sound; its demo.
 - [Sound effects](sound.md): a table for each, how long it lasts on any standard, and which one is heard when two
   want to be; their demo.
+- [Samples](samples.md): recorded sounds over the framebuffer, a value on every line of the TV; a WAV of your own; their
+  demo, a drum pad.
 - [A game the board runs](games.md): Snake: speeds, sounds, a start and an end, and a game that a test plays.
 - [The board's buttons](buttons.md): SELECT, one level up in every demo, and a factory reset when it is
   held; UP and DOWN for the app.

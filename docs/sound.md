@@ -19,7 +19,8 @@ One sound that never changes is a beep. What makes a coin or an explosion of it 
 of that moment ready, and [the framebuffer](framebuffer.md)'s program stores them once, before the picture.
 
 - **Choose it** for the sounds of a game.
-- **Do not choose it** for a voice or a recording: those change the volume on every line of the TV, not once a frame.
+- **Do not choose it** for a voice or a recording: those are [samples](samples.md), which change the volume on every line
+  of the TV, not once a frame.
 - **There is one effect at a time**, on the first of the 2600's two channels. The framebuffer's program leaves the second
   one silent.
 
