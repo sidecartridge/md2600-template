@@ -27,12 +27,15 @@
 #include "include/fb_firmware.h"
 #include "include/fb_ntsc_firmware.h"
 #include "include/fbdemo.h"
+#include "include/fbsound_firmware.h"
+#include "include/fbsound_ntsc_firmware.h"
 #include "include/hand_firmware.h"
 #include "include/hand_ntsc_firmware.h"
 #include "include/input_firmware.h"
 #include "include/input_ntsc_firmware.h"
 #include "include/inputdemo.h"
 #include "include/menu.h"
+#include "include/sampledemo.h"
 #include "include/snake.h"
 #include "include/text_firmware.h"
 #include "include/text_ntsc_firmware.h"
@@ -52,6 +55,8 @@ static_assert(HAND_ROM_SIZE == ROMEMUL_ROM_SIZE &&
                   INPUT_NTSC_ROM_SIZE == ROMEMUL_ROM_SIZE &&
                   FB_ROM_SIZE == ROMEMUL_ROM_SIZE &&
                   FB_NTSC_ROM_SIZE == ROMEMUL_ROM_SIZE &&
+                  FBSOUND_ROM_SIZE == ROMEMUL_ROM_SIZE &&
+                  FBSOUND_NTSC_ROM_SIZE == ROMEMUL_ROM_SIZE &&
                   TEXTPAGE_ROM_SIZE == ROMEMUL_ROM_SIZE &&
                   TEXTPAGE_NTSC_ROM_SIZE == ROMEMUL_ROM_SIZE &&
                   TEXTSTREAM_ROM_SIZE == ROMEMUL_ROM_SIZE &&
@@ -149,5 +154,12 @@ const Demo demos[] = {
      .sends = true,
      .start = effectdemo_start,
      .frame = effectdemo_frame},
+    // docs/samples.md: the framebuffer's ROM, with a sample on every line
+    {.name = "Samples",
+     .rom = {[TV_PAL] = fbsound_rom, [TV_NTSC] = fbsound_ntsc_rom},
+     .banks = 1,
+     .sends = true,
+     .start = sampledemo_start,
+     .frame = sampledemo_frame},
 };
 const uint32_t demosCount = sizeof(demos) / sizeof(demos[0]);

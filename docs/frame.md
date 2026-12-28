@@ -65,6 +65,7 @@ use:
 | `$FE40`, `$FE50`, `$FE60` | The program reads | The fail mark: a ROM that checks itself has failed |
 | `$FEF0`-`$FEF2` | The board writes, the program reads | [The framebuffer's](framebuffer.md) sound |
 | `$FEF3`, `$FEF8`-`$FEFF` | The board writes, the program reads | [The text's](text.md) background and players, in twelve lines and in five; [the bitmap's](bitmap.md) |
+| `$FEF5` | The board writes, the program reads | Which of VBLANK's [samples](samples.md) are next |
 | `$FEF4` | The board writes, the program reads | The go word ([the hand-over](hand-over.md)) |
 
 ## The interface

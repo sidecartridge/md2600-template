@@ -26,9 +26,9 @@
 #define FB_COLUMNS 40U
 #define FB_MAX_ROWS 113U  // PAL's; draw as many as fb_rows() says
 
-// The 2600's channel 0, by its registers' names: the kind of sound (0-15), how
-// low it is (0-31) and its volume (0-15, 0 is silence). It goes on until
-// another picture changes it.
+// The 2600's channel 0, or 1 beside the samples (sample.h), by its registers'
+// names: the kind of sound (0-15), how low it is (0-31) and its volume (0-15,
+// 0 is silence). It goes on until another picture changes it.
 typedef struct {
   uint8_t audc;
   uint8_t audf;

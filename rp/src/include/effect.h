@@ -3,10 +3,10 @@
  * Author: Diego Parrilla Santamaría
  * Date: December 2026
  * Copyright: 2026 - GOODDATA LABS SL
- * Description: A game's sound effects, on the 2600's channel 0: an effect is a
- * table of steps, played one at a time, and one that matters is not cut by one
- * that does not. It gives the sound of each frame, for the framebuffer (fb.h).
- * The page: docs/sound.md.
+ * Description: A game's sound effects, on the 2600's channel 0, or 1 beside
+ * the samples (sample.h): an effect is a table of steps, played one at a time,
+ * and one that matters is not cut by one that does not. It gives the sound of
+ * each frame, for the framebuffer (fb.h). The page: docs/sound.md.
  *
  *   static const EffectStep eatSteps[] = {{4, 15, 12, 4}, {4, 11, 8, 10}};
  *   static const Effect eat = EFFECT(eatSteps, 1);

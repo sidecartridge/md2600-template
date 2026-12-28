@@ -19,6 +19,8 @@
  *   $FEF3                 the text's background, the board's (text.h,
  *                         textpage.h)
  *   $FEF4                 the go word, the board's (handover.h)
+ *   $FEF5                 which of VBLANK's two sets of samples is next, the
+ *                         board's (sample.h)
  *   $FEF8-$FEFF           the text's players, the board's (the same)
  *
  * Offsets are A0-A11, from the start of the 4 KB bank.
@@ -40,6 +42,7 @@
 #define MARKPAGE_SOUND_AUDF 0xEF1U
 #define MARKPAGE_SOUND_AUDV 0xEF2U
 #define MARKPAGE_TEXT_BACKGROUND 0xEF3U
+#define MARKPAGE_SAMPLES 0xEF5U
 #define MARKPAGE_TEXT_SETUP 0xEF8U
 #define MARKPAGE_TEXT_SETUP_BYTES 8U
 

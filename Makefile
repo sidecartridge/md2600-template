@@ -49,6 +49,7 @@ host-tests:
 	python3 tools/dev/fbconv_test.py
 	python3 tools/dev/bmpcode_test.py
 	python3 tools/dev/picture.py selftest
+	python3 tools/dev/clip.py selftest
 
 target-checks:
 	$(MAKE) -C target/atari2600 check

@@ -73,7 +73,8 @@ fb_show();
 - `fbPicture` keeps what was drawn: clear it, or change only what moved.
 - `fbPicture.sound`: what the 2600's first sound channel plays with this picture, and after it until another one
   changes it. `audc` is the kind (4 a clear note, 8 noise, 12 a lower note), `audf` how low, 0 to 31, and `audv` the
-  volume, 0 to 15: 0 is silence. For sounds that change and end there are [the sound effects](sound.md).
+  volume, 0 to 15: 0 is silence. For sounds that change and end there are [the sound effects](sound.md), and
+  for recorded ones [the samples](samples.md).
 - `fb_show()`: the picture is finished. Call it again before the copy and the last one counts. Without it
   the TV keeps the picture it has.
 
