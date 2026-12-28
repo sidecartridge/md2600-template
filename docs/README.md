@@ -33,6 +33,8 @@ RP2350B, launched by Booster. These pages say how to set up, build, flash and ch
   of your own, and the three columns that never show; its demo.
 - [The framebuffer](framebuffer.md): a picture of 40 cells by 113 rows, drawn in C, a new one every
   frame, with its sound; its demo.
+- [Sound effects](sound.md): a table for each, how long it lasts on any standard, and which one is heard when two
+  want to be; their demo.
 - [A game the board runs](games.md): Snake: speeds, sounds, a start and an end, and a game that a test plays.
 - [The board's buttons](buttons.md): SELECT, one level up in every demo, and a factory reset when it is
   held; UP and DOWN for the app.

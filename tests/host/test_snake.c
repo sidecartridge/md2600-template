@@ -1,4 +1,4 @@
-// units: rp/src/fb.c rp/src/fbconv.c rp/src/tvsetting.c
+// units: rp/src/fb.c rp/src/fbconv.c rp/src/effect.c rp/src/tvsetting.c
 // Snake's rules, with no console, for PAL and NTSC: the game itself is in here,
 // to see its state, and is played to its end by itself.
 #include <stdbool.h>
@@ -208,6 +208,29 @@ static void rules(uint32_t framesPerSec) {
   CHECK_EQ(game.state, OVER);
   CHECK_EQ(head() % 38U, 36);
 
+  // At its fastest each step's sound still goes away before the next one.
+  start();
+  game.score = 1000;
+  uint32_t volumes = 0;
+  for (uint32_t i = 0; i < framesPerSec / 2U; i++) {
+    frames(NONE, 1);
+    CHECK_EQ(fbPicture.sound.audc, fbPicture.sound.audv == 0U ? 0 : 12);
+    volumes |= 1U << fbPicture.sound.audv;
+  }
+  CHECK_EQ(volumes & 0xEU, 0xE);
+  // RESET stops the crash's sound: the first food is heard.
+  start();
+  end();
+  frames(NONE, 2);
+  CHECK_EQ(fbPicture.sound.audc, 8);
+  held.swchb = 0xFEU;
+  frames(NONE, 1);
+  held.swchb = NONE;
+  CHECK_EQ(fbPicture.sound.audv, 0);
+  stepTo(NONE, head() + 1U);
+  CHECK_EQ(game.score, 1);
+  CHECK_EQ(fbPicture.sound.audc, 4);
+
   // RESET, at once: after a crash, and in the middle of a game.
   held.swchb = 0xFEU;
   frames(NONE, 1);
@@ -228,6 +251,8 @@ static void rules(uint32_t framesPerSec) {
   game.growing = 1;
   stepTo(NONE, head() + 1U);
   CHECK_EQ(game.state, OVER);
+  // The food's sound and the crash's, in one step: the crash is heard.
+  CHECK_EQ(fbPicture.sound.audc, 8);
 }
 
 // A way that goes round the whole grid and comes back, so the snake can follow

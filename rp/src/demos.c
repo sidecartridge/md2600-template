@@ -23,6 +23,7 @@
 #include "include/command_firmware.h"
 #include "include/command_ntsc_firmware.h"
 #include "include/commanddemo.h"
+#include "include/effectdemo.h"
 #include "include/fb_firmware.h"
 #include "include/fb_ntsc_firmware.h"
 #include "include/fbdemo.h"
@@ -141,5 +142,12 @@ const Demo demos[] = {
      .banks = 1,
      .start = bitmapdemo_start,
      .frame = bitmapdemo_frame},
+    // docs/sound.md: the framebuffer's ROM
+    {.name = "Sound effects",
+     .rom = {[TV_PAL] = fb_rom, [TV_NTSC] = fb_ntsc_rom},
+     .banks = 1,
+     .sends = true,
+     .start = effectdemo_start,
+     .frame = effectdemo_frame},
 };
 const uint32_t demosCount = sizeof(demos) / sizeof(demos[0]);

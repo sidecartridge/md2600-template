@@ -17,6 +17,7 @@
 
 #include <string.h>
 
+#include "include/effect.h"
 #include "include/fb.h"
 #include "include/input.h"
 #include "pico/stdlib.h"
@@ -46,16 +47,30 @@
 // How often things happen, in times a second: the same on PAL and on NTSC.
 #define STEPS_AT_START 6U
 #define STEPS_AT_MOST 16U
-#define FADES 17U  // a sound's volume goes down one
 #define FLASHES 4U
 
 #define LENGTH_AT_START 4U
 #define GROWTH 3U
 #define FOODS_PER_SPEEDUP 4U
 
-static const FbSound tick = {.audc = 12, .audf = 24, .audv = 3};
-static const FbSound eat = {.audc = 4, .audf = 6, .audv = 12};
-static const FbSound crash = {.audc = 8, .audf = 20, .audv = 15};
+// The sounds, each going away: a step's kind, how low, how loud, how long. The
+// one of the snake's step never cuts another.
+// clang-format off
+static const EffectStep stepSound[] = {
+    {12, 24, 3, 3}, {12, 24, 2, 3}, {12, 24, 1, 3}};
+static const EffectStep eatSound[] = {
+    {4, 6, 12, 3}, {4, 6, 11, 3}, {4, 6, 10, 3}, {4, 6, 9, 3}, {4, 6, 8, 3},
+    {4, 6, 7, 3}, {4, 6, 6, 3}, {4, 6, 5, 3}, {4, 6, 4, 3}, {4, 6, 3, 3},
+    {4, 6, 2, 3}, {4, 6, 1, 3}};
+static const EffectStep crashSound[] = {
+    {8, 20, 15, 3}, {8, 20, 14, 3}, {8, 20, 13, 3}, {8, 20, 12, 3},
+    {8, 20, 11, 3}, {8, 20, 10, 3}, {8, 20, 9, 3}, {8, 20, 8, 3},
+    {8, 20, 7, 3}, {8, 20, 6, 3}, {8, 20, 5, 3}, {8, 20, 4, 3},
+    {8, 20, 3, 3}, {8, 20, 2, 3}, {8, 20, 1, 3}};
+// clang-format on
+static const Effect tick = EFFECT(stepSound, 0);
+static const Effect eat = EFFECT(eatSound, 1);
+static const Effect crash = EFFECT(crashSound, 2);
 
 #define HUES 8U
 typedef struct {
@@ -85,7 +100,6 @@ static struct {
   uint32_t food;
   uint32_t random;     // never 0
   uint32_t stepCount;  // due()'s
-  uint32_t fadeCount;
   uint32_t flashCount;
   uint32_t flash;
   bool released;  // nothing held since the crash
@@ -162,6 +176,7 @@ static void begin(void) {
 }
 
 static void newGame(void) {
+  effect_stop();  // RESET may come in the middle of the crash
   begin();
   (void)placeFood();
   game.state = PLAYING;
@@ -170,7 +185,7 @@ static void newGame(void) {
 static void end(void) {
   game.state = OVER;
   game.released = false;
-  fbPicture.sound = crash;
+  (void)effect_play(&crash);
 }
 
 static void step(void) {
@@ -196,10 +211,10 @@ static void step(void) {
   if (next == game.food) {
     game.score++;
     game.growing += GROWTH;
-    fbPicture.sound = eat;
-    if (!placeFood()) end();  // the whole grid is snake
-  } else if (fbPicture.sound.audv == 0U) {
-    fbPicture.sound = tick;
+    (void)effect_play(&eat);
+    if (!placeFood()) end();       // the whole grid is snake
+  } else if (!effect_playing()) {  // or a fast snake would only hum
+    (void)effect_play(&tick);
   }
 }
 
@@ -231,9 +246,6 @@ static void play(uint32_t framesPerSec) {
   }
   const bool held =
       (set.swcha & P0_STICK) != P0_STICK || (set.fire & P0_FIRE) == 0U;
-  if (due(&game.fadeCount, FADES, framesPerSec) && fbPicture.sound.audv != 0U) {
-    fbPicture.sound.audv--;
-  }
   if (due(&game.flashCount, FLASHES, framesPerSec)) game.flash ^= 1U;
 
   if ((set.swchb & RESET) == 0U) {
@@ -247,7 +259,7 @@ static void play(uint32_t framesPerSec) {
     (void)chance();
     // After a crash the stick is still held: it is no new game until let go,
     // and the crash has been heard.
-    if (known && !held && fbPicture.sound.audv == 0U) game.released = true;
+    if (known && !held && !effect_playing()) game.released = true;
     if (held && game.released) {
       newGame();
       steer(set.swcha);
@@ -287,6 +299,7 @@ bool snake_start(RomemulEntry* rom, const uint8_t* image,
                  tv_standard_t standard) {
   (void)image;
   fb_start(rom, standard);
+  effect_stop();
   memset(&game, 0, sizeof(game));  // a button held since the menu is no start
   game.height = (fb_rows() - GRID_ROW - MARGIN_ROWS) / PLACE_ROWS;
   game.random = 1;
@@ -303,6 +316,7 @@ void snake_frame(RomemulEntry* rom, tv_standard_t standard) {
   const uint32_t start = time_us_32();
   fb_copy();  // first: the picture drawn in the last frame
   play(tvFigures[standard].framesPerSec);
+  fbPicture.sound = effect_frame(standard);
   draw(&looks[standard]);
   fb_show();
   const uint32_t took = time_us_32() - start;

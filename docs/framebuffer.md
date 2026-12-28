@@ -73,7 +73,7 @@ fb_show();
 - `fbPicture` keeps what was drawn: clear it, or change only what moved.
 - `fbPicture.sound`: what the 2600's first sound channel plays with this picture, and after it until another one
   changes it. `audc` is the kind (4 a clear note, 8 noise, 12 a lower note), `audf` how low, 0 to 31, and `audv` the
-  volume, 0 to 15: 0 is silence. [Snake](games.md) has three effects.
+  volume, 0 to 15: 0 is silence. For sounds that change and end there are [the sound effects](sound.md).
 - `fb_show()`: the picture is finished. Call it again before the copy and the last one counts. Without it
   the TV keeps the picture it has.
 
@@ -115,7 +115,7 @@ All in `make check`, for PAL and NTSC:
 2. **The ROM alone, on Stella**: `fb_check.py` compares each cell of a test picture. The same picture moved by one
    cell must fail, and so must a build with a store after its window (`BREAK_TIMING=1`).
 3. **The app on emuMD2600** (`framed()` in `tests/emu/app_test.py`): a picture shown and copied every frame, and the
-   last one exact, its colours too, against one made without `fbrom.asm`. The sound is checked with [Snake](games.md#how-it-is-checked). With fire held, the two pictures it is torn from. The build that always copies late
+   last one exact, its colours too, against one made without `fbrom.asm`. The sound is checked with [the effects](sound.md#how-it-is-checked). With fire held, the two pictures it is torn from. The build that always copies late
    (`emu/late_copy.c`) must fail.
 
 **On the board**, a minute in a PAL console: a picture shown and copied every frame, none missed, and steady on the TV.
