@@ -174,8 +174,8 @@ nor 12. `vcsromTextPage`, over SWD, is `written`, `refused`, `writeUs` and `writ
 - **`.sends` stays false.** The board would take the page's own code for the 2600's reads.
 
 **What it costs**: `.text` 424 bytes, `.rodata` 8,432 (its two ROMs) and `.bss` 20, in the release build on
-2026-12-27, against the same app without it. A page took 325 µs at most in vcs-rom-emulator's firmware, on a PAL
-console. Here it has not been measured on the board yet.
+2026-12-27, against the same app without it. A page took
+278 µs at most in a PAL console on 2026-12-29.
 
 **How it is checked**, in `make check`, for PAL and NTSC: `tests/host/test_textpage.c` has odd input, and what no page may
 touch; `txt_check.py` compares the ROM alone with vcs-rom-emulator's pictures; `paged()` in `tests/emu/app_test.py`
@@ -246,8 +246,8 @@ time; `regionB` is a multiple of 4. `streamPage()` in `rp/src/text.c` is the exa
 - **`text_show()` once a frame at most**: a second call waits for the frame to end.
 
 **What it costs**: `.text` 0.4 KB, `.rodata` 8.6 KB (its two ROMs), `.data` 472 bytes and `.bss` 64, in the release build
-on 2026-12-27, against the same app without it. No more RAM for the pages: they are the banked text's. Its times have not been
-measured on the board yet.
+on 2026-12-27, against the same app without it. No more RAM for the pages: they are the banked text's. In a PAL
+console on 2026-12-29: 12 µs at most to write a piece, 23 for the first two, and no frame without all of its pieces.
 
 **How it is checked**, in `make check`, for PAL and NTSC: `tests/host/test_stream.c` has the order of the pieces, also with a
 frame cut short, and `test_text.c` where each one goes and jumps; `txt_check.py` compares the first two with

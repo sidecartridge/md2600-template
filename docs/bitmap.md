@@ -133,8 +133,8 @@ With [the frame's](frame.md#the-rules) and [the streaming's](text.md#twelve-line
   two ROMs, 8.2 KB, and the landscape, 3.8 KB), `.data` 248 bytes.
 - **RAM**: 51 KB, uninitialised: two pictures' code, so that core 0 writes one while core 1 streams the other. And the
   app's own picture, 1.9 KB, or 3.8 with 192 rows.
-- **Time**: a piece is 24 lines, so core 1 has 1.5 ms to write the next, where the text has 2.0. Not measured on the
-  board yet, nor `bitmap_show()`.
+- **Time**: a piece is 24 lines, so core 1 has 1.5 ms to write the next, where the text has 2.0. In a PAL
+  console on 2026-12-29: 12 µs at most for a piece, 25 for the first two, and 1.2 ms for `bitmap_show()`.
 
 ## How it is checked
 

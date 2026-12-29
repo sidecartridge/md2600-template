@@ -189,8 +189,7 @@ static void __no_inline_not_in_flash_func(captureFirstAddresses)(
 typedef enum {
   NEXT_APP,      // the app, with a choice kept
   NEXT_BOOSTER,  // Booster, by its flag
-  NEXT_SETUP,    // Booster, as its settings are erased: with no flag, which
-                 // the power-on check leaves set when it finds SELECT down
+  NEXT_SETUP,    // Booster, as its settings are erased: with no flag
 } next_t;
 
 static void __attribute__((noreturn)) rebootInto(next_t next, uint32_t choice) {

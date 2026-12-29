@@ -25,7 +25,7 @@ first, and decides at once whether Booster runs instead: that is **the power-on 
 - `poweronJumpToBooster()`: on any answer but `POWERON_RUN_APP`. It returns only when no Booster
   is in flash.
 - `poweronTvStandard()` and `poweronSettingValue(key)`: the global settings read in place, safe
-  before serving: the console's TV standard as Booster last measured it ([PAL and
+  before serving: the TV standard, the one the user forces or the console's as Booster last measured it ([PAL and
   NTSC](pal-and-ntsc.md)), and any other setting. An app never writes them; it
   erases them only for [the factory reset](buttons.md).
 - `poweronSetFlag()` then `watchdog_reboot(0, 0, 0)`: the way back. The next start finds the flag

@@ -52,7 +52,8 @@ A clock is two numbers with two dots between them, as `draw()` does in the demo.
 
 - **The image**, release builds on 2026-12-28, with the demo and Snake's new score, against the same app before them:
   `.text` 32,956 to 33,452 bytes, `.rodata` 420,076 to 420,236, `.bss` 12,084 to 12,096.
-- **On the board**: its time in a frame is not measured yet.
+- **On the board**: Snake's whole frame, with its score in digits, takes 455 µs at most in a PAL console on 2026-12-29;
+  before, with its bar, 437.
 - **In Snake**: 12 rows more than its old bar, so its field has 29 lines on PAL for 33, and 23 on NTSC for 27.
 
 ## How it is checked
