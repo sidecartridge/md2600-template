@@ -29,9 +29,9 @@ import txttool  # noqa: E402
 APP = os.path.join(OUT, "app.mdfw")
 UUID = re.search(r"^uuid = (\S+)", open(INI).read(), re.M).group(1)
 
-# The standards: vcsromTvStandard, the lines of a frame, the frame marks a
-# second, and the hand-over test ROM's header and array.
-PAL = ("pal", 0, 312, (50, 51), "hand_firmware.h", "hand_rom")
+# The standards: vcsromTvStandard, the lines of a frame, the frame marks that a
+# second may have (PAL has 49.86 of them), and the hand-over test ROM's header and array.
+PAL = ("pal", 0, 312, (49, 50, 51), "hand_firmware.h", "hand_rom")
 NTSC = ("ntsc", 1, 262, (59, 60, 61), "hand_ntsc_firmware.h", "hand_ntsc_rom")
 CPU_HZ = {"pal": 1182298, "ntsc": 1193182}
 SCREEN_COLOUR_OFFSET = 0x04E  # handrom.asm's
@@ -78,13 +78,16 @@ def settings_flash(tmp, name, standard):
         [("BOOT_FEATURE", UUID), ("TV_STANDARD", standard[0].upper())], booster=True)
 
 
-def run(tmp, name, what, tv, *options, script=None, status=0, count=300, trace=None):
+def run(tmp, name, what, tv, *options, script=None, status=0, count=300, trace=None,
+        card=None):
     """One run with no window: its report, its last picture and what it said.
     `trace` is the addresses whose accesses go to NAME.trace, as --trace-at has
-    them."""
+    them; `card` the folder that is the microSD card, none if None."""
     report, shot = os.path.join(tmp, name + ".json"), os.path.join(tmp, name + ".png")
     cmd = [MDFW, "run", "--headless", "--timeout", "120", "--tv", tv, "--frames", str(count),
            "--report", report, "--screenshot", shot]
+    if card:
+        cmd += ["--sd", card]
     if script:
         with open(os.path.join(tmp, name + ".txt"), "w") as f:
             f.write(script)

@@ -1,6 +1,7 @@
 emu/counts_twice.c
 emu/crossing_index.c
 emu/effect_in_frames.c
+emu/forgotten_card.c
 emu/held_is_pressed.c
 emu/hidden_score.c
 emu/late_bitmap.c
@@ -29,6 +30,8 @@ rp/src/balls.c
 rp/src/banksdemo.c
 rp/src/bitmapdemo.c
 rp/src/budgetdemo.c
+rp/src/carddemo.c
+rp/src/cardtext.c
 rp/src/commanddemo.c
 rp/src/digitsdemo.c
 rp/src/effectdemo.c
@@ -41,6 +44,8 @@ rp/src/include/bitmapdemo.h
 rp/src/include/budgetdemo.h
 rp/src/include/capture_firmware.h
 rp/src/include/capture_ntsc_firmware.h
+rp/src/include/carddemo.h
+rp/src/include/cardtext.h
 rp/src/include/command_firmware.h
 rp/src/include/command_ntsc_firmware.h
 rp/src/include/commanddemo.h
@@ -89,6 +94,8 @@ tests/emu/effects.py
 tests/emu/samples.py
 tests/emu/snake.py
 tests/host/test_balls.c
+tests/host/test_carddemo.c
+tests/host/test_cardtext.c
 tests/host/test_commanddemo.c
 tests/host/test_digitsdemo.c
 tests/host/test_fbdemo.c

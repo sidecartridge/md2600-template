@@ -10,7 +10,8 @@ looked for in it:
   line, with the lengths that pioasm gave them;
 - "The heap": "at least N KB free": every ELF's room between the end of its
   static memory and the heap's limit;
-- "The stacks": "N bytes each": the two that the linker made.
+- "The stacks": "N bytes for core 0", and for core 1: the two that the linker
+  made.
 
 It runs in `make sram-check`, on both builds. Exit 0 when all of it holds.
 """
@@ -58,10 +59,10 @@ def problems(page: str, elf: str) -> list[str]:
     room = table["__HeapLimit"] - table["__end__"]
     if room < 1024 * number(r"at least (\d+) KB free", row(page, "The heap")):
         found.append(f"the heap: {room} bytes free")
-    size = number(r"([\d,]+) bytes each", row(page, "The stacks"))
-    for top, bottom in (("__StackTop", "__StackBottom"), ("__StackOneTop", "__StackOneBottom")):
-        if table[top] - table[bottom] != size:
-            found.append(f"a stack: {table[top] - table[bottom]} bytes")
+    for core, name in ((0, "__Stack"), (1, "__StackOne")):
+        size = table[name + "Top"] - table[name + "Bottom"]
+        if size != number(rf"([\d,]+) bytes for core {core}", row(page, "The stacks")):
+            found.append(f"core {core}'s stack: {size} bytes")
     return found
 
 
@@ -73,7 +74,8 @@ def main() -> int:
     page = Path(args.page).read_text()
     # The check is shown to look: each figure, changed, must be refused.
     for was, wrong in ((r"\d+ of 32", "1 of 32"), (r"at least \d+ KB", "at least 9999 KB"),
-                       (r"[\d,]+ bytes each", "4 bytes each")):
+                       (r"[\d,]+ bytes for core 0", "4 bytes for core 0"),
+                       (r"[\d,]+ bytes for core 1", "4 bytes for core 1")):
         if not problems(re.sub(was, wrong, page), args.elf[0]):
             print(f"ledger_check: self-test: '{wrong}' was not refused")
             return 1

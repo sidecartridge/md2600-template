@@ -23,6 +23,7 @@
 #include "include/capture_ntsc_firmware.h"
 #include "include/command_firmware.h"
 #include "include/command_ntsc_firmware.h"
+#include "include/carddemo.h"
 #include "include/commanddemo.h"
 #include "include/digitsdemo.h"
 #include "include/effectdemo.h"
@@ -201,5 +202,12 @@ const Demo demos[] = {
      .sends = true,
      .start = budgetdemo_start,
      .frame = budgetdemo_frame},
+    // docs/microsd.md: the text's ROM
+    {.name = "The microSD card",
+     .rom = {[TV_PAL] = text_rom, [TV_NTSC] = text_ntsc_rom},
+     .banks = BANKS_F4_COUNT,
+     .sends = true,
+     .start = carddemo_start,
+     .poll = carddemo_poll},
 };
 const uint32_t demosCount = sizeof(demos) / sizeof(demos[0]);
