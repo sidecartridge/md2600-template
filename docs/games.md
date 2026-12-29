@@ -61,8 +61,7 @@ On the board, with the console running: `swd.py word vcsromNextChoice --set 8 --
 - **The image**, release builds on 2026-12-25, against the same app before it: `.text` 26,412 to 27,660 bytes,
   `.rodata` 233,300 to 233,372, `.bss` 10,796 to 10,864, `.data` the same. 3,766 bytes more of SRAM, not cleared at the
   start; 456 less since [the digits](digits.md) made the field smaller.
-- **On the board**: 437 µs for a frame at most, with a short snake, in a PAL console on 2026-12-25, before
-  the score was in digits.
+- **On the board**: 455 µs for a frame at most, with a short snake, in a PAL console on 2026-12-29.
 
 ## How it is checked
 

@@ -13,8 +13,8 @@ checked. The ROMs' side, the `TV=NTSC` build and its timers, is vcs-rom-emulator
    headers in `rp/src/include`; `make -C target/atari2600 TV=NTSC` builds the NTSC ROMs and writes
    their own (`hand_firmware.h` with `hand_rom`, and `hand_ntsc_firmware.h` with `hand_ntsc_rom`).
    The firmware links both.
-2. **Booster says which console it last ran on**, in its global settings, by the key
-   `TV_STANDARD`: `PAL` or `NTSC`.
+2. **Booster says which standard to serve**, in its global settings, by the key `TV_STANDARD`: `PAL` or `NTSC`. It is
+   the one the user forces in Booster's web pages, or else the one of the console it last ran on.
 3. **The app reads it before serving**, after the power-on check, and copies that standard's ROM
    into the bus engine's SRAM, a few tens of microseconds before serving (see
    [what it costs](#what-it-costs)).
@@ -66,7 +66,7 @@ are near.
   `tvsetting_standard(measured)`, which gives `TV_NTSC` for `POWERON_TV_NTSC` and `TV_PAL` otherwise.
 - `rp/src/include/poweron.h` (Booster's, taken unchanged): `poweronTvStandard()` reads the global
   setting `TV_STANDARD` in place and answers `POWERON_TV_PAL`, `POWERON_TV_NTSC` or
-  `POWERON_TV_UNKNOWN` (not measured, or no settings); `poweronSettingValue(key)` reads any other
+  `POWERON_TV_UNKNOWN` (neither forced nor measured, or no settings); `poweronSettingValue(key)` reads any other
   global setting the same way. Their SDK-free forms, `poweronTvStandardIn(sector)` and
   `poweronSettingValueIn(sector, key)`, take the sector as an argument, for the host tests.
 - `rp/src/main.c` composes them: `demo->rom[standard]` is the ROM served, and every value the board
@@ -84,11 +84,12 @@ are near.
   builds of one ROM is read from that standard's header, never written in C.
 - **Absent, empty or unknown means PAL.** The setting is written by Booster; an older Booster, a
   factory reset or a board that never ran Booster in a console leaves it absent or empty.
-- **The value is the console Booster last ran on**, not necessarily this one: at a power-on with
+- **A user may force it**: the standard is then the one they chose, whatever the console is. An app does nothing for it.
+- **Not forced, the value is the console Booster last ran on**, not necessarily this one: at a power-on with
   the app selected, Booster does not run. A board moved to a console of the other standard serves
   the old standard until Booster runs once in the new console.
-- **The app never measures the standard itself.** Booster measures it when it starts and writes
-  the setting; the app takes that value as it is.
+- **The app never measures the standard itself.** Booster measures it when it starts, or has the user's choice, and
+  writes the setting; the app takes that value as it is.
 - **Never save the global settings.** A save writes the app's own list of keys and drops every key
   it does not know (Booster's slot, this one). Read in place only.
 - **Two values, no more.** The timing tells the crystal, not the TV: no PAL-60 and no SECAM.

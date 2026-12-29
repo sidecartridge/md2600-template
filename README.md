@@ -85,8 +85,9 @@ This template builds on other people's work. What each does here:
 
 - **The PlusCart firmware**, [Al-Nafuur/United-Carts-of-Atari](https://github.com/Al-Nafuur/United-Carts-of-Atari)
   (GPL-3), by Wolfgang Stubig (Al_Nafuur), with additional programming by Andrew Davie and Thomas Jentzsch. The code
-  that draws [32 columns of text](docs/text.md) is its menu's kernel, by alex_79, and the letters are its "Glacier
-  Belle" font, by Andrew Davie. It is based on Robin Edwards'
+  that draws [32 columns of text](docs/text.md) and the rows of [the bitmap](docs/bitmap.md) is its menu's kernel, by
+  alex_79; the routine that places the players is that menu's too, and the letters of every text here are its "Glacier Belle"
+  font, by Andrew Davie. It is based on Robin Edwards'
   [UnoCart-2600](https://github.com/robinhedwards/UnoCart-2600) and Christian Speckner's (DirtyHairy)
   [fork](https://github.com/DirtyHairy/UnoCart-2600).
 - **Raspberry Pi**: the [Pico SDK](https://github.com/raspberrypi/pico-sdk) (BSD-3-Clause).
@@ -102,7 +103,8 @@ This template builds on other people's work. What each does here:
 
 **To check it with no console**
 
-- **Stella**, by Bradford W. Mott, Stephen Anthony and the Stella Team: the console on your computer.
+- **Stella**, by Bradford W. Mott, Stephen Anthony and the Stella Team: the console on your computer. Its palettes choose
+  the colours of [a picture made from a PNG](docs/bitmap.md).
 - **[EmuMD](https://github.com/neilrackett/emumd)**, by Neil Rackett, who had the idea of running a cartridge's own C in
   an emulator: [emuMD2600](https://github.com/sidecartridge/emuMD2600) is EmuMD taken to the Atari 2600.
 

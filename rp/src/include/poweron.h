@@ -23,12 +23,13 @@
  * settings library lays the 4 KB sector out as 127-byte entries (a 30-byte
  * key, a 1-byte type, a 96-byte value as text), the first MAGICVERSION. An app
  * reads any of them the same way (poweronSettingValue), and the console's TV
- * standard, which Booster measures, before it serves (poweronTvStandard). It
+ * standard, which Booster measures or the user forces in Booster's web pages,
+ * before it serves (poweronTvStandard). It
  * never writes them: Booster's library rewrites the whole sector with the
  * list it was built with, and drops the keys that list does not have.
  *
  * From rp2350-booster-bootloader (github.com/sidecartridge/rp2350-booster-bootloader)
- * bringup/src/include/poweron.h at commit e77a7b9, unchanged.
+ * bringup/src/include/poweron.h at commit 57a72d8, unchanged.
  */
 
 #ifndef POWERON_H
@@ -75,7 +76,7 @@ typedef enum {
 // flag when it finds it.
 poweron_reason_t poweronCheck(const char *appUuid);
 
-// The console's TV standard, as Booster last measured it (poweronTvStandard).
+// The TV standard to serve, as Booster keeps it (poweronTvStandard).
 typedef enum {
   POWERON_TV_UNKNOWN = 0,  // not measured, or no settings: serve PAL
   POWERON_TV_PAL = 1,
@@ -87,12 +88,13 @@ typedef enum {
 // settings or no such key.
 const char *poweronSettingValue(const char *key);
 
-// The console's TV standard as Booster last measured it: the global setting
-// TV_STANDARD, "PAL" or "NTSC". An app with a picture for each serves NTSC's
-// on POWERON_TV_NTSC and PAL's otherwise. It is the console Booster last ran
-// in: an app the board starts at power-on runs before Booster could see the
-// console it is in now. POWERON_TV_UNKNOWN until Booster has run in a console
-// (after a factory reset, or from a Booster that did not measure).
+// The TV standard to serve: the global setting TV_STANDARD, "PAL" or "NTSC".
+// An app with a picture for each serves NTSC's on POWERON_TV_NTSC and PAL's
+// otherwise. It is the one the user forces in Booster's web pages, or else the
+// console's as Booster last measured it: an app the board starts at power-on
+// runs before Booster could see the console it is in now. POWERON_TV_UNKNOWN
+// with neither (after a factory reset until Booster has run in a console, or
+// from a Booster that did not measure).
 poweron_tv_t poweronTvStandard(void);
 
 // The two above on a sector at `sector`: what they read, SDK-free (the host
