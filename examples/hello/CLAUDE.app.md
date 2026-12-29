@@ -13,9 +13,9 @@ it and starts it. It was started from
 | What | Where |
 | --- | --- |
 | The app's code | `rp/src/game.c`, and its entry in `rp/src/demos.c`, the table of the app's programs |
-| What it calls | `fb.h`, `text.h`, `input.h`, `commands.h`, `banks.h` in `rp/src/include`: each with its page in `docs/` |
+| What it calls | `fb.h`, `digits.h`, `effect.h`, `sample.h`, `text.h`, `textpage.h`, `stream.h`, `bitmap.h`, `input.h`, `commands.h`, `banks.h` in `rp/src/include`: each with its page in `docs/` |
 | What starts the app and gets the console back | `rp/src/main.c` and the rest of `rp/src`: leave it as it is |
-| The 2600 programs | `target/atari2600`: `fbrom.asm` shows any picture and `textrom.asm` any text, so most apps write none |
+| The 2600 programs | `target/atari2600`: `fbrom.asm` shows any picture, `fbsoundrom.asm` too with recorded sounds, and `textrom.asm` or `textpagerom.asm` any text, so most apps write none |
 | The checks | `tests/host` (the rules, in C), `tests/emu/app_test.py` (the app played on an emulator), `emu/` (the builds that must fail) |
 
 Read the `md2600-app` skill (`.claude/skills/md2600-app/SKILL.md`) before you change the app: it

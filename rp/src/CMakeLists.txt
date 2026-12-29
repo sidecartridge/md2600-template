@@ -81,6 +81,7 @@ add_executable(${PROJECT_NAME}
         commanddemo.c
         input.c
         inputdemo.c
+        inputtest.c
         buttons.c
         select.c
         factoryreset.c
@@ -89,10 +90,23 @@ add_executable(${PROJECT_NAME}
         tvsetting.c
         text.c
         textdemo.c
+        textpage.c
+        textpagedemo.c
+        stream.c
+        textstreamdemo.c
+        bmpcode.c
+        bitmap.c
+        bitmapdemo.c
         txtgen.c
         fbconv.c
         fb.c
         fbdemo.c
+        digits.c
+        digitsdemo.c
+        effect.c
+        effectdemo.c
+        sample.c
+        sampledemo.c
         snake.c
 )
 # The hand-over (handover.h): the bench's pulses for it (benchtest.c) are a

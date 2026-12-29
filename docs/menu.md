@@ -28,7 +28,7 @@ when there are more than eight lines, fire starts. The last line of the list goe
 | In the menu | Booster |
 
 The console's works where the program sends [the inputs](input-windows.md): the menu, the input windows,
-the text, the framebuffer, the command channel and Snake. The others leave with [the board's](buttons.md).
+the text, the framebuffer, the command channel, Snake, the sound effects, the samples, the input test and the digits. The others leave with [the board's](buttons.md).
 
 With no board, from the repository's root, the third demo chosen with the joystick:
 
@@ -58,7 +58,7 @@ With a window, and the keyboard as the joystick, the last line is
 
 | You write | It must |
 | --- | --- |
-| `start(rom, image, standard)` | Be there for a banked ROM: copy the other banks and start the switching, as `banksdemo_start()` or `text_start()`. False blinks [error 3](booster.md#the-start-on-the-emul-led) |
+| `start(rom, image, standard)` | Be there for a banked ROM: copy the other banks and start the switching, as `banksdemo_start()` or `text_start()`; or for [a streamed one](text.md#twelve-lines-streamed). False blinks [error 3](booster.md#the-start-on-the-emul-led) |
 | `frame(rom, standard)` | Put in the next frame, in [the time there is](frame.md) |
 | `poll()` | Never block |
 | `command(...)` | Be safe to do twice, and never block: [the command channel](command-channel.md) |
@@ -106,7 +106,7 @@ table with one entry, yours: a power-on starts it at once, and SELECT goes from 
    the cursor on the demo left, fire and the stick held from before. `test_select.c` has the console's SELECT, and
    `test_joystick.c` is Booster's.
 2. **On emuMD2600**, PAL and NTSC, in `tests/emu/app_test.py`: the menu's exact picture; every demo started with
-   the joystick, and Booster; back from each one with the board's SELECT, and from five with the console's, to
+   the joystick, and Booster; back from each one with the board's SELECT, and from seven with the console's, to
    the menu with its cursor there. A build whose fire starts another demo must fail (`emu/wrong_entry.c`).
 
 **On the board**, in a PAL console on 2026-12-25: more than 50 changes of demo, asked over SWD and with the joystick, on

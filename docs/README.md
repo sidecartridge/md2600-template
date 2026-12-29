@@ -22,15 +22,22 @@ RP2350B, launched by Booster. These pages say how to set up, build, flash and ch
 - [The command channel](command-channel.md): commands of your own from the 2600 to the board, and their
   answers; its demo.
 - [The input windows](input-windows.md): the joysticks, the fire buttons and the console's switches,
-  a set a frame; its demo.
+  a set a frame; its demo; and the input test, to see what your program receives.
 - [Bank switching](bank-switching.md): a program larger than 4 KB, and the moment each frame when the
   board can rewrite it; its demo.
 - [The menu](menu.md): many programs in one app, each an entry in a table; how to add yours, and how to
   start your app from this one.
-- [Text](text.md): twelve lines of 32 or 12 columns, which stay on the TV while the app is busy; its
-  demo.
+- [Text](text.md): twelve lines of 32 or 12 columns, which stay on the TV while the app is busy, or
+  five on a plain 4 KB cartridge; and a program longer than its window, streamed; their demos.
+- [The bitmap](bitmap.md): a picture 128 pixels across, steady at 96 rows or 192 over two frames; one from a PNG
+  of your own, and the three columns that never show; its demo.
 - [The framebuffer](framebuffer.md): a picture of 40 cells by 113 rows, drawn in C, a new one every
   frame, with its sound; its demo.
+- [Digits](digits.md): a score or a clock in the framebuffer's picture, with one call; its demo.
+- [Sound effects](sound.md): a table for each, how long it lasts on any standard, and which one is heard when two
+  want to be; their demo.
+- [Samples](samples.md): recorded sounds over the framebuffer, a value on every line of the TV; a WAV of your own; their
+  demo, a drum pad.
 - [A game the board runs](games.md): Snake: speeds, sounds, a start and an end, and a game that a test plays.
 - [The board's buttons](buttons.md): SELECT, one level up in every demo, and a factory reset when it is
   held; UP and DOWN for the app.
@@ -44,7 +51,7 @@ RP2350B, launched by Booster. These pages say how to set up, build, flash and ch
 ## Setting up, building, flashing and checking
 
 The repository and its submodules (`pico-sdk` 2.3.1, `pico-extras` sdk-2.3.1, `fatfs-sdk`
-v3.6.2, `emu/emumd2600` v1.2.1), and the SDK's own libraries:
+v3.6.2, `emu/emumd2600` v1.3.1), and the SDK's own libraries:
 
 ```sh
 git clone https://github.com/sidecartridge/md2600-template.git

@@ -5,12 +5,17 @@ standard's ROM, hands the console over and refuses to start as it should.
     make emu-check
 
 builds mdfw.ini's .mdfw and runs it in emuMD2600's Stella with no window, for
-PAL and NTSC, then twelve builds with one fault each, which must fail:
+PAL and NTSC, then twenty-four builds with one fault each, which must fail:
 emu/always_pal.c the NTSC check, emu/blocking_loop.c the frames' one,
-emu/stray_byte.c the capture's, emu/crossing_index.c the inputs',
+emu/stray_byte.c the capture's, emu/crossing_index.c the inputs', emu/held_is_pressed.c the input test's,
 emu/bare_reboot.c SELECT's, emu/written_hotspot.c and emu/slow_page_work.c the
-banks', emu/stale_setup.c the text's, emu/wrong_entry.c the menu's, emu/late_copy.c the
-framebuffer's, emu/counts_twice.c the command channel's, emu/pal_speed.c Snake's. One more,
+banks', emu/stale_setup.c the text's, emu/late_page.c the one-page text's,
+emu/late_piece.c and emu/skipped_piece.c the streamed text's,
+emu/late_bitmap.c and emu/swapped_groups.c the bitmap's, emu/no_priority.c
+and emu/effect_in_frames.c the sound effects', emu/playing_samples.c the
+samples', emu/wrong_entry.c the
+menu's, emu/late_copy.c the framebuffer's, emu/counts_twice.c the command channel's, emu/mirrored_digits.c the digits', emu/no_go_word.c SELECT's too, emu/pal_speed.c and
+emu/hidden_score.c Snake's. One more,
 emu/slow_start.c, must pass. Exit 0 when every check passes. A pass says nothing
 about timing, nor about the bus engine, which is emuMD2600's model
 (docs/verification.md).
@@ -25,11 +30,18 @@ import re
 import sys
 
 import common
+import digits
+import effects
+import samples
 import snake
 from common import (APP, FB_ROWS, FLAG, JUMPED_TO_BOOSTER, NO_SETTINGS, NTSC, OUT, PAL, REPO,
                     SETTINGS_OFFSET, UUID, VISIBLE_LINES, build, check_all, check_reset, drawn,
-                    drawn_last, fb_drawn, flash, frames, must_fail, png, rom, run, serving,
+                    drawn_last, fb_drawn, flash, frames, must_fail, page_written, png, rom,
+                    run, serving,
                     settings_flash, written)
+sys.path.insert(0, os.path.join(REPO, "tools", "dev"))
+import bitmap_check  # noqa: E402
+import picture  # noqa: E402
 
 FAULTY = os.path.join(OUT, "always-pal.mdfw")
 BLOCKING = os.path.join(OUT, "blocking-loop.mdfw")
@@ -44,11 +56,25 @@ LATE = os.path.join(OUT, "late-copy.mdfw")
 TWICE = os.path.join(OUT, "counts-twice.mdfw")
 PAL_SPEED = os.path.join(OUT, "pal-speed.mdfw")
 SLOW_START = os.path.join(OUT, "slow-start.mdfw")
+HIDDEN = os.path.join(OUT, "hidden-score.mdfw")
+NO_PRIORITY = os.path.join(OUT, "no-priority.mdfw")
+IN_FRAMES = os.path.join(OUT, "effect-in-frames.mdfw")
+PLAYING = os.path.join(OUT, "playing-samples.mdfw")
+MIRRORED = os.path.join(OUT, "mirrored-digits.mdfw")
+HELD_PRESSED = os.path.join(OUT, "held-is-pressed.mdfw")
 NO_GO = os.path.join(OUT, "no-go-word.mdfw")
+LATE_PAGE = os.path.join(OUT, "late-page.mdfw")
+LATE_PIECE = os.path.join(OUT, "late-piece.mdfw")
+SKIPPED_PIECE = os.path.join(OUT, "skipped-piece.mdfw")
+LATE_BITMAP = os.path.join(OUT, "late-bitmap.mdfw")
+SWAPPED = os.path.join(OUT, "swapped-groups.mdfw")
 # The menu's list (demos.c, menu.c), and its colours, as the text's below.
 DEMOS = ["The hand-over", "The capture", "The input windows", "Bank switching", "Text",
-         "The framebuffer", "The command channel", "Snake"]
-MENU, HAND, CAPTURE, INPUT, BANKED, TEXT, FRAMEBUFFER, COMMANDS, SNAKE = range(9)
+         "The framebuffer", "The command channel", "Snake", "Text on one page",
+         "Streamed text", "The bitmap", "Sound effects", "Samples", "Input test",
+         "Digits"]
+MENU, HAND, CAPTURE, INPUT, BANKED, TEXT, FRAMEBUFFER, COMMANDS, SNAKE, PAGED, STREAMED, \
+    BITMAP, EFFECTS, SAMPLES, INPUT_TEST, DIGITS = range(16)
 MENU_ROWS = 8  # of a page
 MENU_COLOURS = {"pal": bytes.fromhex("2c0e 0e0e 0e9c d0"),
                 "ntsc": bytes.fromhex("1c0e 0e0e 0eac 80")}
@@ -95,6 +121,46 @@ TO_FB = "60 set vcsromNextChoice 6\n60 set vcsromHandoverAsk 1\n"
 FB_LATE, FB_SCALE = {"pal": 0x66, "ntsc": 0x46}, 0x06
 TO_SNAKE = "60 set vcsromNextChoice 8\n60 set vcsromHandoverAsk 1\n"
 TO_COMMANDS = "60 set vcsromNextChoice 7\n60 set vcsromHandoverAsk 1\n"
+TO_PAGE = "60 set vcsromNextChoice 9\n60 set vcsromHandoverAsk 1\n"
+# textpagedemo.c's two texts, white on the text's background; and how long these
+# runs declare that a page's writing takes: all there is on NTSC, the shorter,
+# after a mark that waited as long as frame_poll() lets it.
+PAGE_TEXTS = {
+    32: ["FIVE LINES OF 32 COLUMNS", "on one page of a 4 KB cartridge",
+         "Frame %d, second %d", "Written every frame, in %d us",
+         "The board's SELECT: one level up"],
+    12: ["12 COLUMNS", "Frame %d", "Second %d", "In %d us", "SELECT: up"],
+}
+PAGE_US = 1500
+TO_STREAM = "60 set vcsromNextChoice 10\n60 set vcsromHandoverAsk 1\n"
+# textstreamdemo.c's text, which goes up a line twice a second; the colours of
+# its two regions, then the background; and how long these runs declare that a
+# piece's writing takes: under two lines of text, 2.04 ms, and the time from the
+# mark that PAGE_US is.
+STORY = ["A PROGRAM LONGER THAN ITS WINDOW", "The 2600 sees 4 KB. These twelve",
+         "lines are 8 KB of its code.", "", "So the board cuts them in pieces",
+         "of two lines, and has two places", "for them. While the 2600 runs",
+         "one piece, the board writes the", "next where the last one was.", "",
+         "The colours are the places: one", "for the first, one for the other", "",
+         "The rule: never jump back. What", "was there is gone, and there is",
+         "new code in its place.", "", "The board's SELECT: one level up", "", ""]
+STREAM_COLOURS = {"pal": bytes.fromhex("0e2c 0e2c 0e2c d0"),
+                  "ntsc": bytes.fromhex("0e1c 0e1c 0e1c 80")}
+PIECES = 6
+TO_BITMAP = "60 set vcsromNextChoice 11\n60 set vcsromHandoverAsk 1\n"
+TO_EFFECTS = "60 set vcsromNextChoice 12\n60 set vcsromHandoverAsk 1\n"
+TO_DIGITS = "60 set vcsromNextChoice 15\n60 set vcsromHandoverAsk 1\n"
+TO_INPUT_TEST = "60 set vcsromNextChoice 14\n60 set vcsromHandoverAsk 1\n"
+TO_SAMPLES = "60 set vcsromNextChoice 13\n60 set vcsromHandoverAsk 1\n"
+# bitmapdemo.c's two scenes, of so many seconds; the drawing's colours, one for
+# each 12 rows, and its background; and how long these runs declare that a piece's
+# writing takes, of the 1.5 ms that 24 lines are.
+LANDSCAPE = os.path.join(REPO, "target", "atari2600", "landscape.png")
+SCENE = 6
+DRAWING = {"pal": bytes.fromhex("0e0e 2c4c 6c8c accc bc9c 7c5c"),
+           "ntsc": bytes.fromhex("0e0e 1c2c 3c4c 5c6c 7c8c accc")}
+BITMAP_US = 1300
+BITMAP_PIECES = 8
 # commanddemo.c's text and its colours, the counts' (lines 6 and 7) when they
 # agree and when not; what the demo answers to hello (emu/shims/build_id.h).
 COMMAND_TEXT = ["THE COMMAND CHANNEL", "The 2600 asks, the board answers",
@@ -411,6 +477,167 @@ def check_stale(standard):
                      "^not the text$")
 
 
+def paged(tmp, name, what, standard, count, columns):
+    """The text on one page, reached by the hand-over: a page written in each
+    frame, before the 6507 reads any of it, or the run ends; and on the TV in
+    that same frame."""
+    j, shot, _ = run(tmp, name, what, standard[0], "time=1", "time.work=%d" % PAGE_US,
+                     script=TO_PAGE, count=count)
+    v = j["variables"]
+    assert (v["vcsromChoice"], v["vcsromTvStandard"]) == (PAGED, standard[1]), v
+    frames(j, standard, least=150)
+    sent = v["vcsromFrameMarks"]
+    assert (v["vcsromTextPage.written"], v["vcsromTextPage.refused"]) == (sent, 0), v
+    assert set(j["lines"][-100:]) == {standard[2]}, j["lines"]
+    lines = PAGE_TEXTS[columns]
+    said = "\n".join(lines) % (sent, sent // {"pal": 50, "ntsc": 60}[standard[0]],
+                               v["vcsromTextPage.writeUs"])
+    lines = said.split("\n")
+    *_, white, background = TEXT_COLOURS[standard[0]]
+    assert png(shot) == page_written(tmp, name + "-rom", standard, columns, lines, white,
+                                     background, drawn_last(j)), "not the text"
+    around(tmp, name + "-plain", standard, shot)
+
+
+def check_page(count, columns, standard):
+    return lambda tmp: paged(tmp, "page-%s-%d" % (standard[0], count), APP, standard, count,
+                             columns)
+
+
+def check_late_page(standard):
+    """The build that writes the page while the 6507 runs the one before."""
+    return must_fail(lambda tmp: paged(tmp, "late-page-" + standard[0], LATE_PAGE, standard, 250,
+                                       32),
+                     r"^status 12, not 0:[\s\S]*the 6507 read \$F\w+ and \$F\w+ while core 0 was")
+
+
+def streamed(tmp, name, what, standard, count, blocked=False, again=False):
+    """The streamed text, reached by the hand-over: every piece of every frame
+    written before the 6507 runs it, or the run ends, and the text on the TV, as
+    the banked program shows it. With `blocked`, the main loop stops for longer
+    than a frame at each one, and the text stays as it was first. With `again`,
+    lines 3 and 4 in place of 7 and 8."""
+    j, shot, _ = run(tmp, name, what, standard[0], "time=1", "time.work=%d" % PAGE_US,
+                     script=TO_STREAM, count=count)
+    v = j["variables"]
+    assert (v["vcsromChoice"], v["vcsromTvStandard"]) == (STREAMED, standard[1]), v
+    sent = j["ram"][2] | j["ram"][3] << 8
+    if blocked:
+        assert v["vcsromFramesMissed"] > sent - 10, v
+    else:
+        frames(j, standard, least=150)
+    # The run ends in VBLANK, or in the frame that it shows.
+    assert (v["vcsromStream.frames"], v["vcsromStream.incomplete"], v["vcsromText.refused"]) \
+        == (sent, 0, 0), (v, sent)
+    assert v["vcsromStream.pieces"] == v["vcsromStream.entries"] == PIECES * sent, (v, sent)
+    assert set(j["lines"][-100:]) == {standard[2]}, j["lines"]
+    step = 0 if blocked else (sent - 1) * 2 // {"pal": 50, "ntsc": 60}[standard[0]]
+    lines = [STORY[(step + i) % len(STORY)] for i in range(12)]
+    if again:
+        lines[6:8] = lines[2:4]
+    assert png(shot) == written(tmp, name + "-rom", standard[0], standard, 32, lines,
+                                STREAM_COLOURS[standard[0]], drawn_last(j))[1], "not the text"
+    around(tmp, name + "-plain", standard, shot)
+
+
+def check_stream(count, standard, blocked=False):
+    return lambda tmp: streamed(tmp, "stream-%s-%d%s" % (standard[0], count, "b" * blocked),
+                                BLOCKING if blocked else APP, standard, count, blocked=blocked)
+
+
+def check_late_piece(standard):
+    """The build that writes a piece when the 6507 is back in its region."""
+    return must_fail(lambda tmp: streamed(tmp, "late-piece-" + standard[0], LATE_PIECE, standard,
+                                          300),
+                     r"^status 12, not 0:[\s\S]*the 6507 read \$F\w+ and \$F\w+ while core 1 was")
+
+
+def check_skipped_piece(standard):
+    """The build that never writes a piece: the one before it there, again."""
+    def check(tmp):
+        name = "skipped-piece-" + standard[0]
+        must_fail(lambda t: streamed(t, name, SKIPPED_PIECE, standard, 300), "^not the text$")(tmp)
+        streamed(tmp, name + "-again", SKIPPED_PIECE, standard, 300, again=True)
+    return check
+
+
+def ball(standard, step):
+    """bitmapdemo.c's drawing: a ruler with a line every 8 columns, and a ball."""
+    rows = {"pal": 192, "ntsc": 190}[standard[0]]
+    lit = [[16 <= y < 40 and x % 8 == 0 for x in range(128)] for y in range(192)]
+    left, top = bounce(step * 2, 104), 48 + bounce(step * 2, rows - 96)
+    for y in range(48):
+        for x in range(24):
+            if (2 * (x - 11.5)) ** 2 + (y - 23.5) ** 2 < 24 ** 2:
+                lit[top + y][left + x] = True
+    return ([bytes(sum(row[8 * b + i] << 7 - i for i in range(8)) for b in range(16))
+             for row in lit],
+            [[DRAWING[standard[0]][y // 12 % 12]] * 4 for y in range(192)])
+
+
+def bitmapped(tmp, name, what, standard, count, blocked=False):
+    """The bitmap, reached by the hand-over: every piece of every frame written
+    before the 6507 runs it, or the run ends. Its picture, and which of the demo's
+    frames it is."""
+    j, shot, _ = run(tmp, name, what, standard[0], "time=1", "time.work=%d" % BITMAP_US,
+                     script=TO_BITMAP, count=count)
+    v = j["variables"]
+    assert (v["vcsromChoice"], v["vcsromTvStandard"]) == (BITMAP, standard[1]), v
+    sent = j["ram"][2] | j["ram"][3] << 8
+    if blocked:
+        assert v["vcsromFramesMissed"] > sent - 10, v
+    else:
+        frames(j, standard, least=100)
+    assert (v["vcsromStream.frames"], v["vcsromBitmap.frames"], v["vcsromStream.incomplete"],
+            v["vcsromStream.pieces"]) == (sent, sent, 0, BITMAP_PIECES * sent), (v, sent)
+    assert set(j["lines"][-90:]) == {standard[2]}, j["lines"]
+    return shot, sent
+
+
+def landscaped(tmp, name, what, standard, count, blocked=False):
+    """The first scene, against the PNG it comes from: every pixel."""
+    shot, _ = bitmapped(tmp, name, what, standard, count, blocked)
+    tv = standard[0].upper()
+    pixels, colours, ground = picture.convert(picture.scaled(LANDSCAPE, 96), tv)
+    bad = bitmap_check.wrong(shot, tv, bitmap_check.lines_of(pixels, colours, tv, 0, False), ground)
+    assert bad == 0, "not the picture: %d pixels" % bad
+
+
+def check_landscape(standard, count=200, blocked=False):
+    return lambda tmp: landscaped(tmp, "land-%s-%d%d" % (standard[0], count, blocked),
+                                  BLOCKING if blocked else APP, standard, count, blocked)
+
+
+def check_drawing(standard):
+    """The second scene in four frames one after the other: each is half of a
+    drawing, the two halves in turn, and both of the same drawing."""
+    def check(tmp):
+        tv, seen = standard[0].upper(), []
+        for count in range(520, 524):
+            shot, sent = bitmapped(tmp, "ball-%s-%d" % (standard[0], count), APP, standard, count)
+            found = [(step, half) for step in range(sent // 2 - 2, sent // 2 + 1) for half in (0, 1)
+                     if bitmap_check.wrong(shot, tv, bitmap_check.lines_of(
+                         *ball(standard, step), tv, half, True),
+                         TEXT_COLOURS[standard[0]][-1]) == 0]
+            assert len(found) == 1, "not a half of a drawing: %s" % found
+            seen += found
+        first = seen[0][0] * 2 + seen[0][1]
+        assert [step * 2 + half for step, half in seen] == list(range(first, first + 4)), seen
+    return check
+
+
+def check_late_bitmap(standard):
+    """The build whose pieces take 1.7 ms: the 6507 is there before."""
+    return must_fail(lambda tmp: landscaped(tmp, "late-bitmap-" + standard[0], LATE_BITMAP,
+                                            standard, 200),
+                     r"^status 12, not 0:[\s\S]*the 6507 read \$F\w+ and \$F\w+ while core 1 was")
+
+
+def check_swapped(standard):
+    return must_fail(lambda tmp: landscaped(tmp, "swapped-" + standard[0], SWAPPED, standard, 200),
+                     r"^not the picture: \d+ pixels$")
+
+
 def bounce(n, span):
     return span - abs(n % (2 * span) - span)
 
@@ -543,14 +770,17 @@ def check_twice(standard):
 
 def snaked(tmp, name, what, standard, crash=None):
     """Snake, reached by the hand-over and played by snake.py for 1,300 frames,
-    or until it goes into a wall after `crash`: the picture at the end, and the
-    sound the 2600 played in each frame."""
+    or until it goes into a wall after `crash`: the picture at the end and in
+    one frame of 25 before it, and the sound the 2600 played in each frame."""
     count, tv = 1400, standard[0]
     asked_at = run(tmp, name + "-first", what, tv, script=TO_SNAKE, count=100)[0]
     first = 100 - asked_at["variables"]["vcsromFrameMarks"]
     # A frame shows, and plays, what the frame before it made.
-    script, sounds, game = snake.played(tv, first, 100, crash or count, count - 1)
-    j, shot, _ = run(tmp, name, what, tv, script=TO_SNAKE + script, count=count,
+    script, sounds, pictures, game = snake.played(tv, first, 100, crash or count, count - 1, 25)
+    saved = {frame: os.path.join(tmp, "%s-%d.png" % (name, frame)) for frame in pictures}
+    script += ["%d screenshot %s\n" % at for at in saved.items()]
+    script.sort(key=lambda line: int(line.split()[0]))
+    j, shot, _ = run(tmp, name, what, tv, script=TO_SNAKE + "".join(script), count=count,
                      trace="0015,0017,0019")
     v = j["variables"]
     assert (v["vcsromChoice"], v["vcsromTvStandard"]) == (SNAKE, standard[1]), v
@@ -560,7 +790,13 @@ def snaked(tmp, name, what, standard, crash=None):
     states = ("waiting", "playing", "over")
     assert (states[v["game.state"]], v["game.score"], v["game.length"]) \
         == (game.state, game.score, len(game.body)), (v, vars(game))
-    assert png(shot) == fb_drawn(tmp, name + "-rom", standard, *game.picture()), "not the picture"
+    assert png(shot) == fb_drawn(tmp, name + "-rom", standard, *game.picture()), \
+        "not the picture at the end"
+    compare(tmp, name, standard, first, sounds, pictures, saved)
+
+
+def compare(tmp, name, standard, first, sounds, pictures, saved):
+    """The three bytes the 2600 played in each frame, and the pictures saved."""
     heard = {}
     with open(os.path.join(tmp, name + ".trace")) as f:
         for line in f:
@@ -570,6 +806,200 @@ def snaked(tmp, name, what, standard, crash=None):
                     heard.setdefault(int(frame), []).append(int(value, 16))
     wrong = [i for i, sound in enumerate(sounds, first + 1) if heard.get(i) != list(sound)]
     assert not wrong, "not the sound, in %d frames from %d" % (len(wrong), wrong[0])
+    wrong = [frame for frame, picture in pictures.items()
+             if png(saved[frame]) != fb_drawn(tmp, name + "-rom", standard, *picture)]
+    assert not wrong, "not the picture, in %d frames from %d" % (len(wrong), wrong[0])
+
+
+def effected(tmp, name, what, standard):
+    """The sound effects' board, reached by the hand-over: each effect to its end
+    over the tick, and cut by it with the stick to the right."""
+    tv = standard[0]
+    asked_at = run(tmp, name + "-first", what, tv, script=TO_EFFECTS, count=100)[0]
+    first = 100 - asked_at["variables"]["vcsromFrameMarks"]
+    script, sounds, pictures, board, count = effects.board(tv, first, 100, 29)
+    saved = {frame: os.path.join(tmp, "%s-%d.png" % (name, frame)) for frame in pictures}
+    script += ["%d screenshot %s\n" % at for at in saved.items()]
+    script.sort(key=lambda line: int(line.split()[0]))
+    j, _, _ = run(tmp, name, what, tv, script=TO_EFFECTS + "".join(script), count=count,
+                  trace="0015,0017,0019")
+    v = j["variables"]
+    assert (v["vcsromChoice"], v["vcsromTvStandard"]) == (EFFECTS, standard[1]), v
+    frames(j, standard, least=count - 100)
+    assert set(j["lines"][-100:]) == {standard[2]}, j["lines"]
+    compare(tmp, name, standard, first, sounds, pictures, saved)
+    assert (v["vcsromEffect.played"], v["vcsromEffect.refused"]) == (board.played, board.refused), v
+
+
+def check_effects(standard):
+    return lambda tmp: effected(tmp, "effects-" + standard[0], APP, standard)
+
+
+def check_no_priority(standard):
+    """The build where the tick cuts every effect."""
+    return must_fail(lambda tmp: effected(tmp, "no-priority-" + standard[0], NO_PRIORITY,
+                                          standard), "^not the sound, in ")
+
+
+def check_in_frames(standard):
+    """The build whose effects last frames: right on PAL, short on NTSC."""
+    name = "in-frames-" + standard[0]
+    if standard is PAL:
+        return lambda tmp: effected(tmp, name, IN_FRAMES, PAL)
+    return must_fail(lambda tmp: effected(tmp, name, IN_FRAMES, NTSC), "^not the sound, in ")
+
+
+def counted(tmp, name, what, standard):
+    """The digits' demo, reached by the hand-over, with its clock put near
+    its end: the score and the clock in one frame of 23, and in the last."""
+    tv = standard[0]
+    asked_at = run(tmp, name + "-first", what, tv, script=TO_DIGITS, count=100)[0]
+    first = 100 - asked_at["variables"]["vcsromFrameMarks"]
+    script, pictures, game, count = digits.played(tv, first, 23)
+    saved = {frame: os.path.join(tmp, "%s-%d.png" % (name, frame)) for frame in pictures}
+    script += ["%d screenshot %s\n" % at for at in saved.items()]
+    script.sort(key=lambda line: int(line.split()[0]))
+    j, _, _ = run(tmp, name, what, tv, script=TO_DIGITS + "".join(script), count=count)
+    v = j["variables"]
+    assert (v["vcsromChoice"], v["vcsromTvStandard"]) == (DIGITS, standard[1]), v
+    frames(j, standard, least=count - 100)
+    assert set(j["lines"][-100:]) == {standard[2]}, j["lines"]
+    assert game.left() == 0 and game.score > 500, vars(game)
+    assert v["demo.score"] == game.score, (v, vars(game))
+    wrong = [frame for frame, picture in pictures.items()
+             if png(saved[frame]) != fb_drawn(tmp, name + "-rom", standard, *picture)]
+    assert not wrong, "not the numbers, in %d frames from %d" % (len(wrong), wrong[0])
+
+
+def check_digits(standard):
+    return lambda tmp: counted(tmp, "digits-" + standard[0], APP, standard)
+
+
+def check_mirrored(standard):
+    """The build that draws each digit from its right to its left."""
+    return must_fail(lambda tmp: counted(tmp, "mirrored-" + standard[0], MIRRORED, standard),
+                     "^not the numbers, in ")
+
+
+# Fire's presses, each a frame and how many it lasts, and what is held at the end, with
+# the lines it makes (inputtest.c), and its colours, as the text's.
+PRESSES = [(103, 12), (121, 1), (125, 2), (140, 15), (160, 1), (163, 1), (166, 1), (180, 8)]
+INPUTS_AT = 250
+INPUTS_HELD = {
+    "pal": (["p0 up fire", "p1 down", "tv bw", "console select"],
+            ["Player 0 up   -    -    -   fire", "Player 1  - down   -    -     - ",
+             "Console    -   select", "Switches b/w     left B  right B",
+             "SWCHA $ED  FIRE $40  SWCHB $%02X"]),
+    "ntsc": (["p0 right", "p1 up left fire", "difficulty0 a", "console reset select"],
+             ["Player 0  -   -    -  right   - ", "Player 1 up   -  left   -   fire",
+              "Console  reset select", "Switches colour  left A  right B",
+              "SWCHA $7A  FIRE $80  SWCHB $%02X"]),
+}
+INPUT_TEST_COLOURS = {"pal": bytes.fromhex("0e2c 5c9c 0e0e d0"),
+                      "ntsc": bytes.fromhex("0e1c ccac 0e0e 80")}
+
+
+def input_tested(tmp, name, what, standard, count=330):
+    """The input test, reached by the hand-over: the names and the bytes of what is
+    held, the frames, and fire's presses counted in both ways."""
+    tv, rate = standard[0], {"pal": 50, "ntsc": 60}[standard[0]]
+    held, lines = INPUTS_HELD[tv]
+    script = TO_INPUT_TEST + "".join("%d p0 fire\n%d p0\n" % (at, at + long)
+                                     for at, long in PRESSES)
+    script += "".join("%d %s\n" % (INPUTS_AT, line) for line in held)
+    j, shot, _ = run(tmp, name, what, tv, script=script, count=count)
+    v = j["variables"]
+    assert (v["vcsromChoice"], v["vcsromTvStandard"]) == (INPUT_TEST, standard[1]), v
+    frames(j, standard, least=200)
+    sets = v["vcsromInput.sets"]
+    assert (sets, v["vcsromInput.partial"], v["vcsromInput.missedFrames"]) \
+        == (v["vcsromFrameMarks"], 0, 0), v
+    # Its own count of the same presses: the set n is of the run's frame first + n.
+    first = count - 1 - sets
+    down = {frame for at, long in PRESSES for frame in range(at, at + long)}
+    if tv == "pal":
+        down |= set(range(INPUTS_AT, count))
+    every, late, looked, before = 0, 0, True, True
+    drawn_at = 0
+    for n in range(1, sets):  # a frame shows what was written before it began
+        now = first + n in down
+        every += now and not before
+        if n % (rate // 10) == 0:
+            late += now and not looked
+            looked = now
+        if n % rate == 0 or n > 1 and now != before or first + n == INPUTS_AT:
+            drawn_at = n
+        before = now
+    assert every > late > 1, (every, late)
+    text = ["WHAT YOUR PROGRAM RECEIVES", ""] + lines[:4] \
+        + [lines[4] % v["vcsromInput.set.swchb"], "In a byte, a 0 is pressed",
+           "Frames %d  missed 0" % drawn_at, "Fire pressed %d times" % every,
+           "Seen 10 times a second: %d" % late, "SELECT, let go: one level up"]
+    assert png(shot) == written(tmp, name + "-rom", tv, standard, 32, text,
+                                INPUT_TEST_COLOURS[tv], drawn_last(j))[1], \
+        "not the inputs' text: %s" % text
+
+
+def check_input_test(standard):
+    return lambda tmp: input_tested(tmp, "input-test-" + standard[0], APP, standard)
+
+
+def check_held_pressed(standard):
+    """The build that counts a fire held as a press in every frame."""
+    return must_fail(lambda tmp: input_tested(tmp, "held-pressed-" + standard[0], HELD_PRESSED,
+                                              standard), "^not the inputs' text")
+
+
+def sampled(tmp, name, what, standard):
+    """The samples' drum pad, reached by the hand-over: the level of every line, the
+    other channel's sound, and the picture."""
+    tv = standard[0]
+    asked_at = run(tmp, name + "-first", what, tv, script=TO_SAMPLES, count=100)[0]
+    first = 100 - asked_at["variables"]["vcsromFrameMarks"]
+    script, played, pad, count = samples.pad(tv, first, 100, 23)
+    saved = {frame: os.path.join(tmp, "%s-%d.png" % (name, frame))
+             for frame, (_, _, picture) in enumerate(played, first) if picture}
+    script += ["%d screenshot %s\n" % at for at in saved.items()]
+    script.sort(key=lambda line: int(line.split()[0]))
+    j, _, _ = run(tmp, name, what, tv, script=TO_SAMPLES + "".join(script), count=count,
+                  trace="0016,0018,0019,001A")
+    v = j["variables"]
+    assert (v["vcsromChoice"], v["vcsromTvStandard"]) == (SAMPLES, standard[1]), v
+    frames(j, standard, least=count - 100)
+    assert set(j["lines"][-100:]) == {standard[2]}, j["lines"]
+    levels, other = {}, {}
+    with open(os.path.join(tmp, name + ".trace")) as f:
+        for line in f:
+            if not line.startswith("#"):
+                _, frame, _, clock, kind, at, value, *_ = line.split()
+                if kind == "write" and int(frame) >= first:
+                    sample = int(at, 16) == 0x19
+                    (levels if sample else other).setdefault(int(frame), []).append(
+                        (int(value, 16), int(clock)) if sample else int(value, 16))
+    before = samples.BEFORE_ROWS[tv]
+    last = [samples.Pad(tv).levels] + [p[0] for p in played]
+    wrong = []
+    for i, (level, sound, _) in enumerate(played):
+        frame = first + i
+        # The first lines of a frame play the end of the samples before.
+        want = last[i][-before:] + level[:-before]
+        assert other.get(frame) == list(sound), "not the other channel's, in frame %d" % frame
+        if levels.get(frame) != [(value, 174) for value in want]:
+            wrong.append(frame)
+    assert not wrong, "not the samples, in %d frames from %d" % (len(wrong), wrong[0])
+    compare(tmp, name, standard, first, [], {f: played[f - first][2] for f in saved}, saved)
+    assert (v["vcsromSample.frames"], v["vcsromSample.late"], v["vcsromSample.cut"]) \
+        == (pad.written, pad.late, pad.cut) and pad.cut and pad.late, (v, pad.written, pad.late, pad.cut)
+
+
+def check_samples(standard):
+    return lambda tmp: sampled(tmp, "samples-" + standard[0], APP, standard)
+
+
+def check_playing(standard):
+    """The build that writes the samples that are playing."""
+    return must_fail(lambda tmp: sampled(tmp, "playing-" + standard[0], PLAYING, standard),
+                     "^not the samples, in ")
 
 
 def check_snake(standard, crash=None):
@@ -593,6 +1023,12 @@ def check_pal_speed(standard):
     if standard is PAL:
         return lambda tmp: snaked(tmp, name, PAL_SPEED, PAL)
     return must_fail(lambda tmp: snaked(tmp, name, PAL_SPEED, NTSC), r"'vcsromChoice': 8")
+
+
+def check_hidden_score(standard):
+    """The build whose score goes out for a moment: right at the end."""
+    return must_fail(lambda tmp: snaked(tmp, "hidden-" + standard[0], HIDDEN, standard),
+                     "^not the picture, in ")
 
 
 def check_back_from(demo, script, standard):
@@ -762,6 +1198,80 @@ CHECKS = common.CHECKS + [
     ("SELECT in the text: the menu, PAL", check_one_up("text", TO_TEXT, PAL)),
     ("SELECT in the text: the menu, NTSC", check_one_up("text", TO_TEXT, NTSC)),
 ] + [
+    ("the text on one page: %d columns%s, %s" % (columns, what, standard[0].upper()),
+     check_page(count, columns, standard))
+    for count, columns, what in ((250, 32, ", a frame"), (251, 32, ", the next"), (320, 12, ""))
+    for standard in (PAL, NTSC)
+] + [
+    ("the text on one page: " + what + standard[0].upper(), check(standard))
+    for standard in (PAL, NTSC)
+    for what, check in (
+        ("the build that writes it too late, ", check_late_page),
+        ("SELECT, to the menu, ", lambda s: check_one_up("page", TO_PAGE, s)),
+        ("back to Booster, ", lambda s: check_back_from("page", TO_PAGE, s)))
+] + [
+    ("the streamed text: " + what + standard[0].upper(), check(standard))
+    for standard in (PAL, NTSC)
+    for what, check in (
+        ("a frame, ", lambda s: check_stream(300, s)),
+        ("the next, ", lambda s: check_stream(301, s)),
+        ("with the main loop stopped at every frame, ",
+         lambda s: check_stream(290, s, blocked=True)),
+        ("the build that writes a piece too late, ", check_late_piece),
+        ("the build that never writes a piece, ", check_skipped_piece),
+        ("SELECT, to the menu, ", lambda s: check_one_up("stream", TO_STREAM, s)),
+        ("back to Booster, ", lambda s: check_back_from("stream", TO_STREAM, s)))
+] + [
+    ("the sound effects: " + what + standard[0].upper(), check(standard))
+    for standard in (PAL, NTSC)
+    for what, check in (
+        ("each one, heard and cut, ", check_effects),
+        ("the build where nothing matters more, ", check_no_priority),
+        ("the build that counts frames, ", check_in_frames),
+        ("SELECT, to the menu, ", lambda s: check_one_up("effects", TO_EFFECTS, s)),
+        ("back to Booster, ", lambda s: check_back_from("effects", TO_EFFECTS, s)))
+] + [
+    ("the samples: " + what + standard[0].upper(), check(standard))
+    for standard in (PAL, NTSC)
+    for what, check in (
+        ("every line's, and the other channel, ", check_samples),
+        ("the build that writes what is playing, ", check_playing),
+        ("SELECT, to the menu, ", lambda s: check_one_up("samples", TO_SAMPLES, s)),
+        ("back to Booster, ", lambda s: check_back_from("samples", TO_SAMPLES, s)))
+] + [
+    ("the digits: " + what + standard[0].upper(), check(standard))
+    for standard in (PAL, NTSC)
+    for what, check in (
+        ("a score, and a clock to its end, ", check_digits),
+        ("the build that mirrors them, ", check_mirrored),
+        ("SELECT, to the menu, ", lambda s: check_one_up("digits", TO_DIGITS, s)),
+        ("the console's SELECT, to the menu, ",
+         lambda s: check_one_up("digits", TO_DIGITS, s, "console")),
+        ("back to Booster, ", lambda s: check_back_from("digits", TO_DIGITS, s)))
+] + [
+    ("the input test: " + what + standard[0].upper(), check(standard))
+    for standard in (PAL, NTSC)
+    for what, check in (
+        ("the names, the bytes and the presses, ", check_input_test),
+        ("the build that takes a held fire for presses, ", check_held_pressed),
+        ("SELECT, to the menu, ", lambda s: check_one_up("input-test", TO_INPUT_TEST, s)),
+        ("the console's SELECT, to the menu, ",
+         lambda s: check_one_up("input-test", TO_INPUT_TEST, s, "console")),
+        ("back to Booster, ", lambda s: check_back_from("input-test", TO_INPUT_TEST, s)))
+] + [
+    ("the bitmap: " + what + standard[0].upper(), check(standard))
+    for standard in (PAL, NTSC)
+    for what, check in (
+        ("the picture, ", check_landscape),
+        ("with the main loop stopped at every frame, ",
+         lambda s: check_landscape(s, 290, blocked=True)),
+        ("the drawing, two frames each, ", check_drawing),
+        ("the picture again, after it, ", lambda s: check_landscape(s, 60 + 2 * SCENE * 60 + 60)),
+        ("the build that writes a piece too late, ", check_late_bitmap),
+        ("the build that swaps the groups' colours, ", check_swapped),
+        ("SELECT, to the menu, ", lambda s: check_one_up("bitmap", TO_BITMAP, s)),
+        ("back to Booster, ", lambda s: check_back_from("bitmap", TO_BITMAP, s)))
+] + [
     ("the framebuffer: " + what + standard[0].upper(), check(standard))
     for standard in (PAL, NTSC)
     for what, check in (
@@ -788,9 +1298,10 @@ CHECKS = common.CHECKS + [
     for standard in (PAL, NTSC)
     for what, check in (
         ("a game, its picture and its sound, ", check_snake),
-        ("a crash, ", lambda s: check_snake(s, crash=1300)),
+        ("a crash, ", lambda s: check_snake(s, crash=1150)),
         ("fire held since the menu is no start, ", check_held),
         ("the build that counts PAL's frames, ", check_pal_speed),
+        ("the build that hides the score while it eats, ", check_hidden_score),
         ("SELECT, to the menu, ", lambda s: check_one_up("snake", TO_SNAKE, s)),
         ("the console's SELECT, to the menu, ",
          lambda s: check_one_up("snake", TO_SNAKE, s, "console")),
@@ -847,8 +1358,19 @@ FAULTS = [
     ("rp/src/fbdemo.c", "emu/late_copy.c", LATE),
     ("rp/src/commanddemo.c", "emu/counts_twice.c", TWICE),
     ("rp/src/snake.c", "emu/pal_speed.c", PAL_SPEED),
+    ("rp/src/snake.c", "emu/hidden_score.c", HIDDEN),
+    ("rp/src/effect.c", "emu/no_priority.c", NO_PRIORITY),
+    ("rp/src/effect.c", "emu/effect_in_frames.c", IN_FRAMES),
+    ("rp/src/sample.c", "emu/playing_samples.c", PLAYING),
+    ("rp/src/digits.c", "emu/mirrored_digits.c", MIRRORED),
+    ("rp/src/inputtest.c", "emu/held_is_pressed.c", HELD_PRESSED),
     ("rp/src/channel.c", "emu/slow_start.c", SLOW_START),
     ("rp/src/main.c", "emu/no_go_word.c", NO_GO),
+    ("rp/src/textpagedemo.c", "emu/late_page.c", LATE_PAGE),
+    ("rp/src/text.c", "emu/late_piece.c", LATE_PIECE),
+    ("rp/src/text.c", "emu/skipped_piece.c", SKIPPED_PIECE),
+    ("rp/src/bitmap.c", "emu/late_bitmap.c", LATE_BITMAP),
+    ("rp/src/bitmap.c", "emu/swapped_groups.c", SWAPPED),
 ]
 
 if __name__ == "__main__":

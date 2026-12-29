@@ -22,6 +22,14 @@ The page is `docs/your-game.md`; read it whole before the first line of code.
       parts of a cell, as `game.c`'s, or things that happen so many times a second, as `snake.c`'s `due()`; colours from the table in `docs/pal-and-ntsc.md`.
 - [ ] A frame's work has a limit however the player does: no loop that tries until it finds. `docs/games.md`
       says what else to take from `snake.c`, which is a demo.
+- [ ] A score or a clock: `digits_draw()` in every frame (`digits.h`, `docs/digits.md`), on rows of its own: they take
+      its colour.
+- [ ] A sound for what the player does: `effect.h` (`docs/sound.md`). What comes often has the least priority;
+      `effect_frame()` in every frame; the last steps go down to a low volume.
+- [ ] A recorded sound: `clip.py` on a WAV that the user may give away, `sample.h` and `fbsound_rom` (`docs/samples.md`).
+      `sample_frame()` right after `fb_copy()`, in every frame; `vcsromSample.late` stays 0.
+- [ ] A press is a button that was up in the last frame's set and is down in this one, looked at in every frame. When the
+      game does not react, see first what it receives: the template's input test, or `vcsromInput` (`docs/input-windows.md`).
 - [ ] A row has one colour: two things on one row share it.
 - [ ] Nothing the player needs in the first rows, the last, or a column or two at each side: a TV may hide them.
 - [ ] The rules in `tests/host/test_game.c`; the game played, and its picture, in `tests/emu/app_test.py`; a build that must
@@ -136,6 +144,33 @@ To put text on the screen (`docs/text.md`), no ROM is written: `textrom.asm` is 
       player on the screen.
 - [ ] 12 columns for what is read for long, 32 for lists. On NTSC the first line and the last may be hidden.
 - [ ] Its screen is the one to show while the app waits for the card or the radio.
+
+Which text screen: `text.h` for up to twelve lines, for anything the player answers with the joystick, and for a
+screen that must stay while the app waits. `textpage.h` (`docs/text.md`, "Five lines on one page") for five lines or
+fewer that the player only reads, when core 1 is wanted for something else. For that one, `textpagerom.asm` is served as
+it is:
+
+- [ ] `.banks = 1`, no `.sends`, no `.command`: the page fills `$F000`-`$FDFF`, so no inputs and no console's SELECT.
+- [ ] `textpage_write()` once in every call of the entry's `frame`, and nowhere else, with nothing long before it: 1.5 ms
+      in all. Twice in a frame, half of each letter never shows; much later, it jams the 6507.
+
+To run a frame longer than 4 KB with no banks (`stream.h`; `docs/text.md`, "Twelve lines, streamed"). For text alone,
+the banked `text.h` is better: it has the inputs.
+
+- [ ] The code goes forward through its two regions: a loop stays inside a piece, and no piece jumps back.
+- [ ] Each piece ends with a jump to the other region, the last one to the program's own code in `$FF00`-`$FFEF`.
+- [ ] A piece runs for longer than the next takes to write: on the board, `vcsromStream.writeMaxUs` says how long.
+- [ ] `write` on core 1, never blocking, in SRAM with all it calls and reads (`SRAM_ONLY`, `SRAM_DATA`).
+- [ ] No `.sends`, no banks. `vcsromStream.incomplete` is 0 in `app_test.py`.
+
+To show a picture 128 pixels across (`bitmap.h`; `docs/bitmap.md`), no ROM is written: `bitmap_rom` and `bitmap_ntsc_rom`.
+
+- [ ] A PNG: `python3 tools/dev/picture.py convert NAME.png rp/src/include/NAME.h --preview OUT.png`, look at the preview,
+      then `bitmap_show(&NAME[standard])`. Colours that change down the picture, a plain background.
+- [ ] Drawn: 96 rows, steady, unless the detail is worth a flicker (`twoFrames`, 192 rows). All four colours of each row.
+- [ ] Nothing one pixel wide on columns 88, 104 and 120. On NTSC the last row, or two, is not there.
+- [ ] `bitmap_show()` once a frame at most; with `twoFrames`, every second one.
+- [ ] No `.sends`, no banks, no joystick: SELECT leaves. A game goes on the framebuffer.
 
 To draw a picture that moves (`docs/framebuffer.md`), no ROM is written either: `fbrom.asm` is served as it is,
 with `.sends` true.

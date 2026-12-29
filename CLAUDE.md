@@ -39,9 +39,10 @@ the UF2 and the descriptor in `dist/`; `make deploy` sends the DEV APP's build t
 Fi. It keeps the `vcsrom*` names the tools taken from vcs-rom-emulator read. `target/atari2600`
 holds the 2600 programs, the hand-over test ROM and the demos', checked on Stella for PAL and
 NTSC; their headers are in `rp/src/include`. `mdfw.ini`, `emu/` and `tests/emu` run the app itself
-on emuMD2600 (a submodule pinned to v1.2.1), with no board. A menu and eight demos: the
+on emuMD2600 (a submodule pinned to v1.3.1), with no board. A menu and fifteen demos: the
 hand-over, the capture, the input windows, the bank switching, the text, the framebuffer, the
-command channel and Snake, a whole game. `examples/hello` takes them out and leaves a small game with its checks.
+command channel, Snake, a whole game, the text on one page, the streamed text, the bitmap, the sound
+effects, the samples, the input test and the digits. `examples/hello` takes them out and leaves a small game with its checks.
 
 ## Building and checking
 
@@ -81,16 +82,30 @@ command channel and Snake, a whole game. `examples/hello` takes them out and lea
   command with an answer is safe to do twice, and never blocks. The 2600's side is `command.inc`.
 - **The input windows** (`docs/input-windows.md`): the joysticks, fire and the console's switches, sent
   once a frame, the frame counter last; `input_get()` has the set. `$F800`-`$FBFF` free in every ROM
-  served with the capture running.
+  served with the capture running. The input test (`inputtest.c`) shows what a program receives.
 - **Bank switching** (`docs/bank-switching.md`): F4, core 1 switching; the page work runs on core 1 after
   each switch to bank 0. A hotspot (`$FFF4`-`$FFFB`) is read, never written; the page work never blocks and
   uses nothing in flash, its functions in the `Makefile`'s `SRAM_ONLY`, its tables in `SRAM_DATA`.
 - **Text** (`docs/text.md`): `text_show()` writes a screen's pages on core 0 and core 1 copies them in; nothing
   else writes in the banks. `txtgen.c` and `txttool.py` write the same bytes: both change at their source.
+  On one page (`textpage.h`): no banks, no core 1, no inputs; `textpage_write()` once at the start of every
+  frame, 1.5 ms at most: the 6507 runs it.
+- **Streaming** (`stream.h`, `docs/text.md`): a frame of more than 4 KB of code, in pieces that core 1 writes ahead of the
+  6507, never the main loop, which stops at the hand-over. The program only moves forward. No banks, no capture.
+- **The bitmap** (`docs/bitmap.md`): `bitmap_show()` writes a picture's code on core 0, core 1 streams it: 1.5 ms a piece.
+  Columns 88, 104 and 120 never show. `bmpcode.c` and `bmpcode.py` write the same bytes: both change at their source.
+  Text and bitmap share their two sets between the cores by `setswap.h`.
 - **The framebuffer** (`docs/framebuffer.md`): the app draws in `fbPicture` and calls `fb_show()`; `fb_copy()` first thing
   when `frame_poll()` says yes, never later: the screen tears. `fbrom.asm` serves any picture; its layout
   header comes from its symbols.
-- **A game** (`docs/games.md`): `snake.c`, on the framebuffer's ROM, its sound in `fbPicture.sound`. Nothing counts
+- **Digits** (`docs/digits.md`): a number in the framebuffer's picture, `digits_draw()` in every frame, after the picture is
+  cleared. `tests/emu/digits.py` has the shapes again.
+- **Sound effects** (`docs/sound.md`): a table of steps, in fiftieths of a second, and how much it matters; `effect_play()`,
+  and `fbPicture.sound = effect_frame(standard)` in every frame. `tests/emu/effects.py` has the demo's tables again.
+- **Samples** (`docs/samples.md`): the framebuffer on `fbsoundrom.asm`, a store of `AUDV0` on every line, 58 cycles after its
+  `WSYNC`: a line there is counted, never waited for with a timer. `sample_frame()` right after `fb_copy()`, in every frame;
+  what the 6507 is playing is never written. The picture's layout is `fbrom.asm`'s. `clip.py` makes a clip of a WAV: only sounds that may be given away.
+- **A game** (`docs/games.md`): `snake.c`, on the framebuffer's ROM. Nothing counts
   frames: `due()`. A frame's work has a limit however the player does. `tests/emu/snake.py` is the same game written
   apart: a change of the rules is made in both.
 - **The menu** (`docs/menu.md`): a demo is an entry at the end of `demos.c`'s table, and `main.c` knows none

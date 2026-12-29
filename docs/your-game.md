@@ -125,10 +125,10 @@ working.** Change it to say what your game must do now, and the picture in `test
   }
   ```
 
-- **Numbers and words in the picture**: the framebuffer has none. A digit is 3 cells by 5 dots of 2 rows; a bar needs
-  no digits. For whole screens of words there is [the text](text.md).
-- **Sound**: `fbPicture.sound = (FbSound){.audc = 4, .audf = 6, .audv = 12};`, and one less of `audv` some 17 times a second
-  ([the framebuffer](framebuffer.md#the-interface)).
+- **A number in the picture**: `digits_draw()`, a line for a score or a clock ([the digits](digits.md)). Words have
+  no tool there: for whole screens of them there is [the text](text.md).
+- **Sound**: a small table for each effect, `effect_play()` when it happens, and `fbPicture.sound = effect_frame(standard);`
+  in every frame ([the sound effects](sound.md#the-interface)).
 
 [Snake](games.md) has all of these in one game. With the demos out, its code is in `demos.bak/was/rp/src/snake.c`.
 
@@ -136,8 +136,14 @@ working.** Change it to say what your game must do now, and the picture in `test
 
 | You want | Use |
 | --- | --- |
-| A picture that moves, and sound | [The framebuffer](framebuffer.md): 40 cells by 113 rows, 95 on NTSC |
+| A picture that moves | [The framebuffer](framebuffer.md): 40 cells by 113 rows, 95 on NTSC |
+| A score, a clock, the lives left | [The digits](digits.md), with the framebuffer |
+| A coin, a shot, a crash | [The sound effects](sound.md), with the framebuffer |
+| A drum, a voice, any recorded sound | [The samples](samples.md), with the framebuffer |
 | Words, a list, a table of scores | [Text](text.md), as another entry of the table |
+| A few words, with core 1 left for your own work | [The text on one page](text.md#five-lines-on-one-page): it cannot read the joysticks |
+| A 2600 program of yours whose frame is longer than 4 KB, with no banks | `stream.h`: [the streamed text](text.md#twelve-lines-streamed) |
+| A title picture, or a drawing with detail | [The bitmap](bitmap.md), as another entry of the table: it cannot read the joysticks |
 | The joysticks, fire, the console's switches | [The input windows](input-windows.md) |
 | A direction that repeats while it is held, in a list | `rp/src/include/joystick.h`, as `menu.c` does in the template |
 | The 2600 to ask the board for something | [The command channel](command-channel.md): only when you write its program |
@@ -158,7 +164,8 @@ make check
    one made by the check itself. `common.py` has what it is written with, and the checks of what every app keeps:
    SELECT, the settings, the way back to Booster. A run is of 300 frames; `run()` takes another number as `count`.
    - A line of a script is a frame and what is held from it on: `60 p0 down fire`, and `90 p0` to let go
-     ([all of them](https://github.com/sidecartridge/emuMD2600/blob/v1.2.1/docs/GUIDE.md)).
+     ([all of them](https://github.com/sidecartridge/emuMD2600/blob/v1.3.1/docs/GUIDE.md)).
+   - `120 screenshot FILE` saves the picture of frame 120: with it, a check sees the game before its last frame too.
    - A variable of yours, a `static` one too, is in the run's report once `mdfw.ini` lists it, as
      `rp/src/game.c: game.fire`.
 3. **A build that must fail**: a copy of your source with one mistake, in `emu/`, named in `FAULTS`. If it passes, the

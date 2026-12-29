@@ -1,15 +1,19 @@
-// units: rp/src/game.c rp/src/fb.c rp/src/fbconv.c rp/src/tvsetting.c
+// units: rp/src/game.c rp/src/digits.c rp/src/fb.c rp/src/fbconv.c rp/src/effect.c rp/src/sample.c rp/src/tvsetting.c
 // The game's rules, with no console: where the square goes, for PAL and NTSC.
 #include <stdbool.h>
 #include <stdint.h>
 
 #include "include/fb.h"
+#include "include/frame.h"
 #include "include/game.h"
 #include "include/input.h"
 #include "test.h"
 
 static RomemulEntry rom[ROMEMUL_ROM_SIZE];
 uint32_t time_us_32(void) { return 0; }
+// What sample.c calls, for the day the game plays a clip.
+volatile uint32_t vcsromFrameMarks;
+void __dmb(void) {}
 
 #define NONE 0xFFU
 #define RIGHT 0x7FU

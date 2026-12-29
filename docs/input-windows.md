@@ -73,6 +73,25 @@ On the board, with the console running: `swd.py word vcsromNextChoice --set 3 --
 then `swd.py word vcsromHandoverAsk --set 1 --elf ELF`. Without `--elf` the tool looks for the build in
 the flash, which halts the cores.
 
+## The input test
+
+`rp/src/inputtest.c`, on [the text](text.md)'s 2600 program: **what your program receives**, on the TV. Look at it before you
+look for a fault in your game: when an input is not here, the game cannot see it.
+
+- Each input by its name while it is held, both players' and the console's, and the switches' places.
+- The set's three bytes, as `input_get()` gives them.
+- The frames received, and the ones **missed**: a frame whose set never came whole. It should stay at 0,
+  while the frames go up: with both at 0, no set has come whole yet.
+- Fire's presses, counted twice: in every frame, and by looking only ten times a second. Tap fire quickly and the
+  second falls behind: **a press that begins and ends between two looks is lost**. Look in every frame, and count a
+  press when the button was up in the set before and is down in this one.
+
+It runs on the text's 2600 program, not on yours: it shows the joysticks, the switches and the board at work. For what a 2600
+program **of yours** sends, read `vcsromInput` (below) while it runs: `sets` goes up with every frame, `missedFrames` and `partial` do not.
+
+In [the menu](menu.md) it is "Input test", demo 14. The console's SELECT shows while it is held, and leaves when it is
+let go.
+
 ## The interface
 
 `rp/src/include/input.h`; `channel_start()` and `channel_poll()` are
@@ -120,6 +139,8 @@ for `missedFrames`: `swd.py word ADDRESS`.
   2 KB, as each one now carries its page.
 - **Before serving**: 1,352 more bytes of `.data` copied and 1,128 more of `.bss` cleared, whatever ROM
   is served ([the time](serving.md#what-it-costs)).
+- **The input test**, release builds on 2026-12-28, against the same app before it: `.text` 32,188 to 32,956 bytes,
+  `.rodata` 419,676 to 420,076, `.bss` 12,056 to 12,084; no new 2600 program.
 - **The board**: nothing beside [the capture's](capture.md#what-it-costs) core 1.
 - **On the 6507**: 47 cycles of VBLANK, one byte of RAM, and 1 KB of the ROM.
 - **The delay**: the frame's inputs reach the TV in the next frame.
@@ -130,12 +151,15 @@ All in `make check`, for PAL and NTSC:
 
 1. **The host**: `tests/host/test_inputs.c`: which reads make a set and which do not.
    `tests/host/test_inputdemo.c`: the demo's bands, each input alone; nothing lit when the program stops sending.
+   `tests/host/test_inputtest.c`: the input test's lines, each input alone, a press lost between two looks, frames missed.
 2. **The ROM alone, on Stella**: `input_check.py` holds the joysticks and the switches in three ways
    and needs each window read once a frame, in order, with their values, and nothing else on the
    pages. The build that crosses a page (`BREAK_CROSS=1`) must fail.
 3. **The app on emuMD2600** (`inputs()` in `tests/emu/app_test.py`): each input held in turn; as many
    sets as frames, none cut short, every bit seen both ways, and the bands of what is held at the end.
    The build that crosses a page (`emu/crossing_index.c`) must fail, with no whole set.
+4. **The input test on emuMD2600** (`input_tested()`, there too): its text, pixel by pixel, with inputs held and quick
+   presses of fire. The build that takes a held button for a press in every frame (`emu/held_is_pressed.c`) must fail.
 
 No check sees a program that forgets `SWACNT`: on the emulator the port starts as an input.
 

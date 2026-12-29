@@ -21,8 +21,8 @@ typedef enum {
   STARTUP_NO_BOOSTER = 1,  // Booster should run (the power-on check), but no
                            // Booster is in flash
   STARTUP_NO_ENGINE = 2,   // the bus engine did not start: nothing is served
-  STARTUP_NO_BANKS = 3,    // a banked ROM's switching did not start: bank 0
-                           // alone is served
+  STARTUP_NO_BANKS = 3,    // a banked ROM's switching, or a streamed one's
+                           // core 1, did not start: bank 0 alone is served
 } startup_error_t;
 
 // The error code blinked, 0 when the app started; read over SWD.

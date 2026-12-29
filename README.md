@@ -39,6 +39,12 @@ It takes the demos out and leaves a game of 130 lines in their place, with its c
 | --- | --- | --- |
 | `fb.h` | A picture of 40 cells by 113 rows, drawn in C, a new one every frame, with a sound | [The framebuffer](docs/framebuffer.md) |
 | `text.h` | Twelve lines of text, which stay while the app is busy | [Text](docs/text.md) |
+| `textpage.h` | Five lines of text, with no banks and no second core | [Text on one page](docs/text.md#five-lines-on-one-page) |
+| `stream.h` | A frame of more code than the 2600 sees at once, written ahead of it | [Streamed text](docs/text.md#twelve-lines-streamed) |
+| `digits.h` | A score or a clock in the framebuffer's picture | [Digits](docs/digits.md) |
+| `effect.h` | A game's sound effects, from small tables | [Sound effects](docs/sound.md) |
+| `sample.h` | Recorded sounds, from WAV files, four at once over the picture | [Samples](docs/samples.md) |
+| `bitmap.h` | A picture 128 pixels across, drawn by the app or from a PNG | [The bitmap](docs/bitmap.md) |
 | `input.h` | The joysticks, the fire buttons and the console's switches | [The input windows](docs/input-windows.md) |
 | `demos.h` | Many programs in one app, and the way from one to another | [The menu](docs/menu.md) |
 | `commands.h` | Commands of your own from the 2600 to the board, and their answers | [The command channel](docs/command-channel.md) |
@@ -79,8 +85,9 @@ This template builds on other people's work. What each does here:
 
 - **The PlusCart firmware**, [Al-Nafuur/United-Carts-of-Atari](https://github.com/Al-Nafuur/United-Carts-of-Atari)
   (GPL-3), by Wolfgang Stubig (Al_Nafuur), with additional programming by Andrew Davie and Thomas Jentzsch. The code
-  that draws [32 columns of text](docs/text.md) is its menu's kernel, by alex_79, and the letters are its "Glacier
-  Belle" font, by Andrew Davie. It is based on Robin Edwards'
+  that draws [32 columns of text](docs/text.md) and the rows of [the bitmap](docs/bitmap.md) is its menu's kernel, by
+  alex_79; the routine that places the players is that menu's too, and the letters of every text here are its "Glacier Belle"
+  font, by Andrew Davie. It is based on Robin Edwards'
   [UnoCart-2600](https://github.com/robinhedwards/UnoCart-2600) and Christian Speckner's (DirtyHairy)
   [fork](https://github.com/DirtyHairy/UnoCart-2600).
 - **Raspberry Pi**: the [Pico SDK](https://github.com/raspberrypi/pico-sdk) (BSD-3-Clause).
@@ -96,7 +103,8 @@ This template builds on other people's work. What each does here:
 
 **To check it with no console**
 
-- **Stella**, by Bradford W. Mott, Stephen Anthony and the Stella Team: the console on your computer.
+- **Stella**, by Bradford W. Mott, Stephen Anthony and the Stella Team: the console on your computer. Its palettes choose
+  the colours of [a picture made from a PNG](docs/bitmap.md).
 - **[EmuMD](https://github.com/neilrackett/emumd)**, by Neil Rackett, who had the idea of running a cartridge's own C in
   an emulator: [emuMD2600](https://github.com/sidecartridge/emuMD2600) is EmuMD taken to the Atari 2600.
 

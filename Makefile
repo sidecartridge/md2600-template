@@ -37,8 +37,8 @@ SRAM_FUNCTIONS = captureFirstAddresses waitByte waitReleased run \
 # Core 1's code that runs on while a factory reset erases the flash: in SRAM,
 # calling and reading nothing in flash. A page work of yours goes here, with
 # every function it calls; and in SRAM_DATA the tables it reads.
-SRAM_ONLY = switchLoop pageWorkLoop channel_captureStay moveBands copyPages
-SRAM_DATA = hues sets
+SRAM_ONLY = switchLoop pageWorkLoop channel_captureStay moveBands copyPages streamLoop streamPage streamBitmap
+SRAM_DATA = hues sets codeSets
 
 check: host-tests target-checks emu-check firmware sram-check lint docs example-check
 	@echo "check: everything this computer can check passes"
@@ -47,6 +47,9 @@ host-tests:
 	$(MAKE) -C tests/host test known-bugs
 	python3 tools/dev/chancore_test.py
 	python3 tools/dev/fbconv_test.py
+	python3 tools/dev/bmpcode_test.py
+	python3 tools/dev/picture.py selftest
+	python3 tools/dev/clip.py selftest
 
 target-checks:
 	$(MAKE) -C target/atari2600 check

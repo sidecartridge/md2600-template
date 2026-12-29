@@ -8,7 +8,6 @@ tests/md2600-template/template_test.py at v1.0.0, GPL-3.0-or-later; its
 run_test.py's helpers are used from the submodule.
 """
 
-import configparser
 import json
 import os
 import re
@@ -38,7 +37,7 @@ CPU_HZ = {"pal": 1182298, "ntsc": 1193182}
 SCREEN_COLOUR_OFFSET = 0x04E  # handrom.asm's
 BRIGHT = {"pal": 0x28, "ntsc": 0x18}  # a colour to find the visible lines with
 VISIBLE_LINES = {"pal": 228, "ntsc": 192}
-# textrom.asm's: the background's colour, and the players' setup.
+# textrom.asm's and textpagerom.asm's: the background's colour, and the players' setup.
 TEXT_BACKGROUND, TEXT_SETUP = 0xEF3, 0xEF8
 FB_ROWS = {"pal": 113, "ntsc": 95}  # fbrom.asm's
 # SELECT held from frame 60: the reset's frame, 10 s later.
@@ -143,13 +142,24 @@ def serving(j, standard):
     assert (v["vcsromChoice"], v["mdfw.emul_led"], v["vcsromFailMarks"]) == (0, 1, 0), v
 
 
+SCREENS = {}  # drawn()'s: a run for each colour of each standard, once
+
+
+def screen(tmp, name, standard, colour):
+    """The picture of the hand-over test ROM in `colour`."""
+    key = standard[0], colour
+    if key not in SCREENS:
+        SCREENS[key] = rom(tmp, name, standard, standard[0], colour, count=60)[1]
+    return SCREENS[key]
+
+
 def drawn(tmp, name, standard, rows, cells=None):
     """The picture of `rows`, each a colour and its lines, from the first
     visible line to the last, made without the app or its ROMs: a colour's lines
     are those of the hand-over test ROM in that colour. With `cells`, a list for
     each line, those that are 0 are black."""
     bright = BRIGHT[standard[0]]
-    seen = {colour: rom(tmp, name, standard, standard[0], colour, count=60)[1]
+    seen = {colour: screen(tmp, name, standard, colour)
             for colour in {bright} | {colour for colour, _ in rows}}
     width, height, pixels = seen[bright]
     row = width * 3
@@ -193,6 +203,22 @@ def written(tmp, name, console, standard, columns, lines, shades, variant, count
         f.write(data)
     j, shot, _ = run(tmp, name, path, console, count=count)
     return j, png(shot)
+
+
+def page_written(tmp, name, standard, columns, lines, colour, background, variant):
+    """The picture of a text on one page (textpage.h), made as written() makes
+    the banked text's."""
+    suffix = "_ntsc" if standard[0] == "ntsc" else ""
+    data = firmware("textpage%s_firmware.h" % suffix, "textpage%s_rom" % suffix, 4096)
+    txttool.TEXT_COLOUR = colour
+    page = txttool.generate(lines, variant, columns)
+    data[:len(page)] = bytes(page)
+    data[TEXT_BACKGROUND] = background
+    data[TEXT_SETUP:TEXT_SETUP + 8] = bytes(txttool.setup(columns, variant))
+    path = os.path.join(tmp, name + ".bin")
+    with open(path, "wb") as f:
+        f.write(data)
+    return png(run(tmp, name, path, standard[0], count=60)[1])
 
 
 def drawn_last(j):
@@ -279,29 +305,6 @@ def check_reset(name, script, reason, least, standard):
     return check
 
 
-def faulty(source, fault):
-    """The same project with one source replaced, and its paths made absolute,
-    as it is written elsewhere: its .ini."""
-    project = configparser.ConfigParser(interpolation=None, inline_comment_prefixes=(";",))
-    project.optionxform = str
-    project.read(INI)
-    assert source in project["sources"]["files"].split(), "mdfw.ini has no %s to replace" % source
-    for section, key in (("sources", "files"), ("variables", "report")):
-        project[section][key] = project[section][key].replace(source, fault)
-    for section, key in (("sources", "files"), ("sources", "exclude"), ("compile", "shims"),
-                         ("compile", "include"), ("compile", "board"), ("variables", "report"),
-                         ("wifi", "lwip")):
-        if project.has_option(section, key):
-            project[section][key] = "\n".join(
-                os.path.join(REPO, line) for line in project[section][key].split("\n") if line)
-    name = os.path.basename(fault)[:-2].replace("_", "-")
-    project["firmware"]["build_dir"] = name
-    path = os.path.join(OUT, name + ".ini")
-    with open(path, "w") as f:
-        project.write(f)
-    return path
-
-
 def build(faults):
     """The app, and each build with a fault: the source it replaces, the one in
     its place and the .mdfw it makes."""
@@ -314,11 +317,12 @@ def build(faults):
         sys.exit("app_test: emuMD2600's Stella does not run:\n%s"
                  "Build it, once for this computer, in some minutes, with:\n"
                  "  emu/emumd2600/tools/mdfw stella" % r.stdout)
-    projects = [(INI, APP)] + [(faulty(source, fault), output) for source, fault, output in faults]
-    for project, output in projects:
-        r = subprocess.run([MDFW, "build", "-f", project, "-o", output])
+    builds = [([], APP)] + [(["--replace", source + "=" + os.path.join(REPO, fault)], output)
+                            for source, fault, output in faults]
+    for replace, output in builds:
+        r = subprocess.run([MDFW, "build", "-f", INI, "-o", output] + replace)
         if r.returncode:
-            sys.exit("app_test: %s did not build" % project)
+            sys.exit("app_test: %s did not build" % output)
 
 
 # What a change of main.c must never break: an app takes them all.

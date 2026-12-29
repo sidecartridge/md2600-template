@@ -4,7 +4,8 @@
  * Date: December 2026
  * Copyright: 2026 - GOODDATA LABS SL
  * Description: Twelve lines of text on the TV, in 32 columns or in 12, for the
- * program textrom.asm. The app fills a TextScreen and shows it:
+ * programs textrom.asm (eight banks, and the inputs) and textpagerom.asm with
+ * STREAMED=1 (4 KB). The app fills a TextScreen and shows it:
  *
  *   text_start(romSram, text_rom);       // once, with bank 0 served
  *   TextScreen screen = {.columns = 32, .colours = {0x0E, 0x0E, ...}};
@@ -15,9 +16,9 @@
  * wait for a card or the radio. The page: docs/text.md.
  *
  * After rp2350-booster-bootloader's pageset.c, include/pageset.h and
- * host_atari2600.c, in booster/src/hosts/atari2600 at commit a0dd028: two sets of pages, one on the TV and one to
- * write, and the two words by which the cores agree on them. The pages are
- * vcs-rom-emulator's generator's (txtgen.h).
+ * host_atari2600.c, in booster/src/hosts/atari2600 at commit a0dd028: two sets
+ * of pages, one on the TV and one to write, and the two words by which the
+ * cores agree on them. The pages are vcs-rom-emulator's generator's (txtgen.h).
  */
 
 #ifndef TEXT_H
@@ -53,8 +54,14 @@ extern volatile TextStats vcsromText;
 // takes core 1 and the page work. False when the switching did not start.
 bool text_start(RomemulEntry* rom, const uint8_t* image);
 
+// The same for textpagerom.asm with STREAMED=1, already served from `rom`: the
+// text goes through its two regions (stream.h) in place of the banks. It takes
+// core 1 and three of pio2's state machines.
+bool text_startStreamed(RomemulEntry* rom);
+
 // Put `screen` on the TV, from the next frame on. Core 0's, and longer than a
-// turn of the main loop should be (docs/text.md); `screen` and its
+// turn of the main loop should be (docs/text.md): once a frame at most, as with
+// the streamed text a second call waits for the frame to end. `screen` and its
 // lines are not used after it returns. False, and the TV keeps what it had,
 // when `columns` is neither 32 nor 12.
 bool text_show(const TextScreen* screen);

@@ -1,18 +1,22 @@
 # The ROMs that only the template's demos use: the capture's, the input windows',
 # the bank switching's and the command channel's, for the standard that
-# Makefile, which includes this, was asked for. A ROM of yours is written as one
-# of these: its name, the rule that assembles it, its header and its checks.
+# Makefile, which includes this, was asked for; the bitmap's picture; and the
+# samples' drums and music. A ROM of yours is written as one of these: its name, the
+# rule that assembles it, its header and its checks.
 
 SUFFIX = $(if $(filter NTSC,$(TV)),_ntsc)
 CAPTURE_HEADER = ../../rp/src/include/capture$(SUFFIX)_firmware.h
 INPUT_HEADER = ../../rp/src/include/input$(SUFFIX)_firmware.h
 BANKS_HEADER = ../../rp/src/include/banks$(SUFFIX)_firmware.h
 COMMAND_HEADER = ../../rp/src/include/command$(SUFFIX)_firmware.h
+LANDSCAPE = ../../rp/src/include/landscape.h
+DRUMS = $(patsubst %,../../rp/src/include/%.h,kick snare cymbal tom)
+MUSIC = ../../rp/src/include/music.h
 
 all: $(BDIR)/capturerom.bin $(CAPTURE_HEADER) \
 	$(BDIR)/inputrom.bin $(BDIR)/inputrom-cross.bin $(INPUT_HEADER) \
 	$(BDIR)/banksrom.bin $(BANKS_HEADER) \
-	$(BDIR)/commandrom.bin $(COMMAND_HEADER)
+	$(BDIR)/commandrom.bin $(COMMAND_HEADER) $(LANDSCAPE) $(DRUMS) $(MUSIC)
 
 # The capture's demo (src/capturerom.asm), and its header.
 $(BDIR)/capturerom.bin: src/capturerom.asm src/handover.inc | $(BDIR)
@@ -51,6 +55,23 @@ $(BDIR)/commandrom.bin: $(TEXTROM_SOURCES) src/command.inc src/commanddemo.inc |
 
 $(COMMAND_HEADER): $(BDIR)/commandrom.bin firmware.py
 	python3 firmware.py $< $@ command$(SUFFIX)_rom
+
+# The bitmap's demo: its picture, for both standards.
+$(LANDSCAPE): landscape.png ../../tools/dev/picture.py bmpcode.py
+	python3 ../../tools/dev/picture.py convert landscape.png $@
+
+# The samples' demo: its drums, quieter the ones that would cover the others.
+DRUM_VOLUME = $(if $(filter cymbal,$(1)),45,85)
+$(DRUMS): ../../rp/src/include/%.h: drums.py ../../tools/dev/clip.py | $(BDIR)
+	python3 drums.py $* $(BDIR)/$*.wav
+	python3 ../../tools/dev/clip.py convert $(BDIR)/$*.wav $@ \
+		--volume $(call DRUM_VOLUME,$*) --preview $(BDIR)/$*-2600.wav
+
+# Its music, which leaves them room.
+$(MUSIC): music.py ../../tools/dev/clip.py | $(BDIR)
+	python3 music.py $(BDIR)/music.wav
+	python3 ../../tools/dev/clip.py convert $(BDIR)/music.wav $@ --volume 60 \
+		--preview $(BDIR)/music-2600.wav
 
 .PHONY: check-demos
 check: check-demos

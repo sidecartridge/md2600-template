@@ -1,8 +1,8 @@
 # A game the board runs: Snake
 
 A whole game in C: the board reads the joystick, moves the snake, draws the picture and chooses the sound, in
-every frame of the console, and the 2600 shows it. The tools are [the framebuffer](framebuffer.md) and
-[the input windows](input-windows.md); this page is what a game puts on top of them, and how one is checked.
+every frame of the console, and the 2600 shows it. The tools are [the framebuffer](framebuffer.md),
+[the input windows](input-windows.md), [the digits](digits.md) and [the sound effects](sound.md); this page is what a game puts on top of them, and how one is checked.
 
 ## What it is
 
@@ -21,8 +21,8 @@ A press is on the TV two frames later at the soonest; a turn waits for the snake
 ## The demo
 
 Food is a point: the snake grows by three, and every four foods it goes faster. A wall, or the snake itself, ends the
-game. Any direction or fire starts, and RESET starts again at any moment. The bar at the top is the score, a cell
-for each food, up to 38.
+game. Any direction or fire starts, and RESET starts again at any moment. The number at the top is the score, in
+[digits](digits.md).
 
 In [the menu](menu.md) it is "Snake", demo 8. To play it, from the repository's root, with the arrows:
 
@@ -38,7 +38,7 @@ On the board, with the console running: `swd.py word vcsromNextChoice --set 8 --
 | You need | In `snake.c` |
 | --- | --- |
 | The same speed on PAL and on NTSC | `due()`: called every frame, it says yes so many times a second |
-| A sound | An `FbSound` in `fbPicture.sound`, and `play()` takes one from its volume 17 times a second |
+| A sound | A table for each, `effect_play()` when it happens: [the sound effects](sound.md) |
 | Waiting, playing, over | `State`, and what `play()` does in each one |
 | A new game only when the stick has been let go | `game.released` |
 | Chance | `chance()`, which runs on while the game waits for the player |
@@ -60,8 +60,8 @@ On the board, with the console running: `swd.py word vcsromNextChoice --set 8 --
 
 - **The image**, release builds on 2026-12-25, against the same app before it: `.text` 26,412 to 27,660 bytes,
   `.rodata` 233,300 to 233,372, `.bss` 10,796 to 10,864, `.data` the same. 3,766 bytes more of SRAM, not cleared at the
-  start.
-- **On the board**: 437 µs for a frame at most, with a short snake, in a PAL console on 2026-12-25.
+  start; 456 less since [the digits](digits.md) made the field smaller.
+- **On the board**: 455 µs for a frame at most, with a short snake, in a PAL console on 2026-12-29.
 
 ## How it is checked
 
@@ -70,9 +70,10 @@ All in `make check`, for PAL and NTSC:
 1. **The rules, on the host**: `tests/host/test_snake.c` has `snake.c` inside it. Steps in a second, turns, growth, each way to
    end, where the food falls, and a game played until the snake fills the grid.
 2. **The game, on emuMD2600** (`snaked()` in `tests/emu/app_test.py`): `tests/emu/snake.py` is the same game written
-   apart. It plays 1,300 frames, and its joystick goes to the app as a script. The last picture must be the same, and
-   so must the three bytes of sound that the 2600 plays in every frame. The build that counts PAL's frames on both
-   (`emu/pal_speed.c`) passes on PAL and must fail on NTSC.
+   apart. It plays 1,300 frames, and its joystick goes to the app as a script. The last picture must be the same, one
+   of every 25 before it too, and so must the three bytes of sound that the 2600 plays in every frame. The build that
+   counts PAL's frames on both (`emu/pal_speed.c`) passes on PAL and must fail on NTSC. The one that hides the score
+   for a moment (`emu/hidden_score.c`) ends with the right picture, and must fail on those before it.
 
 **On the board**, in a PAL console: no frame missed, and its tick and its crash heard on the TV.
 

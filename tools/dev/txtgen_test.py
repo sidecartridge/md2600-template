@@ -5,7 +5,7 @@ for the host, against target/atari2600/txttool.py's: for each kernel (32 and
 a page too big for its area gives 0, and so does an unknown kernel.
 
 From vcs-rom-emulator (github.com/sidecartridge/vcs-rom-emulator)
-tools/dev/txtgen_test.py at commit fb74bc6, unchanged.
+tools/dev/txtgen_test.py at commit 40a5401, unchanged.
 
     python3 tools/dev/txtgen_test.py
 
@@ -110,7 +110,9 @@ def main() -> int:
                               "tramp": txttool.TRAMP_BASE,
                               "trampsize": txttool.TRAMP_SIZE,
                               "colour": txttool.TEXT_COLOUR})
-        subprocess.run([cc, "-std=c11", "-Wall", "-Werror", "-O2",
+        # gnu11, the board's build's: txtgen.c calls strnlen(), which is POSIX
+        # and glibc does not declare with c11.
+        subprocess.run([cc, "-std=gnu11", "-Wall", "-Werror", "-O2",
                         "-I", os.path.join(REPO, "rp", "src", "include"),
                         driver, os.path.join(REPO, "rp", "src", "txtgen.c"),
                         os.path.join(REPO, "rp", "src", "fbconv.c"),

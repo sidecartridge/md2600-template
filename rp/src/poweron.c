@@ -6,7 +6,7 @@
  * Description: The power-on check and the jump to Booster (see poweron.h).
  *
  * From rp2350-booster-bootloader (github.com/sidecartridge/rp2350-booster-bootloader)
- * bringup/src/poweron.c at commit e77a7b9, unchanged.
+ * bringup/src/poweron.c at commit 57a72d8, unchanged.
  */
 
 #include "include/poweron.h"

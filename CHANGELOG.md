@@ -1,5 +1,38 @@
 # Changelog
 
+## v1.1.0 (2026-12-29)
+
+Seven more things a game or a demo can use, each with its demo in the menu, its page and its checks. An app made with
+v1.0.0 keeps working as it is. One that takes the new `text.c` takes `stream.c` with it, as this version's `CMakeLists.txt`,
+`mdfw.ini` and `Makefile` have it.
+
+### For a game
+
+- **Digits** (`digits.h`): a score or a clock on the game's screen, with one call ([Digits](docs/digits.md)). Snake's score
+  is a number now, and its field has four lines less.
+- **Sound effects** (`effect.h`): a small table for each sound, as long on PAL as on NTSC, and the one that matters more is
+  heard ([Sound effects](docs/sound.md)).
+- **Samples** (`sample.h`): recorded sounds and music, from WAV files, up to four at once over the framebuffer's picture. `clip.py` makes
+  them ([Samples](docs/samples.md)).
+- **The input test**: a page that shows what your program receives from the joysticks, the buttons and the switches. Look at it
+  before you look for a fault in a game ([The input test](docs/input-windows.md#the-input-test)).
+
+### For a screen
+
+- **The bitmap** (`bitmap.h`): a picture 128 pixels across, four colours a row, drawn by the app or made from a PNG with
+  `picture.py` ([The bitmap](docs/bitmap.md)).
+- **Text on one page** (`textpage.h`): five lines, with no bank switching and the second core free
+  ([Text on one page](docs/text.md#five-lines-on-one-page)).
+- **Streaming** (`stream.h`): a 2600 program whose frame is longer than the 4 KB it sees at once, written ahead of it by the
+  board ([Streamed text](docs/text.md#twelve-lines-streamed)).
+
+### The rest
+
+- **PAL or NTSC, forced by the user**: Booster's next version lets the user choose the standard, and the app serves it. No change in the
+  code ([PAL and NTSC](docs/pal-and-ntsc.md)).
+- **emuMD2600 v1.3.1** is the emulator the checks run on.
+- Still not tried on a real NTSC console: only on the emulator.
+
 ## v1.0.0 (2026-12-26)
 
 The first version of the template for the SidecarTridge Multi-device for Atari 2600: what a person or an agent

@@ -32,8 +32,11 @@ changed or "unchanged".
 | `windows_check.py` | vcs-rom-emulator `tools/dev/` | `3ad0d6d` | compares the channel's pages with `capturerom.asm`'s |
 | `markpage_check.py`, `channel_check.py`, `banks_check.py` | written here, on `emu_check.py`'s run of Stella | | |
 | `sram_check.py`, `example_check.sh` | written here | | |
-| `txtgen_test.py`, `txt_check.py`, `fb_check.py` | vcs-rom-emulator `tools/dev/` | `fb74bc6` | unchanged |
+| `txt_check.py`, `fb_check.py` | vcs-rom-emulator `tools/dev/` | `fb74bc6` | unchanged |
 | `fbconv_test.py` | vcs-rom-emulator `tools/dev/` | `644535f` | unchanged |
+| `txtgen_test.py`, `bmpcode_test.py` | vcs-rom-emulator `tools/dev/` | `40a5401` | unchanged |
+| `picture.py`, `bitmap_check.py` | this repository, after vcs-rom-emulator's photo tool and its bitmap's check | `da539e3` | PNGs of every kind with no Mac's tool, PAL and NTSC, a header; every pixel by its colour |
+| `clip.py`, `sample_check.py` | this repository, after vcs-rom-emulator's converter and its samples' check | `40a5401` | WAVs of every kind with no Mac's tool, a header; the cycles between two samples |
 | `../uf2_check.py` | written here, from rp2350-booster-bootloader's account of its copy into the app slot | | |
 | `../../build.sh`, `../../desc/app.json` | md-framebuffer-template | `35c7ef0` | the shape: its arguments, `dist/`, the MD5, the descriptor's placeholders |
 | `make deploy` (`../../Makefile`) | rp2350-booster-bootloader `docs/DEPLOY-API.md` | `8918a56` | the DEV APP's build in `dist/` |
@@ -74,7 +77,7 @@ console) and what it runs before using the probe or the UART.
   atari2600-toolkit-docker at version 1.0.0 (`target/atari2600/Makefile` pins it through
   `VCS2600_IMAGE_TAG`); a host C compiler, `cc`.
 - For the 2600 programs' checks and the app's: emuMD2600, its submodule, `emu/emumd2600`, what
-  [its README](https://github.com/sidecartridge/emuMD2600/blob/v1.2.1/README.md#1-install-what-it-needs)
+  [its README](https://github.com/sidecartridge/emuMD2600/blob/v1.3.1/README.md#1-install-what-it-needs)
   installs (on a Mac, `brew install sdl2 libpng pkg-config`), and its Stella, built once for the
   computer in some minutes: `emu/emumd2600/tools/mdfw stella`.
 
@@ -231,7 +234,9 @@ ROM (`stay` and `go`), `markpage_check.py` its use of [the mark page](../../docs
 [the inputs it sends](../../docs/input-windows.md), `windows_check.py` that both sides name the same
 pages, `banks_check.py` [how it switches its banks](../../docs/bank-switching.md), `txtgen_test.py` and
 `txt_check.py` [the text](../../docs/text.md), `fbconv_test.py` and `fb_check.py`
-[the framebuffer](../../docs/framebuffer.md);
+[the framebuffer](../../docs/framebuffer.md), `bmpcode_test.py` and `bitmap_check.py`
+[the bitmap](../../docs/bitmap.md), whose pictures `picture.py` makes, `sample_check.py`
+[the samples](../../docs/samples.md), whose clips `clip.py` makes;
 `emu_check.py` is what they run Stella with.
 
 ## The app on emuMD2600
@@ -250,7 +255,7 @@ start, the board's buttons, and the builds that must fail (`emu/always_pal.c`,
 `emu/written_hotspot.c`, `emu/slow_page_work.c`). A variable listed in `mdfw.ini` is in a
 run's report, and a script sets it (`--script`), as `swd.py word NAME --set` does on the board. The
 options, the scripts and the films are in
-[emuMD2600's guide](https://github.com/sidecartridge/emuMD2600/blob/v1.2.1/docs/GUIDE.md). A run
+[emuMD2600's guide](https://github.com/sidecartridge/emuMD2600/blob/v1.3.1/docs/GUIDE.md). A run
 says nothing about time ([what each level shows](../../docs/verification.md#the-levels)).
 
 ## Lint, measurements and the documents

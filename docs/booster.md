@@ -25,7 +25,7 @@ first, and decides at once whether Booster runs instead: that is **the power-on 
 - `poweronJumpToBooster()`: on any answer but `POWERON_RUN_APP`. It returns only when no Booster
   is in flash.
 - `poweronTvStandard()` and `poweronSettingValue(key)`: the global settings read in place, safe
-  before serving: the console's TV standard as Booster last measured it ([PAL and
+  before serving: the TV standard, the one the user forces or the console's as Booster last measured it ([PAL and
   NTSC](pal-and-ntsc.md)), and any other setting. An app never writes them; it
   erases them only for [the factory reset](buttons.md).
 - `poweronSetFlag()` then `watchdog_reboot(0, 0, 0)`: the way back. The next start finds the flag
@@ -69,7 +69,7 @@ be told apart with no probe and no console (`rp/src/include/startup.h`):
 | --- | --- | --- |
 | 1 | `STARTUP_NO_BOOSTER` | The power-on check said Booster runs instead, but no Booster is in flash: nothing is served |
 | 2 | `STARTUP_NO_ENGINE` | The bus engine did not start: nothing is served |
-| 3 | `STARTUP_NO_BANKS` | The [bank switching](bank-switching.md) did not start: only bank 0 is served |
+| 3 | `STARTUP_NO_BANKS` | The [bank switching](bank-switching.md) did not start, only bank 0 is served; or [the streaming](text.md#twelve-lines-streamed) did not |
 
 Nothing else in the critical path drives the LEDs; driving them as part of an app is a sample of
 its own. A new error an app can meet at its start gets the next number here.
