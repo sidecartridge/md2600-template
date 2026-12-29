@@ -5,7 +5,7 @@ standard's ROM, hands the console over and refuses to start as it should.
     make emu-check
 
 builds mdfw.ini's .mdfw and runs it in emuMD2600's Stella with no window, for
-PAL and NTSC, then twenty-seven builds with one fault each, which must fail:
+PAL and NTSC, then twenty-eight builds with one fault each, which must fail:
 emu/always_pal.c the NTSC check, emu/blocking_loop.c the frames' one,
 emu/stray_byte.c the capture's, emu/crossing_index.c the inputs', emu/held_is_pressed.c the input test's,
 emu/bare_reboot.c SELECT's, emu/written_hotspot.c and emu/slow_page_work.c the
@@ -15,9 +15,10 @@ emu/late_bitmap.c and emu/swapped_groups.c the bitmap's, emu/no_priority.c
 and emu/effect_in_frames.c the sound effects', emu/playing_samples.c the
 samples', emu/wrong_entry.c the
 menu's, emu/late_copy.c the framebuffer's, emu/counts_twice.c the command channel's, emu/mirrored_digits.c the digits', emu/no_go_word.c SELECT's too,
-emu/wrong_sector.c and emu/saves_every_change.c the settings', emu/waiting_led.c the LEDs', emu/pal_speed.c and
-emu/hidden_score.c Snake's. One more,
-emu/slow_start.c, must pass. Exit 0 when every check passes. A pass says nothing
+emu/wrong_sector.c and emu/saves_every_change.c the settings', emu/waiting_led.c the LEDs',
+emu/unbounded_balls.c the time budget's, emu/pal_speed.c and
+emu/hidden_score.c Snake's. Two more,
+emu/slow_start.c and emu/timed_balls.c, must pass. Exit 0 when every check passes. A pass says nothing
 about timing, nor about the bus engine, which is emuMD2600's model
 (docs/verification.md).
 
@@ -30,6 +31,7 @@ import os
 import re
 import sys
 
+import balls
 import common
 import digits
 import effects
@@ -72,13 +74,15 @@ SWAPPED = os.path.join(OUT, "swapped-groups.mdfw")
 WRONG_SECTOR = os.path.join(OUT, "wrong-sector.mdfw")
 EVERY_CHANGE = os.path.join(OUT, "saves-every-change.mdfw")
 WAITING_LED = os.path.join(OUT, "waiting-led.mdfw")
+TIMED = os.path.join(OUT, "timed-balls.mdfw")
+UNBOUNDED = os.path.join(OUT, "unbounded-balls.mdfw")
 # The menu's list (demos.c, menu.c), and its colours, as the text's below.
 DEMOS = ["The hand-over", "The capture", "The input windows", "Bank switching", "Text",
          "The framebuffer", "The command channel", "Snake", "Text on one page",
          "Streamed text", "The bitmap", "Sound effects", "Samples", "Input test",
-         "Digits", "Settings", "The LEDs"]
+         "Digits", "Settings", "The LEDs", "The time budget"]
 MENU, HAND, CAPTURE, INPUT, BANKED, TEXT, FRAMEBUFFER, COMMANDS, SNAKE, PAGED, STREAMED, \
-    BITMAP, EFFECTS, SAMPLES, INPUT_TEST, DIGITS, SETTINGS, LEDS = range(18)
+    BITMAP, EFFECTS, SAMPLES, INPUT_TEST, DIGITS, SETTINGS, LEDS, BUDGET = range(19)
 MENU_ROWS = 8  # of a page
 MENU_COLOURS = {"pal": bytes.fromhex("2c0e 0e0e 0e9c d0"),
                 "ntsc": bytes.fromhex("1c0e 0e0e 0eac 80")}
@@ -155,6 +159,7 @@ TO_BITMAP = "60 set vcsromNextChoice 11\n60 set vcsromHandoverAsk 1\n"
 TO_EFFECTS = "60 set vcsromNextChoice 12\n60 set vcsromHandoverAsk 1\n"
 TO_SETTINGS = "60 set vcsromNextChoice 16\n60 set vcsromHandoverAsk 1\n"
 TO_LEDS = "60 set vcsromNextChoice 17\n60 set vcsromHandoverAsk 1\n"
+TO_BUDGET = "60 set vcsromNextChoice 18\n60 set vcsromHandoverAsk 1\n"
 TO_DIGITS = "60 set vcsromNextChoice 15\n60 set vcsromHandoverAsk 1\n"
 TO_INPUT_TEST = "60 set vcsromNextChoice 14\n60 set vcsromHandoverAsk 1\n"
 TO_SAMPLES = "60 set vcsromNextChoice 13\n60 set vcsromHandoverAsk 1\n"
@@ -1135,6 +1140,82 @@ def check_waiting_led(standard):
                      r"^vcsromFramesMissed [1-9]\d*$")
 
 
+# What a frame's work may take, in us: the frame, less the 500 its mark may have waited.
+BUDGET_US = {"pal": 19556, "ntsc": 16188}
+BALL_ROW_US = 6  # emu/timed_balls.c's
+
+
+def budget_run(tmp, name, what, standard, script, count):
+    j, shot, _ = run(tmp, name, what, standard[0], script=TO_BUDGET + script, count=count)
+    v = j["variables"]
+    assert (v["vcsromChoice"], v["vcsromTvStandard"]) == (BUDGET, standard[1]), v
+    assert abs(v["vcsromBudget.limitUs"] - BUDGET_US[standard[0]]) <= 1, v
+    assert set(j["lines"][100:]) == {standard[2]}, j["lines"]  # the console goes on, whatever is late
+    return j, v, shot
+
+
+def check_balls(standard):
+    """The demo's picture, by the FPU and in whole numbers, with next to no time taken."""
+    def check(tmp):
+        tv = standard[0]
+        for step, script, count, balls_now, whole, bounded in (
+                ("fpu", "120 p0 up\n150 p0\n", 213, 7, False, False),
+                ("held", "61 p0 up\n", 180, 5, False, False),  # since the menu
+                ("whole", "120 p0 down\n124 p0\n130 p0 left\n134 p0\n140 p0 fire\n144 p0\n", 287,
+                 4, True, True)):
+            name = "balls-%s-%s" % (step, tv)
+            j, v, shot = budget_run(tmp, name, APP, standard, script, count)
+            frames(j, standard, least=count - 100)
+            assert v["demo.balls"] == balls_now, v
+            # On the TV, what was drawn a frame ago; the last frame drew the next.
+            cells, colours = balls.picture(tv, balls_now, v["demo.time"] - 2, whole, bounded,
+                                           v["demo.shownUs"], v["vcsromBudget.limitUs"])
+            assert png(shot) == fb_drawn(tmp, name + "-rom", standard, cells, colours), \
+                "not the balls, %s" % step
+    return check
+
+
+def budgeted(tmp, name, what, standard):
+    """With a time for each ball: what fits loses no frame, what does not loses some, and
+    the same work stopped in time loses none."""
+    tv = standard[0]
+    row = balls.field(tv) * BALL_ROW_US
+    j, v, shot = budget_run(tmp, name + "-fits", what, standard, "100 set demo.balls 20\n", 260)
+    assert v["vcsromFramesMissed"] == v["vcsromBudget.over"] == 0, v
+    assert abs(v["vcsromBudget.lastUs"] - 20 * row) <= 200, v
+    cells, colours = balls.picture(tv, 20, v["demo.time"] - 2, False, False, v["demo.shownUs"],
+                                   v["vcsromBudget.limitUs"])
+    assert png(shot) == fb_drawn(tmp, name + "-rom", standard, cells, colours), "not the time taken"
+    j, v, shot = budget_run(tmp, name + "-late", what, standard, "100 set demo.balls 60\n", 260)
+    assert 20 <= v["vcsromBudget.over"] <= v["vcsromFramesMissed"], v
+    assert abs(v["vcsromBudget.lastUs"] - 60 * row) <= 500, v
+    # The run may end with the next picture half drawn.
+    drawn = [fb_drawn(tmp, name + "-rom", standard, *balls.picture(
+        tv, 60, v["demo.time"] - back, False, False, v["demo.shownUs"], v["vcsromBudget.limitUs"]))
+        for back in (1, 2)]
+    assert v["demo.shownUs"] > BUDGET_US[tv] and png(shot) in drawn, "not the time lost"
+    # The most balls, and a press when the work is some frames long: from it on, none is lost.
+    j, v, shot = budget_run(tmp, name + "-stops", what, standard,
+                            "100 set demo.balls 99\n120 p0 fire\n150 p0\n160 set vcsromFramesMissed 0\n"
+                            "160 set vcsromBudget.over 0\n170 p0 up\n200 p0\n", 300)
+    assert v["demo.balls"] == 99, v
+    assert v["vcsromFramesMissed"] == 0, "vcsromFramesMissed %d" % v["vcsromFramesMissed"]
+    assert v["vcsromBudget.over"] == 0 and v["vcsromBudget.lastUs"] > BUDGET_US[tv] - 2100, v
+    each = (v["vcsromBudget.limitUs"] - 1500) // (99 * BALL_ROW_US) + 1
+    cells, colours = balls.picture(tv, 99, v["demo.time"] - 2, False, True, v["demo.shownUs"],
+                                   v["vcsromBudget.limitUs"], each, v["demo.row"] - each)
+    assert png(shot) == fb_drawn(tmp, name + "-rom", standard, cells, colours), "not every row's turn"
+
+
+def check_budget(standard):
+    return lambda tmp: budgeted(tmp, "budget-" + standard[0], TIMED, standard)
+
+
+def check_unbounded(standard):
+    return must_fail(lambda tmp: budgeted(tmp, "unbounded-" + standard[0], UNBOUNDED, standard),
+                     r"^vcsromFramesMissed [1-9]\d*$")
+
+
 def sampled(tmp, name, what, standard):
     """The samples' drum pad, reached by the hand-over: the level of every line, the
     other channel's sound, and the picture."""
@@ -1464,6 +1545,17 @@ CHECKS = common.CHECKS + [
          lambda s: check_one_up("leds", TO_LEDS, s, "console")),
         ("back to Booster, ", lambda s: check_back_from("leds", TO_LEDS, s)))
 ] + [
+    ("the time budget: " + what + standard[0].upper(), check(standard))
+    for standard in (PAL, NTSC)
+    for what, check in (
+        ("the balls, by the FPU and in whole numbers, ", check_balls),
+        ("what fits, what does not, and what stops in time, ", check_budget),
+        ("the build that never stops, ", check_unbounded),
+        ("SELECT, to the menu, ", lambda s: check_one_up("budget", TO_BUDGET, s)),
+        ("the console's SELECT, to the menu, ",
+         lambda s: check_one_up("budget", TO_BUDGET, s, "console")),
+        ("back to Booster, ", lambda s: check_back_from("budget", TO_BUDGET, s)))
+] + [
     ("the bitmap: " + what + standard[0].upper(), check(standard))
     for standard in (PAL, NTSC)
     for what, check in (
@@ -1579,6 +1671,8 @@ FAULTS = [
     ("rp/src/appsettings.c", "emu/wrong_sector.c", WRONG_SECTOR),
     ("rp/src/appsettings.c", "emu/saves_every_change.c", EVERY_CHANGE),
     ("rp/src/leds.c", "emu/waiting_led.c", WAITING_LED),
+    ("rp/src/budgetdemo.c", "emu/timed_balls.c", TIMED),
+    ("rp/src/budgetdemo.c", "emu/unbounded_balls.c", UNBOUNDED),
 ]
 
 if __name__ == "__main__":

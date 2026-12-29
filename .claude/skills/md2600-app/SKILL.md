@@ -22,6 +22,8 @@ The page is `docs/your-game.md`; read it whole before the first line of code.
       parts of a cell, as `game.c`'s, or things that happen so many times a second, as `snake.c`'s `due()`; colours from the table in `docs/pal-and-ntsc.md`.
 - [ ] A frame's work has a limit however the player does: no loop that tries until it finds. `docs/games.md`
       says what else to take from `snake.c`, which is a demo.
+- [ ] Heavy work on core 0, in `.frame`, with `budget_leftUs()` (`budget.h`, `docs/rp2350.md`) to stop in time; on core 1 only as a
+      page work, never a loop of yours beside the capture, the banks or the streaming. Measured on the board, over SWD.
 - [ ] A score or a clock: `digits_draw()` in every frame (`digits.h`, `docs/digits.md`), on rows of its own: they take
       its colour.
 - [ ] A best score or a choice that stays: `appsettings.h` (`docs/settings.md`), started in the entry's `start` and saved

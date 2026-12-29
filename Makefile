@@ -68,6 +68,8 @@ sram-check: firmware
 	python3 tools/dev/sram_check.py --in-sram $(SRAM_FUNCTIONS) \
 	  --no-flash $(SRAM_ONLY) --data $(SRAM_DATA) \
 	  --elf tools/dev/builds/release/rp.elf tools/dev/builds/debug/rp.elf
+	python3 tools/dev/ledger_check.py \
+	  --elf tools/dev/builds/release/rp.elf tools/dev/builds/debug/rp.elf
 
 lint: firmware
 	tools/dev/tidy.sh --build release

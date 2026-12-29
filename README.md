@@ -44,6 +44,7 @@ It takes the demos out and leaves a game of 130 lines in their place, with its c
 | `digits.h` | A score or a clock in the framebuffer's picture | [Digits](docs/digits.md) |
 | `appsettings.h` | What stays when the console is off: a best score, the player's choices | [Settings](docs/settings.md) |
 | `leds.h` | The board's two LEDs: on, a flash, a count of blinks | [LEDs](docs/leds.md) |
+| `budget.h` | How long a frame's work takes, and how much time is left | [The RP2350](docs/rp2350.md) |
 | `effect.h` | A game's sound effects, from small tables | [Sound effects](docs/sound.md) |
 | `sample.h` | Recorded sounds, from WAV files, four at once over the picture | [Samples](docs/samples.md) |
 | `bitmap.h` | A picture 128 pixels across, drawn by the app or from a PNG | [The bitmap](docs/bitmap.md) |
