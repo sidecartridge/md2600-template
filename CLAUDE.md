@@ -39,10 +39,10 @@ the UF2 and the descriptor in `dist/`; `make deploy` sends the DEV APP's build t
 Fi. It keeps the `vcsrom*` names the tools taken from vcs-rom-emulator read. `target/atari2600`
 holds the 2600 programs, the hand-over test ROM and the demos', checked on Stella for PAL and
 NTSC; their headers are in `rp/src/include`. `mdfw.ini`, `emu/` and `tests/emu` run the app itself
-on emuMD2600 (a submodule pinned to v1.3.1), with no board. A menu and seventeen demos: the
+on emuMD2600 (a submodule pinned to v1.3.1), with no board. A menu and eighteen demos: the
 hand-over, the capture, the input windows, the bank switching, the text, the framebuffer, the
 command channel, Snake, a whole game, the text on one page, the streamed text, the bitmap, the sound
-effects, the samples, the input test, the digits, the settings and the LEDs. `examples/hello` takes them out and leaves a small game with its checks.
+effects, the samples, the input test, the digits, the settings, the LEDs and the time budget. `examples/hello` takes them out and leaves a small game with its checks.
 
 ## Building and checking
 
@@ -103,6 +103,8 @@ effects, the samples, the input test, the digits, the settings and the LEDs. `ex
 - **Settings** (`docs/settings.md`): `appsettings.h`, the app's own 4 KB of flash, on Booster's library unchanged
   (`settings/`). Saved when the player is done, never before the app serves nor in every frame: the main loop stops for 64 ms.
 - **LEDs** (`docs/leds.md`): `leds.h`, from the main loop once the app runs. VOL is the app's; EMUL stays on, at most dark for a moment.
+- **The time budget** (`docs/rp2350.md`): `budget.h`, a frame's work on core 0 against its limit; `budget_leftUs()` stops a long one in
+  time. What the image holds of the chip is that page's table; `ledger_check.py` compares part of it with the builds: change both.
 - **Sound effects** (`docs/sound.md`): a table of steps, in fiftieths of a second, and how much it matters; `effect_play()`,
   and `fbPicture.sound = effect_frame(standard)` in every frame. `tests/emu/effects.py` has the demo's tables again.
 - **Samples** (`docs/samples.md`): the framebuffer on `fbsoundrom.asm`, a store of `AUDV0` on every line, 58 cycles after its

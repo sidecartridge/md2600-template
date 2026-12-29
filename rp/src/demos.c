@@ -18,6 +18,7 @@
 #include "include/bitmap_firmware.h"
 #include "include/bitmap_ntsc_firmware.h"
 #include "include/bitmapdemo.h"
+#include "include/budgetdemo.h"
 #include "include/capture_firmware.h"
 #include "include/capture_ntsc_firmware.h"
 #include "include/command_firmware.h"
@@ -193,5 +194,12 @@ const Demo demos[] = {
      .sends = true,
      .start = ledsdemo_start,
      .poll = ledsdemo_poll},
+    // docs/rp2350.md: the framebuffer's ROM
+    {.name = "The time budget",
+     .rom = {[TV_PAL] = fb_rom, [TV_NTSC] = fb_ntsc_rom},
+     .banks = 1,
+     .sends = true,
+     .start = budgetdemo_start,
+     .frame = budgetdemo_frame},
 };
 const uint32_t demosCount = sizeof(demos) / sizeof(demos[0]);

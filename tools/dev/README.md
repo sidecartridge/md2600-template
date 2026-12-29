@@ -18,7 +18,8 @@ changed or "unchanged".
 | `console.py` | vcs-rom-emulator `tools/dev/` | `154da13` | the boot banner |
 | `harnesslib.py` | vcs-rom-emulator `tools/dev/` | `e8574f6` | the boot banner |
 | `tools_harness.py`, `boot_harness.py` | vcs-rom-emulator `tools/dev/` | `e8574f6` | the app's name and the boot banner |
-| `stackdepth.py`, `tidy.sh`, `gdb/vcsrom.gdb` | vcs-rom-emulator `tools/dev/` | `e8574f6` | unchanged |
+| `stackdepth.py`, `gdb/vcsrom.gdb` | vcs-rom-emulator `tools/dev/` | `e8574f6` | unchanged |
+| `tidy.sh` | vcs-rom-emulator `tools/dev/` | `e8574f6` | leaves out Booster's settings library; the board's size of an enum |
 | `measure_builds.sh` | vcs-rom-emulator `tools/dev/` | `e8574f6` | measures `rp.elf` |
 | `emu_check.py` | vcs-rom-emulator `tools/dev/` | `3ad0d6d` | unchanged |
 | `boottrace.py` | vcs-rom-emulator `tools/dev/` | `154da13` | unchanged |
@@ -266,6 +267,7 @@ tools/dev/measure_builds.sh [OUT_DIR]                  # sizes, heap room, stack
 python3 tools/dev/stackdepth.py OUT_DIR/release roots main
 make sram-check                                        # the timed code (SRAM_FUNCTIONS) in SRAM in both builds;
                                                        # SRAM_ONLY and SRAM_DATA not in flash
+python3 tools/dev/ledger_check.py --elf ELF...          # docs/rp2350.md says what the builds hold (in make sram-check)
 python3 tools/dev/docs_check.py [--self-test]          # the documents are true to the tree
 make example-check                                     # examples/hello/apply.sh on a copy: the app it leaves, and --undo
 tools/release_check.sh [TAG]                           # before a tag: nothing names the planning backlog

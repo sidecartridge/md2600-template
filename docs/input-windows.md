@@ -113,7 +113,7 @@ if (frame_poll()) {
 every bit seen 0 and seen 1 since the start (`seenLow`, `seenHigh`). Over SWD, with no halt,
 `swd.py word vcsromInput --elf ELF` is the last set's four bytes. For a count, take the address
 `arm-none-eabi-nm ELF | grep vcsromInput` gives and add its offset, 4 for `sets`, 24 for `partial`, 28
-for `missedFrames`: `swd.py word ADDRESS`.
+for `missedFrames`: `swd.py word 0xADDRESS`, never without the `0x`, which halts a core.
 
 ## The rules
 

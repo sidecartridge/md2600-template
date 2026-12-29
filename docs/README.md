@@ -36,6 +36,7 @@ RP2350B, launched by Booster. These pages say how to set up, build, flash and ch
 - [Digits](digits.md): a score or a clock in the framebuffer's picture, with one call; its demo.
 - [Settings](settings.md): what stays when the console is off, in the app's 4 KB of flash; the flash map; its demo.
 - [LEDs](leds.md): the board's two LEDs, what an app may say with them; its demo.
+- [The RP2350](rp2350.md): where your work goes, how much fits in a frame, and what the app holds of the chip; its demo.
 - [Sound effects](sound.md): a table for each, how long it lasts on any standard, and which one is heard when two
   want to be; their demo.
 - [Samples](samples.md): recorded sounds over the framebuffer, a value on every line of the TV; a WAV of your own; their
