@@ -24,6 +24,9 @@ The page is `docs/your-game.md`; read it whole before the first line of code.
       says what else to take from `snake.c`, which is a demo.
 - [ ] Heavy work on core 0, in `.frame`, with `budget_leftUs()` (`budget.h`, `docs/rp2350.md`) to stop in time; on core 1 only as a
       page work, never a loop of yours beside the capture, the banks or the streaming. Measured on the board, over SWD.
+- [ ] Files: `sdcard.h` and FatFs (`docs/microsd.md`), from `.poll`, never in `.frame`, on core 1 or before the app serves; the text on
+      the TV meanwhile. `FATFS`, `FIL`, `DIR` and buffers `static`. `sdcard_initFilesystem()` once, `sdcard_pollRemount()` on every turn,
+      and a screen for no card.
 - [ ] A score or a clock: `digits_draw()` in every frame (`digits.h`, `docs/digits.md`), on rows of its own: they take
       its colour.
 - [ ] A best score or a choice that stays: `appsettings.h` (`docs/settings.md`), started in the entry's `start` and saved
@@ -199,7 +202,8 @@ the model.
       in `demos.c`; its sources in `rp/src/CMakeLists.txt` and `mdfw.ini`.
 - [ ] An entry at the end of `demos[]` in `rp/src/demos.c`: a number is a place, and the pages and tests use it.
 - [ ] `.sends` only when the ROM sends and keeps `$F800`-`$FDFF` free; `.start` for a banked one.
-- [ ] `poll()` never blocks; `frame()` ends in the time a frame leaves.
+- [ ] `poll()` ends in 0.5 ms, and only the card's or the radio's calls take longer, under a screen that core 1 keeps; `frame()` ends in
+      the time a frame leaves.
 - [ ] It may take core 1, a PIO, the DMA; it never stops them for another demo: `demos_goTo()` reboots.
 - [ ] Large arrays in `__uninitialized_ram`: what crt0 clears delays every demo's serving.
 - [ ] RESET for the game's restart. SELECT leaves.

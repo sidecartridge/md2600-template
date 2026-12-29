@@ -93,7 +93,7 @@ polls and the longest poll. Their sum is the longest a command waits for its ans
   to 5,324, `.bss` 6,400 to 8,816. The bench's cases for the channel are in these too.
 - **Before serving**: 528 more bytes of `.data` copied and 2,416 more of `.bss` cleared before
   `main()`, whatever ROM is served ([the time](serving.md#what-it-costs)).
-- **The board**: core 1 and its 2 KB of stack. No PIO state machine and no DMA channel.
+- **The board**: core 1 and its 4 KB of stack. No PIO state machine and no DMA channel.
 - **On the 6507**: 4 cycles a byte for the read. The demo's command, 18 bytes with the checksum and
   the colours looked up, is about 435 cycles, 6 scanlines of VBLANK.
 - **The answer's time**, on the bench, for 256 answers of every size: 25 µs after a command's last byte, the mean,

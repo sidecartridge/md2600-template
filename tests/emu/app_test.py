@@ -5,7 +5,7 @@ standard's ROM, hands the console over and refuses to start as it should.
     make emu-check
 
 builds mdfw.ini's .mdfw and runs it in emuMD2600's Stella with no window, for
-PAL and NTSC, then twenty-eight builds with one fault each, which must fail:
+PAL and NTSC, then twenty-nine builds with one fault each, which must fail:
 emu/always_pal.c the NTSC check, emu/blocking_loop.c the frames' one,
 emu/stray_byte.c the capture's, emu/crossing_index.c the inputs', emu/held_is_pressed.c the input test's,
 emu/bare_reboot.c SELECT's, emu/written_hotspot.c and emu/slow_page_work.c the
@@ -16,7 +16,8 @@ and emu/effect_in_frames.c the sound effects', emu/playing_samples.c the
 samples', emu/wrong_entry.c the
 menu's, emu/late_copy.c the framebuffer's, emu/counts_twice.c the command channel's, emu/mirrored_digits.c the digits', emu/no_go_word.c SELECT's too,
 emu/wrong_sector.c and emu/saves_every_change.c the settings', emu/waiting_led.c the LEDs',
-emu/unbounded_balls.c the time budget's, emu/pal_speed.c and
+emu/unbounded_balls.c the time budget's,
+emu/forgotten_card.c the microSD card's, emu/pal_speed.c and
 emu/hidden_score.c Snake's. Two more,
 emu/slow_start.c and emu/timed_balls.c, must pass. Exit 0 when every check passes. A pass says nothing
 about timing, nor about the bus engine, which is emuMD2600's model
@@ -76,13 +77,15 @@ EVERY_CHANGE = os.path.join(OUT, "saves-every-change.mdfw")
 WAITING_LED = os.path.join(OUT, "waiting-led.mdfw")
 TIMED = os.path.join(OUT, "timed-balls.mdfw")
 UNBOUNDED = os.path.join(OUT, "unbounded-balls.mdfw")
+FORGOTTEN_CARD = os.path.join(OUT, "forgotten-card.mdfw")
 # The menu's list (demos.c, menu.c), and its colours, as the text's below.
 DEMOS = ["The hand-over", "The capture", "The input windows", "Bank switching", "Text",
          "The framebuffer", "The command channel", "Snake", "Text on one page",
          "Streamed text", "The bitmap", "Sound effects", "Samples", "Input test",
-         "Digits", "Settings", "The LEDs", "The time budget"]
+         "Digits", "Settings", "The LEDs", "The time budget",
+         "The microSD card"]
 MENU, HAND, CAPTURE, INPUT, BANKED, TEXT, FRAMEBUFFER, COMMANDS, SNAKE, PAGED, STREAMED, \
-    BITMAP, EFFECTS, SAMPLES, INPUT_TEST, DIGITS, SETTINGS, LEDS, BUDGET = range(19)
+    BITMAP, EFFECTS, SAMPLES, INPUT_TEST, DIGITS, SETTINGS, LEDS, BUDGET, CARD = range(20)
 MENU_ROWS = 8  # of a page
 MENU_COLOURS = {"pal": bytes.fromhex("2c0e 0e0e 0e9c d0"),
                 "ntsc": bytes.fromhex("1c0e 0e0e 0eac 80")}
@@ -160,6 +163,7 @@ TO_EFFECTS = "60 set vcsromNextChoice 12\n60 set vcsromHandoverAsk 1\n"
 TO_SETTINGS = "60 set vcsromNextChoice 16\n60 set vcsromHandoverAsk 1\n"
 TO_LEDS = "60 set vcsromNextChoice 17\n60 set vcsromHandoverAsk 1\n"
 TO_BUDGET = "60 set vcsromNextChoice 18\n60 set vcsromHandoverAsk 1\n"
+TO_CARD = "60 set vcsromNextChoice 19\n60 set vcsromHandoverAsk 1\n"
 TO_DIGITS = "60 set vcsromNextChoice 15\n60 set vcsromHandoverAsk 1\n"
 TO_INPUT_TEST = "60 set vcsromNextChoice 14\n60 set vcsromHandoverAsk 1\n"
 TO_SAMPLES = "60 set vcsromNextChoice 13\n60 set vcsromHandoverAsk 1\n"
@@ -1216,6 +1220,78 @@ def check_unbounded(standard):
                      r"^vcsromFramesMissed [1-9]\d*$")
 
 
+CARD_KEYS = "FIRE:open LEFT:back RIGHT:note"
+
+
+def carded(tmp, name, what, standard):
+    """A folder of this computer as the card: its names, a text file page by page, a
+    note written, and the card pulled and put back."""
+    tv = standard[0]
+    shades = {"pal": b"\x2C\x0E\x0E\x0E\x0E\x9C", "ntsc": b"\x1C\x0E\x0E\x0E\x0E\xAC"}[tv]
+    card = os.path.join(tmp, name)
+    games = os.path.join(card, "GAMES")
+    os.makedirs(games)
+
+    def screen(step, presses, count, text, more="", card=card, background=TEXT_COLOURS[tv][-1]):
+        """A run, and `text()`, the screen that the card then has to give."""
+        at = "%s-%s" % (name, step)
+        script = TO_CARD + "".join("%d p0 %s\n%d p0\n" % (f, does, f + 4) for f, does in presses)
+        j, shot, _ = run(tmp, at, what, tv, script=script + more, count=count, card=card)
+        v = j["variables"]
+        assert (v["vcsromChoice"], v["vcsromTvStandard"]) == (CARD, standard[1]), v
+        frames(j, standard, least=count - 100)
+        assert png(shot) == written(tmp, at + "-rom", tv, standard, 32, (text() + [""] * 12)[:12],
+                                    shades + bytes([background]), drawn_last(j))[1], \
+            "not the card's screen: %s" % step
+
+    def names(folder, selected, title, page=0):
+        """In the card's own order, which is the folder's here."""
+        lines = ["%s %s" % (">" if i == selected else " ",
+                            (e + "/" * os.path.isdir(os.path.join(folder, e)))[:30])
+                 for i, e in enumerate(os.listdir(folder))]
+        return [title] + (lines[page * 10:page * 10 + 10] + [""] * 10)[:10] + [CARD_KEYS]
+
+    def none():
+        return ["NO CARD", "", "Put a microSD card in"]
+
+    screen("none", [], 200, none, card=None, background=0)
+    # A note, and a second one after a power-on.
+    for wrote in (1, 2):
+        screen("note-%d" % wrote, [(120, "right")], 200, lambda: names(card, 0, "Written in /MD2600.TXT"))
+        with open(os.path.join(card, "MD2600.TXT"), "rb") as f:
+            notes = f.read()
+        assert re.fullmatch(b"".join(b"Note %5d, {6}[01] s\r\n" % (i + 1) for i in range(wrote)),
+                            notes), notes
+    os.remove(os.path.join(card, "MD2600.TXT"))
+    # A folder of two pages, with the names longer than the screen; into it, eleven down.
+    for i in range(14):
+        with open(os.path.join(games, "%02d, a name longer than the screen.txt" % i), "w") as f:
+            f.write("".join("%d.%d\n" % (i, line) for line in range(14)) + "x" * 40)
+    down = [(120, "fire")] + [(130 + 8 * i, "down") for i in range(11)]
+    screen("names", down, 260, lambda: names(games, 11, "/GAMES", 1))
+    # The file there, its second page: the last line is longer than the screen.
+    opened = os.listdir(games)[11]
+    screen("file", down + [(230, "fire"), (240, "down"), (250, "down")], 290,
+           lambda: [("/GAMES/" + opened)[-32:]]
+           + ["%d.%d" % (int(opened[:2]), line) for line in range(10, 14)]
+           + ["x" * 32, "x" * 8] + [""] * 4 + ["The end    LEFT:back  Page 2"])
+    # And up to the root, by two steps back.
+    screen("back", down + [(230, "fire"), (240, "left"), (250, "left")], 290,
+           lambda: names(card, 0, "/"))
+    screen("pulled", [], 320, none, "150 set emuCardPulled 1\n", background=0)
+    screen("put-back", [], 460, lambda: names(card, 0, "/"),
+           "150 set emuCardPulled 1\n300 set emuCardPulled 0\n")
+
+
+def check_card(standard):
+    return lambda tmp: carded(tmp, "card-" + standard[0], APP, standard)
+
+
+def check_forgotten_card(standard):
+    return must_fail(lambda tmp: carded(tmp, "forgotten-card-" + standard[0], FORGOTTEN_CARD,
+                                        standard), "^not the card's screen: pulled$")
+
+
 def sampled(tmp, name, what, standard):
     """The samples' drum pad, reached by the hand-over: the level of every line, the
     other channel's sound, and the picture."""
@@ -1545,6 +1621,16 @@ CHECKS = common.CHECKS + [
          lambda s: check_one_up("leds", TO_LEDS, s, "console")),
         ("back to Booster, ", lambda s: check_back_from("leds", TO_LEDS, s)))
 ] + [
+    ("the microSD card: " + what + standard[0].upper(), check(standard))
+    for standard in (PAL, NTSC)
+    for what, check in (
+        ("its names, a file, a note, and pulled and put back, ", check_card),
+        ("the build that forgets it, ", check_forgotten_card),
+        ("SELECT, to the menu, ", lambda s: check_one_up("card", TO_CARD, s)),
+        ("the console's SELECT, to the menu, ",
+         lambda s: check_one_up("card", TO_CARD, s, "console")),
+        ("back to Booster, ", lambda s: check_back_from("card", TO_CARD, s)))
+] + [
     ("the time budget: " + what + standard[0].upper(), check(standard))
     for standard in (PAL, NTSC)
     for what, check in (
@@ -1673,6 +1759,7 @@ FAULTS = [
     ("rp/src/leds.c", "emu/waiting_led.c", WAITING_LED),
     ("rp/src/budgetdemo.c", "emu/timed_balls.c", TIMED),
     ("rp/src/budgetdemo.c", "emu/unbounded_balls.c", UNBOUNDED),
+    ("rp/src/carddemo.c", "emu/forgotten_card.c", FORGOTTEN_CARD),
 ]
 
 if __name__ == "__main__":

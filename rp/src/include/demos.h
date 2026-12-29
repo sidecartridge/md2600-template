@@ -40,7 +40,8 @@ typedef struct {
                 tv_standard_t standard);
   // When frame_poll() says that a frame has begun (frame.h).
   void (*frame)(RomemulEntry* rom, tv_standard_t standard);
-  // On every turn of the main loop. It never blocks.
+  // On every turn of the main loop. It takes less than FRAME_LATE_US, unless
+  // core 1 keeps the screen by itself (docs/microsd.md).
   void (*poll)(void);
   // A command of the demo's own, sent by a ROM that `sends` (commands.h).
   CommandHandler command;

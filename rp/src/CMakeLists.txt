@@ -61,6 +61,10 @@ include($ENV{PICO_SDK_PATH}/external/pico_sdk_import.cmake)
 project(rp C CXX ASM)
 set(CMAKE_C_STANDARD 11)
 
+# A failed allocation returns NULL in place of a panic: FatFs answers with an
+# error. Before pico_sdk_init(), as the SDK's own malloc.c is built with it.
+add_compile_definitions(PICO_MALLOC_PANIC=0)
+
 pico_sdk_init()
 
 add_executable(${PROJECT_NAME}
@@ -116,6 +120,10 @@ add_executable(${PROJECT_NAME}
         budget.c
         balls.c
         budgetdemo.c
+        sdcard.c
+        hw_config.c
+        cardtext.c
+        carddemo.c
 )
 # The hand-over (handover.h): the bench's pulses for it (benchtest.c) are a
 # PWM slice's; the change of image is a reboot through the watchdog.
@@ -123,6 +131,8 @@ target_compile_definitions(${PROJECT_NAME} PRIVATE VCSROM_HANDOVER=1 VCSROM_CHAN
         VCSROM_INPUT=1 VCSROM_PAGEWORK=1)
 # SELECT held this long is a factory reset (select.h), as on the Atari ST.
 target_compile_definitions(${PROJECT_NAME} PRIVATE BUTTONS_LONG_MS=10000)
+# Each core's stack has its whole 4 KB of scratch RAM: FatFs needs about 2 KB.
+target_compile_definitions(${PROJECT_NAME} PRIVATE PICO_STACK_SIZE=0x1000)
 pico_generate_pio_header(${PROJECT_NAME} ${CMAKE_CURRENT_LIST_DIR}/romemul.pio)
 if(_BOOT_TRACE)
     target_sources(${PROJECT_NAME} PRIVATE boottrace.c)
@@ -165,6 +175,17 @@ if(NOT _BOOT_TRACE STREQUAL "2")
 endif()
 
 target_include_directories(${PROJECT_NAME} PRIVATE ${CMAKE_CURRENT_LIST_DIR})
+
+# The microSD card (docs/microsd.md): fatfs-sdk's driver and FatFs, as they
+# are. ff/ goes first, so that its ffconf.h is the one that FatFs takes; the
+# files taken from the siblings include their headers by name (include/).
+add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/../../fatfs-sdk/src fatfs-sdk)
+target_include_directories(${PROJECT_NAME} BEFORE PRIVATE
+        ${CMAKE_CURRENT_LIST_DIR}/ff)
+target_include_directories(${PROJECT_NAME} PRIVATE
+        ${CMAKE_CURRENT_LIST_DIR}/include)
+target_link_libraries(${PROJECT_NAME} PRIVATE
+        no-OS-FatFS-SD-SDIO-SPI-RPi-Pico)
 
 target_link_libraries(${PROJECT_NAME} PRIVATE
         pico_stdlib
