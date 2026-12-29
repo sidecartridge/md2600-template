@@ -48,14 +48,19 @@ JUMPED_TO_BOOSTER, STOPPED = 10, 6  # mdfw run's exit statuses
 
 # The flash (docs/booster.md): Booster's image and its settings' sector.
 BOOSTER_OFFSET, SETTINGS_OFFSET = 0x800000, 0xFFF000
+SECTORS_OFFSET, LOOKUP_OFFSET = 0xC00000, 0xFF5000  # the apps' own settings, and whose each is
 BOOSTER_VECTORS = (0x20082000).to_bytes(4, "little") + (0x108001F5).to_bytes(4, "little")
 
 
-def flash(path, settings=None, booster=False):
-    """A flash image: Booster's first two vectors, and its settings."""
+def flash(path, settings=None, booster=False, sectors=()):
+    """A flash image: Booster's first two vectors, its settings, and the apps'
+    `sectors`, each a UUID and a number."""
     image = bytearray(b"\xff" * 0x1000000)
     if booster:
         image[BOOSTER_OFFSET:BOOSTER_OFFSET + 8] = BOOSTER_VECTORS
+    if sectors:
+        table = b"".join(u.encode() + n.to_bytes(2, "little") for u, n in sectors)
+        image[LOOKUP_OFFSET:LOOKUP_OFFSET + 0x1000] = table.ljust(0x1000, b"\0")
     if settings is not None:
         at = SETTINGS_OFFSET
         for key, value in [("MAGICVERSION", "305397761")] + settings:

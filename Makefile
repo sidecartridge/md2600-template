@@ -34,9 +34,10 @@ UF2 = dist/$(DEV_UUID)-$(VERSION).uf2
 # stall it for microseconds. Each name is checked in both builds' ELFs.
 SRAM_FUNCTIONS = captureFirstAddresses waitByte waitReleased run \
                  handover_waitTrigger captureLoop
-# Core 1's code that runs on while a factory reset erases the flash: in SRAM,
-# calling and reading nothing in flash. A page work of yours goes here, with
-# every function it calls; and in SRAM_DATA the tables it reads.
+# Core 1's code that runs on while core 0 writes the flash (the app's settings,
+# a factory reset): in SRAM, calling and reading nothing in flash. A page work
+# of yours goes here, with every function it calls; and in SRAM_DATA the tables
+# it reads.
 SRAM_ONLY = switchLoop pageWorkLoop channel_captureStay moveBands copyPages streamLoop streamPage streamBitmap
 SRAM_DATA = hues sets codeSets
 

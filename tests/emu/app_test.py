@@ -5,7 +5,7 @@ standard's ROM, hands the console over and refuses to start as it should.
     make emu-check
 
 builds mdfw.ini's .mdfw and runs it in emuMD2600's Stella with no window, for
-PAL and NTSC, then twenty-four builds with one fault each, which must fail:
+PAL and NTSC, then twenty-six builds with one fault each, which must fail:
 emu/always_pal.c the NTSC check, emu/blocking_loop.c the frames' one,
 emu/stray_byte.c the capture's, emu/crossing_index.c the inputs', emu/held_is_pressed.c the input test's,
 emu/bare_reboot.c SELECT's, emu/written_hotspot.c and emu/slow_page_work.c the
@@ -14,7 +14,8 @@ emu/late_piece.c and emu/skipped_piece.c the streamed text's,
 emu/late_bitmap.c and emu/swapped_groups.c the bitmap's, emu/no_priority.c
 and emu/effect_in_frames.c the sound effects', emu/playing_samples.c the
 samples', emu/wrong_entry.c the
-menu's, emu/late_copy.c the framebuffer's, emu/counts_twice.c the command channel's, emu/mirrored_digits.c the digits', emu/no_go_word.c SELECT's too, emu/pal_speed.c and
+menu's, emu/late_copy.c the framebuffer's, emu/counts_twice.c the command channel's, emu/mirrored_digits.c the digits', emu/no_go_word.c SELECT's too,
+emu/wrong_sector.c and emu/saves_every_change.c the settings', emu/pal_speed.c and
 emu/hidden_score.c Snake's. One more,
 emu/slow_start.c, must pass. Exit 0 when every check passes. A pass says nothing
 about timing, nor about the bus engine, which is emuMD2600's model
@@ -34,7 +35,7 @@ import digits
 import effects
 import samples
 import snake
-from common import (APP, FB_ROWS, FLAG, JUMPED_TO_BOOSTER, NO_SETTINGS, NTSC, OUT, PAL, REPO,
+from common import (APP, FB_ROWS, FLAG, JUMPED_TO_BOOSTER, NO_SETTINGS, NTSC, OUT, PAL, REPO, SECTORS_OFFSET,
                     SETTINGS_OFFSET, UUID, VISIBLE_LINES, build, check_all, check_reset, drawn,
                     drawn_last, fb_drawn, flash, frames, must_fail, page_written, png, rom,
                     run, serving,
@@ -68,13 +69,15 @@ LATE_PIECE = os.path.join(OUT, "late-piece.mdfw")
 SKIPPED_PIECE = os.path.join(OUT, "skipped-piece.mdfw")
 LATE_BITMAP = os.path.join(OUT, "late-bitmap.mdfw")
 SWAPPED = os.path.join(OUT, "swapped-groups.mdfw")
+WRONG_SECTOR = os.path.join(OUT, "wrong-sector.mdfw")
+EVERY_CHANGE = os.path.join(OUT, "saves-every-change.mdfw")
 # The menu's list (demos.c, menu.c), and its colours, as the text's below.
 DEMOS = ["The hand-over", "The capture", "The input windows", "Bank switching", "Text",
          "The framebuffer", "The command channel", "Snake", "Text on one page",
          "Streamed text", "The bitmap", "Sound effects", "Samples", "Input test",
-         "Digits"]
+         "Digits", "Settings"]
 MENU, HAND, CAPTURE, INPUT, BANKED, TEXT, FRAMEBUFFER, COMMANDS, SNAKE, PAGED, STREAMED, \
-    BITMAP, EFFECTS, SAMPLES, INPUT_TEST, DIGITS = range(16)
+    BITMAP, EFFECTS, SAMPLES, INPUT_TEST, DIGITS, SETTINGS = range(17)
 MENU_ROWS = 8  # of a page
 MENU_COLOURS = {"pal": bytes.fromhex("2c0e 0e0e 0e9c d0"),
                 "ntsc": bytes.fromhex("1c0e 0e0e 0eac 80")}
@@ -149,6 +152,7 @@ STREAM_COLOURS = {"pal": bytes.fromhex("0e2c 0e2c 0e2c d0"),
 PIECES = 6
 TO_BITMAP = "60 set vcsromNextChoice 11\n60 set vcsromHandoverAsk 1\n"
 TO_EFFECTS = "60 set vcsromNextChoice 12\n60 set vcsromHandoverAsk 1\n"
+TO_SETTINGS = "60 set vcsromNextChoice 16\n60 set vcsromHandoverAsk 1\n"
 TO_DIGITS = "60 set vcsromNextChoice 15\n60 set vcsromHandoverAsk 1\n"
 TO_INPUT_TEST = "60 set vcsromNextChoice 14\n60 set vcsromHandoverAsk 1\n"
 TO_SAMPLES = "60 set vcsromNextChoice 13\n60 set vcsromHandoverAsk 1\n"
@@ -950,6 +954,116 @@ def check_held_pressed(standard):
                                               standard), "^not the inputs' text")
 
 
+# settingsdemo.c's colours, and its background is the text's; what is pressed, and the
+# list that it leaves; the sector that the lookup table gives, among others'.
+SETTING_COLOURS = {"pal": {"white": 0x0E, "gold": 0x2C}, "ntsc": {"white": 0x0E, "gold": 0x1C}}
+SETTINGS_PRESSED = ["right", "down", "right", "right", "down", "left", "fire"]
+DEFAULTS, CHANGED = ("white", 1, "on"), ("gold", 3, "off")
+OTHER_APP, APP_SECTOR = "12345678-1234-4234-9234-123456789abc", 12
+SECTOR_WRITES = 17  # an erase, and 16 pages of 256 bytes
+
+
+def settings_screen(tmp, name, standard, j, values, cursor, said, sector):
+    """The demo's screen, made without the app."""
+    tv = standard[0]
+    names = ["Colour: %s", "Level:  %d", "Sound:  %s"]
+    text = ["SETTINGS THAT STAY", ""] \
+        + ["%s %s" % (">" if i == cursor else " ", names[i] % values[i]) for i in range(3)] \
+        + ["", "Left, right: change  Fire: save", said, sector, "",
+           "Booster's TV_STANDARD: " + tv.upper(), "SELECT, let go: one level up"]
+    shades = bytes([SETTING_COLOURS[tv][values[0]]] * 3 + [0x0E] * 3 + [TEXT_COLOURS[tv][-1]])
+    return written(tmp, name + "-rom", tv, standard, 32, text, shades, drawn_last(j))[1]
+
+
+def settings_kept(tmp, name, what, standard):
+    """Three settings changed and saved, and there after a power-on; the rest of
+    the flash as it was; then the power cut before the write, and in it."""
+    tv = standard[0]
+    path = os.path.join(tmp, name + ".flash")
+    image = flash(path, [("BOOT_FEATURE", UUID), ("TV_STANDARD", tv.upper())],
+                  sectors=[(OTHER_APP, APP_SECTOR + 1), (UUID, APP_SECTOR)])
+    with open(path, "rb") as f:
+        before = f.read()
+    script = TO_SETTINGS + "".join("%d p0 %s\n%d p0\n" % (120 + 10 * i, press, 124 + 10 * i)
+                                   for i, press in enumerate(SETTINGS_PRESSED))
+    j, shot, _ = run(tmp, name, what, tv, image, "flash_save=1", "time=1", script=script, count=300)
+    v = j["variables"]
+    assert (v["vcsromChoice"], v["vcsromTvStandard"]) == (SETTINGS, standard[1]), v
+    assert v["mdfw.flash_writes"] == SECTOR_WRITES, "flash writes: %d" % v["mdfw.flash_writes"]
+    with open(path, "rb") as f:
+        after = f.read()
+    at = SECTORS_OFFSET + APP_SECTOR * 0x1000
+    assert (before[:at], before[at + 0x1000:]) == (after[:at], after[at + 0x1000:]), \
+        "written outside the app's sector"
+    keys = ["MAGICVERSION", "COLOUR", "LEVEL", "SOUND"]
+    values = ["305397761", "gold", "3", "false"]
+    for i, (key, value) in enumerate(zip(keys, values)):
+        entry = after[at + 127 * i:at + 127 * (i + 1)]
+        assert (entry[:30].rstrip(b"\0"), entry[31:].rstrip(b"\0")) \
+            == (key.encode(), value.encode()), entry
+    assert not any(after[at + 127 * len(keys):at + 0x1000]), "something after the last setting"
+    assert (v["vcsromAppSettings.sector"], v["vcsromAppSettings.loaded"],
+            v["vcsromAppSettings.writes"], v["vcsromAppSettings.failed"]) \
+        == (APP_SECTOR, 0, 1, 0), v
+    took = v["vcsromAppSettings.writeUs"]
+    assert 64000 <= took < 65000, took
+    # The main loop was away for the write; core 1 was not, and the picture stayed.
+    assert 3 <= v["vcsromFramesMissed"] <= 5, v
+    assert set(j["lines"][100:]) == {standard[2]}, j["lines"]
+    assert v["mdfw.dark_reads"] == 0, v
+    assert png(shot) == settings_screen(tmp, name, standard, j, CHANGED, 2,
+                                        "Saved: switch off, and look",
+                                        "Sector %d, in %d ms" % (APP_SECTOR, took // 1000)), \
+        "not the saved settings"
+
+    def power_on(step, values, said):
+        j, shot, _ = run(tmp, name + step, what, tv, image, script=TO_SETTINGS, count=200)
+        assert j["variables"]["mdfw.flash_writes"] == 0, j["variables"]
+        assert png(shot) == settings_screen(tmp, name + step, standard, j, values, 0, said,
+                                            "In flash, the sector %d" % APP_SECTOR), \
+            "%s: not the settings %s" % (step, values)
+
+    power_on("-again", CHANGED, "Read from flash")
+    # Another value, and the power cut at the erase: nothing lost.
+    script = TO_SETTINGS + "120 p0 right\n124 p0\n130 p0 fire\n134 p0\n"
+    run(tmp, name + "-cut", what, tv, image, "flash_save=1", "flash.cut=1", script=script, status=13)
+    power_on("-uncut", CHANGED, "Read from flash")
+    # After the erase, after the first page, before the last one: they are all
+    # lost, never some of them, and the app starts with its defaults.
+    for cut in (2, 3, SECTOR_WRITES):
+        run(tmp, name + "-cut", what, tv, image, "flash_save=1", "flash.cut=%d" % cut, script=script,
+            status=13)
+        power_on("-lost", DEFAULTS, "Nothing stored: the defaults")
+
+
+def check_settings(standard):
+    return lambda tmp: settings_kept(tmp, "settings-" + standard[0], APP, standard)
+
+
+def check_wrong_sector(standard):
+    return must_fail(lambda tmp: settings_kept(tmp, "wrong-sector-" + standard[0], WRONG_SECTOR,
+                                               standard), "^written outside the app's sector")
+
+
+def check_every_change(standard):
+    return must_fail(lambda tmp: settings_kept(tmp, "every-change-" + standard[0], EVERY_CHANGE,
+                                               standard), r"^flash writes: 51$")
+
+
+def check_no_sector(standard):
+    """An app that Booster did not install: its defaults, and no write."""
+    def check(tmp):
+        name = "no-sector-" + standard[0]
+        j, shot, _ = run(tmp, name, APP, standard[0],
+                         script=TO_SETTINGS + "120 p0 right\n124 p0\n130 p0 fire\n134 p0\n")
+        v = j["variables"]
+        assert (v["vcsromAppSettings.sector"], v["mdfw.flash_writes"]) == (0xFFFFFFFF, 0), v
+        assert png(shot) == settings_screen(tmp, name, standard, j, ("gold", 1, "on"), 0,
+                                            "Not saved", "No sector: Booster gives it"), \
+            "not the demo with no sector"
+    return check
+
+
 def sampled(tmp, name, what, standard):
     """The samples' drum pad, reached by the hand-over: the level of every line, the
     other channel's sound, and the picture."""
@@ -1259,6 +1373,16 @@ CHECKS = common.CHECKS + [
          lambda s: check_one_up("input-test", TO_INPUT_TEST, s, "console")),
         ("back to Booster, ", lambda s: check_back_from("input-test", TO_INPUT_TEST, s)))
 ] + [
+    ("the settings: " + what + standard[0].upper(), check(standard))
+    for standard in (PAL, NTSC)
+    for what, check in (
+        ("saved, there after a power-on, and the power cut, ", check_settings),
+        ("an app with no sector, ", check_no_sector),
+        ("the build that writes in its neighbour's, ", check_wrong_sector),
+        ("the build that writes at every change, ", check_every_change),
+        ("SELECT, to the menu, ", lambda s: check_one_up("settings", TO_SETTINGS, s)),
+        ("back to Booster, ", lambda s: check_back_from("settings", TO_SETTINGS, s)))
+] + [
     ("the bitmap: " + what + standard[0].upper(), check(standard))
     for standard in (PAL, NTSC)
     for what, check in (
@@ -1371,6 +1495,8 @@ FAULTS = [
     ("rp/src/text.c", "emu/skipped_piece.c", SKIPPED_PIECE),
     ("rp/src/bitmap.c", "emu/late_bitmap.c", LATE_BITMAP),
     ("rp/src/bitmap.c", "emu/swapped_groups.c", SWAPPED),
+    ("rp/src/appsettings.c", "emu/wrong_sector.c", WRONG_SECTOR),
+    ("rp/src/appsettings.c", "emu/saves_every_change.c", EVERY_CHANGE),
 ]
 
 if __name__ == "__main__":

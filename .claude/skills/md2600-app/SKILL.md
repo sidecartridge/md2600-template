@@ -24,6 +24,8 @@ The page is `docs/your-game.md`; read it whole before the first line of code.
       says what else to take from `snake.c`, which is a demo.
 - [ ] A score or a clock: `digits_draw()` in every frame (`digits.h`, `docs/digits.md`), on rows of its own: they take
       its colour.
+- [ ] A best score or a choice that stays: `appsettings.h` (`docs/settings.md`), started in the entry's `start` and saved
+      when the game is over or the player says so, never in every frame: the main loop stops for 64 ms.
 - [ ] A sound for what the player does: `effect.h` (`docs/sound.md`). What comes often has the least priority;
       `effect_frame()` in every frame; the last steps go down to a low volume.
 - [ ] A recorded sound: `clip.py` on a WAV that the user may give away, `sample.h` and `fbsound_rom` (`docs/samples.md`).

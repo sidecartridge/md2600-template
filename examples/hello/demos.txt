@@ -12,6 +12,7 @@ emu/no_go_word.c
 emu/no_priority.c
 emu/pal_speed.c
 emu/playing_samples.c
+emu/saves_every_change.c
 emu/skipped_piece.c
 emu/slow_page_work.c
 emu/slow_start.c
@@ -20,6 +21,7 @@ emu/stray_byte.c
 emu/swapped_groups.c
 emu/written_hotspot.c
 emu/wrong_entry.c
+emu/wrong_sector.c
 rp/src/banksdemo.c
 rp/src/bitmapdemo.c
 rp/src/commanddemo.c
@@ -48,6 +50,7 @@ rp/src/include/landscape.h
 rp/src/include/menu.h
 rp/src/include/music.h
 rp/src/include/sampledemo.h
+rp/src/include/settingsdemo.h
 rp/src/include/snake.h
 rp/src/include/snare.h
 rp/src/include/textdemo.h
@@ -58,6 +61,7 @@ rp/src/inputdemo.c
 rp/src/inputtest.c
 rp/src/menu.c
 rp/src/sampledemo.c
+rp/src/settingsdemo.c
 rp/src/snake.c
 rp/src/textdemo.c
 rp/src/textpagedemo.c

@@ -38,6 +38,7 @@
 #include "include/inputtest.h"
 #include "include/menu.h"
 #include "include/sampledemo.h"
+#include "include/settingsdemo.h"
 #include "include/snake.h"
 #include "include/text_firmware.h"
 #include "include/text_ntsc_firmware.h"
@@ -177,5 +178,12 @@ const Demo demos[] = {
      .sends = true,
      .start = digitsdemo_start,
      .frame = digitsdemo_frame},
+    // docs/settings.md: the text's ROM
+    {.name = "Settings",
+     .rom = {[TV_PAL] = text_rom, [TV_NTSC] = text_ntsc_rom},
+     .banks = BANKS_F4_COUNT,
+     .sends = true,
+     .start = settingsdemo_start,
+     .poll = settingsdemo_poll},
 };
 const uint32_t demosCount = sizeof(demos) / sizeof(demos[0]);
