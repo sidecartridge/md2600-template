@@ -26,6 +26,8 @@ The page is `docs/your-game.md`; read it whole before the first line of code.
       its colour.
 - [ ] A best score or a choice that stays: `appsettings.h` (`docs/settings.md`), started in the entry's `start` and saved
       when the game is over or the player says so, never in every frame: the main loop stops for 64 ms.
+- [ ] A light for what cannot be seen on the TV: the VOL LED, `leds.h` (`docs/leds.md`), first touched in `.poll`,
+      never before the app serves nor from code timed against the bus. EMUL stays on.
 - [ ] A sound for what the player does: `effect.h` (`docs/sound.md`). What comes often has the least priority;
       `effect_frame()` in every frame; the last steps go down to a low volume.
 - [ ] A recorded sound: `clip.py` on a WAV that the user may give away, `sample.h` and `fbsound_rom` (`docs/samples.md`).
