@@ -19,6 +19,7 @@ emu/slow_start.c
 emu/stale_setup.c
 emu/stray_byte.c
 emu/swapped_groups.c
+emu/waiting_led.c
 emu/written_hotspot.c
 emu/wrong_entry.c
 emu/wrong_sector.c
@@ -47,6 +48,7 @@ rp/src/include/inputdemo.h
 rp/src/include/inputtest.h
 rp/src/include/kick.h
 rp/src/include/landscape.h
+rp/src/include/ledsdemo.h
 rp/src/include/menu.h
 rp/src/include/music.h
 rp/src/include/sampledemo.h
@@ -59,6 +61,7 @@ rp/src/include/textstreamdemo.h
 rp/src/include/tom.h
 rp/src/inputdemo.c
 rp/src/inputtest.c
+rp/src/ledsdemo.c
 rp/src/menu.c
 rp/src/sampledemo.c
 rp/src/settingsdemo.c

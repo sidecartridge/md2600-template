@@ -36,6 +36,7 @@
 #include "include/input_ntsc_firmware.h"
 #include "include/inputdemo.h"
 #include "include/inputtest.h"
+#include "include/ledsdemo.h"
 #include "include/menu.h"
 #include "include/sampledemo.h"
 #include "include/settingsdemo.h"
@@ -185,5 +186,12 @@ const Demo demos[] = {
      .sends = true,
      .start = settingsdemo_start,
      .poll = settingsdemo_poll},
+    // docs/leds.md: the text's ROM
+    {.name = "The LEDs",
+     .rom = {[TV_PAL] = text_rom, [TV_NTSC] = text_ntsc_rom},
+     .banks = BANKS_F4_COUNT,
+     .sends = true,
+     .start = ledsdemo_start,
+     .poll = ledsdemo_poll},
 };
 const uint32_t demosCount = sizeof(demos) / sizeof(demos[0]);

@@ -5,7 +5,7 @@ standard's ROM, hands the console over and refuses to start as it should.
     make emu-check
 
 builds mdfw.ini's .mdfw and runs it in emuMD2600's Stella with no window, for
-PAL and NTSC, then twenty-six builds with one fault each, which must fail:
+PAL and NTSC, then twenty-seven builds with one fault each, which must fail:
 emu/always_pal.c the NTSC check, emu/blocking_loop.c the frames' one,
 emu/stray_byte.c the capture's, emu/crossing_index.c the inputs', emu/held_is_pressed.c the input test's,
 emu/bare_reboot.c SELECT's, emu/written_hotspot.c and emu/slow_page_work.c the
@@ -15,7 +15,7 @@ emu/late_bitmap.c and emu/swapped_groups.c the bitmap's, emu/no_priority.c
 and emu/effect_in_frames.c the sound effects', emu/playing_samples.c the
 samples', emu/wrong_entry.c the
 menu's, emu/late_copy.c the framebuffer's, emu/counts_twice.c the command channel's, emu/mirrored_digits.c the digits', emu/no_go_word.c SELECT's too,
-emu/wrong_sector.c and emu/saves_every_change.c the settings', emu/pal_speed.c and
+emu/wrong_sector.c and emu/saves_every_change.c the settings', emu/waiting_led.c the LEDs', emu/pal_speed.c and
 emu/hidden_score.c Snake's. One more,
 emu/slow_start.c, must pass. Exit 0 when every check passes. A pass says nothing
 about timing, nor about the bus engine, which is emuMD2600's model
@@ -71,13 +71,14 @@ LATE_BITMAP = os.path.join(OUT, "late-bitmap.mdfw")
 SWAPPED = os.path.join(OUT, "swapped-groups.mdfw")
 WRONG_SECTOR = os.path.join(OUT, "wrong-sector.mdfw")
 EVERY_CHANGE = os.path.join(OUT, "saves-every-change.mdfw")
+WAITING_LED = os.path.join(OUT, "waiting-led.mdfw")
 # The menu's list (demos.c, menu.c), and its colours, as the text's below.
 DEMOS = ["The hand-over", "The capture", "The input windows", "Bank switching", "Text",
          "The framebuffer", "The command channel", "Snake", "Text on one page",
          "Streamed text", "The bitmap", "Sound effects", "Samples", "Input test",
-         "Digits", "Settings"]
+         "Digits", "Settings", "The LEDs"]
 MENU, HAND, CAPTURE, INPUT, BANKED, TEXT, FRAMEBUFFER, COMMANDS, SNAKE, PAGED, STREAMED, \
-    BITMAP, EFFECTS, SAMPLES, INPUT_TEST, DIGITS, SETTINGS = range(17)
+    BITMAP, EFFECTS, SAMPLES, INPUT_TEST, DIGITS, SETTINGS, LEDS = range(18)
 MENU_ROWS = 8  # of a page
 MENU_COLOURS = {"pal": bytes.fromhex("2c0e 0e0e 0e9c d0"),
                 "ntsc": bytes.fromhex("1c0e 0e0e 0eac 80")}
@@ -153,6 +154,7 @@ PIECES = 6
 TO_BITMAP = "60 set vcsromNextChoice 11\n60 set vcsromHandoverAsk 1\n"
 TO_EFFECTS = "60 set vcsromNextChoice 12\n60 set vcsromHandoverAsk 1\n"
 TO_SETTINGS = "60 set vcsromNextChoice 16\n60 set vcsromHandoverAsk 1\n"
+TO_LEDS = "60 set vcsromNextChoice 17\n60 set vcsromHandoverAsk 1\n"
 TO_DIGITS = "60 set vcsromNextChoice 15\n60 set vcsromHandoverAsk 1\n"
 TO_INPUT_TEST = "60 set vcsromNextChoice 14\n60 set vcsromHandoverAsk 1\n"
 TO_SAMPLES = "60 set vcsromNextChoice 13\n60 set vcsromHandoverAsk 1\n"
@@ -1064,6 +1066,75 @@ def check_no_sector(standard):
     return check
 
 
+# What is pressed in the LEDs' demo, and when: up to the last choice and down to
+# the first; then VOL on, a flash every second, one at a press, and three blinks
+# at a press. Before it all, a stick held since the menu, which is no press.
+LEDS_PRESSED = [(104, "up"), (112, "down"), (120, "down"), (150, "down"), (280, "down"), (300, "fire"), (330, "down"),
+                (350, "fire")]
+LEDS_TEXT = ["THE BOARD'S LEDS", "", "VOL is the app's. Up, down:", "", "  Off", "  On",
+             "  A flash every second", "  A flash when you press fire", "> Three blinks when you do",
+             "", "EMUL is on, dark for a moment", "every second: the app runs"]
+
+
+def leds_lit(tmp, name, what, standard):
+    """Every change of the two LEDs, at its time, and the demo's screen."""
+    tv = standard[0]
+    script = TO_LEDS + "62 p0 down\n100 p0\n" + "".join("%d p0 %s\n%d p0\n" % (at, press, at + 4)
+                               for at, press in LEDS_PRESSED)
+    j, shot, said = run(tmp, name, what, tv, script=script, count=450)
+    v = j["variables"]
+    assert (v["vcsromChoice"], v["vcsromTvStandard"]) == (LEDS, standard[1]), v
+    assert v["vcsromFramesMissed"] == 0, "vcsromFramesMissed %d" % v["vcsromFramesMissed"]
+    assert set(j["lines"][100:]) == {standard[2]}, j["lines"]
+    frame = standard[2] * 76 * 1000 / common.CPU_HZ[tv]  # in ms
+    lit = {"EMUL": [], "VOL": []}
+    for led, on, at in re.findall(r"(EMUL|VOL) LED (on|off) at ([0-9.]+) ms",
+                                  said[said.index("demo %d: " % LEDS):]):
+        lit[led].append((on, float(at)))
+
+    def close(at, want, within=2.0):
+        assert abs(at - want) <= within, "%.1f ms, not %.1f" % (at, want)
+
+    # EMUL: still on when the demo takes it, then dark 100 ms every second.
+    (off, start), (on, again), *beats = lit["EMUL"]
+    assert (off, on, v["mdfw.emul_led"]) == ("off", "on", 1), lit["EMUL"]
+    close(again, start, 0.1)
+    assert len(beats) >= 10 and [b[0] for b in beats] == ["off", "on"] * (len(beats) // 2), beats
+    for i, (_, at) in enumerate(beats):
+        close(at, start + 1000 * (i // 2 + 1) + 100 * (i % 2))
+    # VOL: how long each light is, and when it comes.
+    lights = [(at, off - at) for (_, at), (_, off) in zip(lit["VOL"][::2], lit["VOL"][1::2])]
+    assert [e[0] for e in lit["VOL"]] == ["on", "off"] * len(lights), lit["VOL"]
+    first, long = lights[0]
+    close(long, 30 * frame, frame)
+    flashing = [at for i, (_, at) in enumerate(beats)
+                if i % 2 == 0 and 0 < at - first - long < 130 * frame]
+    assert len(flashing) >= 2 and len(lights) == 1 + len(flashing) + 1 + 3, lit
+    for (at, long), want in zip(lights[1:], flashing):
+        close(at, want, 0.1)
+        close(long, 25)
+    (pressed, long), *blinks = lights[-4:]
+    close(pressed, first + 180 * frame, frame)
+    close(long, 25)
+    for i, (at, long) in enumerate(blinks):
+        close(at, blinks[0][0] + 400 * i)
+        close(long, 200)
+    close(blinks[0][0], pressed + 50 * frame, frame)
+    title = {"pal": 0x2C, "ntsc": 0x1C}[tv]
+    shades = bytes([title, 0x0E, 0x0E, 0x0E, 0x0E, title, TEXT_COLOURS[tv][-1]])
+    assert png(shot) == written(tmp, name + "-rom", tv, standard, 32, LEDS_TEXT, shades,
+                                drawn_last(j))[1], "not the LEDs' screen"
+
+
+def check_leds(standard):
+    return lambda tmp: leds_lit(tmp, "leds-" + standard[0], APP, standard)
+
+
+def check_waiting_led(standard):
+    return must_fail(lambda tmp: leds_lit(tmp, "waiting-led-" + standard[0], WAITING_LED, standard),
+                     r"^vcsromFramesMissed [1-9]\d*$")
+
+
 def sampled(tmp, name, what, standard):
     """The samples' drum pad, reached by the hand-over: the level of every line, the
     other channel's sound, and the picture."""
@@ -1383,6 +1454,16 @@ CHECKS = common.CHECKS + [
         ("SELECT, to the menu, ", lambda s: check_one_up("settings", TO_SETTINGS, s)),
         ("back to Booster, ", lambda s: check_back_from("settings", TO_SETTINGS, s)))
 ] + [
+    ("the LEDs: " + what + standard[0].upper(), check(standard))
+    for standard in (PAL, NTSC)
+    for what, check in (
+        ("each light, at its time, ", check_leds),
+        ("the build that waits for a flash's end, ", check_waiting_led),
+        ("SELECT, to the menu, ", lambda s: check_one_up("leds", TO_LEDS, s)),
+        ("the console's SELECT, to the menu, ",
+         lambda s: check_one_up("leds", TO_LEDS, s, "console")),
+        ("back to Booster, ", lambda s: check_back_from("leds", TO_LEDS, s)))
+] + [
     ("the bitmap: " + what + standard[0].upper(), check(standard))
     for standard in (PAL, NTSC)
     for what, check in (
@@ -1497,6 +1578,7 @@ FAULTS = [
     ("rp/src/bitmap.c", "emu/swapped_groups.c", SWAPPED),
     ("rp/src/appsettings.c", "emu/wrong_sector.c", WRONG_SECTOR),
     ("rp/src/appsettings.c", "emu/saves_every_change.c", EVERY_CHANGE),
+    ("rp/src/leds.c", "emu/waiting_led.c", WAITING_LED),
 ]
 
 if __name__ == "__main__":
