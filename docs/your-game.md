@@ -138,6 +138,7 @@ working.** Change it to say what your game must do now, and the picture in `test
 | --- | --- |
 | A picture that moves | [The framebuffer](framebuffer.md): 40 cells by 113 rows, 95 on NTSC |
 | A score, a clock, the lives left | [The digits](digits.md), with the framebuffer |
+| A best score or a choice that stays when the console is off | [The settings](settings.md) |
 | A coin, a shot, a crash | [The sound effects](sound.md), with the framebuffer |
 | A drum, a voice, any recorded sound | [The samples](samples.md), with the framebuffer |
 | Words, a list, a table of scores | [Text](text.md), as another entry of the table |

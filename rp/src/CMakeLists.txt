@@ -108,6 +108,9 @@ add_executable(${PROJECT_NAME}
         sample.c
         sampledemo.c
         snake.c
+        settings/settings.c
+        appsettings.c
+        settingsdemo.c
 )
 # The hand-over (handover.h): the bench's pulses for it (benchtest.c) are a
 # PWM slice's; the change of image is a reboot through the watchdog.
