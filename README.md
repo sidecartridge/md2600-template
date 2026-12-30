@@ -48,6 +48,7 @@ It takes the demos out and leaves a game of 130 lines in their place, with its c
 | `sdcard.h`, and FatFs | Files on the microSD card, pulled and put back | [The microSD card](docs/microsd.md) |
 | `wifi.h`, and lwIP | The network that Booster was set up with | [The radio](docs/radio.md) |
 | `fetch.h` | A file from a web server, over http or https | [From the network to the TV](docs/network.md) |
+| `pmod.h` | Your own switches, LEDs and sensors, on the board's PMOD connector | [The expansion pins](docs/pmod.md) |
 | `effect.h` | A game's sound effects, from small tables | [Sound effects](docs/sound.md) |
 | `sample.h` | Recorded sounds, from WAV files, four at once over the picture | [Samples](docs/samples.md) |
 | `bitmap.h` | A picture 128 pixels across, drawn by the app or from a PNG | [The bitmap](docs/bitmap.md) |

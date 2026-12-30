@@ -14,6 +14,7 @@ emu/local_net.c
 emu/mirrored_digits.c
 emu/no_go_word.c
 emu/no_priority.c
+emu/one_reading.c
 emu/pal_speed.c
 emu/playing_samples.c
 emu/saves_every_change.c
@@ -70,6 +71,7 @@ rp/src/include/ledsdemo.h
 rp/src/include/menu.h
 rp/src/include/music.h
 rp/src/include/netdemo.h
+rp/src/include/pmoddemo.h
 rp/src/include/radiodemo.h
 rp/src/include/sampledemo.h
 rp/src/include/settingsdemo.h
@@ -84,6 +86,7 @@ rp/src/inputtest.c
 rp/src/ledsdemo.c
 rp/src/menu.c
 rp/src/netdemo.c
+rp/src/pmoddemo.c
 rp/src/radiodemo.c
 rp/src/sampledemo.c
 rp/src/settingsdemo.c

@@ -39,10 +39,10 @@ the UF2 and the descriptor in `dist/`; `make deploy` sends the DEV APP's build t
 Fi. It keeps the `vcsrom*` names the tools taken from vcs-rom-emulator read. `target/atari2600`
 holds the 2600 programs, the hand-over test ROM and the demos', checked on Stella for PAL and
 NTSC; their headers are in `rp/src/include`. `mdfw.ini`, `emu/` and `tests/emu` run the app itself
-on emuMD2600 (a submodule pinned to v1.3.1), with no board. A menu and twenty-two demos: the
+on emuMD2600 (a submodule pinned to v1.3.1), with no board. A menu and twenty-three demos: the
 hand-over, the capture, the input windows, the bank switching, the text, the framebuffer, the
 command channel, Snake, a whole game, the text on one page, the streamed text, the bitmap, the sound
-effects, the samples, the input test, the digits, the settings, the LEDs, the time budget, the microSD card, the radio, and a text and a picture from the network. `examples/hello` takes them out and leaves a small game with its checks.
+effects, the samples, the input test, the digits, the settings, the LEDs, the time budget, the microSD card, the radio, a text and a picture from the network, and the expansion pins. `examples/hello` takes them out and leaves a small game with its checks.
 
 ## Building and checking
 
@@ -111,6 +111,8 @@ effects, the samples, the input test, the digits, the settings, the LEDs, the ti
   screen that core 1 keeps, and `wifi_poll()` on every turn, the only place where lwIP runs. No join is waited for, and no password printed.
 - **The network** (`docs/network.md`): `fetch.h`, one file into a buffer, after `wifi_poll()` in `.poll`. lwIP's callbacks only take notes: `fetch_poll()`
   ends and starts connections. https is encryption with no certificate checked: say so. Core 0's stack is 16 KB for it. The parsers are Booster's.
+- **The expansion pins** (`docs/pmod.md`): `pmod.h`, the PMOD connector's pins by its own numbers, from the main loop, never in the start. The demo never
+  drives pin 1: a switch of the console's power may be there. The emulator has no analogue inputs: `emu/adc.c` stands in.
 - **Sound effects** (`docs/sound.md`): a table of steps, in fiftieths of a second, and how much it matters; `effect_play()`,
   and `fbPicture.sound = effect_frame(standard)` in every frame. `tests/emu/effects.py` has the demo's tables again.
 - **Samples** (`docs/samples.md`): the framebuffer on `fbsoundrom.asm`, a store of `AUDV0` on every line, 58 cycles after its

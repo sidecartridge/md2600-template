@@ -5,7 +5,7 @@ standard's ROM, hands the console over and refuses to start as it should.
     make emu-check
 
 builds mdfw.ini's .mdfw and runs it in emuMD2600's Stella with no window, for
-PAL and NTSC, then thirty-one builds with one fault each, which must fail:
+PAL and NTSC, then thirty-two builds with one fault each, which must fail:
 emu/always_pal.c the NTSC check, emu/blocking_loop.c the frames' one,
 emu/stray_byte.c the capture's, emu/crossing_index.c the inputs', emu/held_is_pressed.c the input test's,
 emu/bare_reboot.c SELECT's, emu/written_hotspot.c and emu/slow_page_work.c the
@@ -82,16 +82,17 @@ FORGOTTEN_CARD = os.path.join(OUT, "forgotten-card.mdfw")
 BLOCKING_WIFI = os.path.join(OUT, "blocking-wifi.mdfw")
 LOCAL_NET = os.path.join(OUT, "local-net.mdfw")
 BLOCKING_FETCH = os.path.join(OUT, "blocking-fetch.mdfw")
+ONE_READING = os.path.join(OUT, "one-reading.mdfw")
 # The menu's list (demos.c, menu.c), and its colours, as the text's below.
 DEMOS = ["The hand-over", "The capture", "The input windows", "Bank switching", "Text",
          "The framebuffer", "The command channel", "Snake", "Text on one page",
          "Streamed text", "The bitmap", "Sound effects", "Samples", "Input test",
          "Digits", "Settings", "The LEDs", "The time budget",
          "The microSD card", "The radio", "A text from the network",
-         "A picture from the network"]
+         "A picture from the network", "The expansion pins"]
 MENU, HAND, CAPTURE, INPUT, BANKED, TEXT, FRAMEBUFFER, COMMANDS, SNAKE, PAGED, STREAMED, \
     BITMAP, EFFECTS, SAMPLES, INPUT_TEST, DIGITS, SETTINGS, LEDS, BUDGET, CARD, RADIO, \
-    NET_TEXT, NET_PICTURE = range(23)
+    NET_TEXT, NET_PICTURE, PINS = range(24)
 MENU_ROWS = 8  # of a page
 MENU_COLOURS = {"pal": bytes.fromhex("2c0e 0e0e 0e9c d0"),
                 "ntsc": bytes.fromhex("1c0e 0e0e 0eac 80")}
@@ -173,6 +174,7 @@ TO_CARD = "60 set vcsromNextChoice 19\n60 set vcsromHandoverAsk 1\n"
 TO_RADIO = "60 set vcsromNextChoice 20\n60 set vcsromHandoverAsk 1\n"
 TO_NET_TEXT = "60 set vcsromNextChoice 21\n60 set vcsromHandoverAsk 1\n"
 TO_NET_PICTURE = "60 set vcsromNextChoice 22\n60 set vcsromHandoverAsk 1\n"
+TO_PINS = "60 set vcsromNextChoice 23\n60 set vcsromHandoverAsk 1\n"
 TO_DIGITS = "60 set vcsromNextChoice 15\n60 set vcsromHandoverAsk 1\n"
 TO_INPUT_TEST = "60 set vcsromNextChoice 14\n60 set vcsromHandoverAsk 1\n"
 TO_SAMPLES = "60 set vcsromNextChoice 13\n60 set vcsromHandoverAsk 1\n"
@@ -1508,6 +1510,64 @@ def check_blocking_fetch(standard):
                      r"^the main loop was away for \d\d frames$")
 
 
+# The connector's pins, 1 to 8, and what the emulator's converter reads on GPIO 40 to
+# 47: 41 is not on the connector, and its reading must not show.
+PIN_GPIOS = [21, 44, 40, 45, 42, 46, 43, 47]
+READINGS = [100, 4000, 1000, 2000, 3000, 4095, 512, 0]
+
+
+def pinned(tmp, name, what, standard):
+    """The expansion pins: what each of them is after the joystick's presses, and what
+    it reads, on the whole screen."""
+    tv = standard[0]
+    shades = {"pal": b"\x2C\x0E\x0E\x0E\x0E\x2C", "ntsc": b"\x1C\x0E\x0E\x0E\x0E\x1C"}[tv]
+    kinds = ["pulled down", "pulled up", "analogue", "output"]
+    for part, moves in (
+            ("start", ""),
+            # Pin 1 stays; 2 and 3 analogue, and no more; 4 pulled up; 5 an output, high;
+            # 6 one, low.
+            ("all", "right fire down right right right down right right down right "
+                    "down fire fire down right fire fire fire down"),
+            # From the last pin, and back from an output that was high, which is let go.
+            ("back", "up fire fire left left left up right fire left")):
+        kind, level, cursor, frame, script = [0] * 8, [False] * 8, 0, 130, TO_PINS
+        for move in moves.split():
+            script += "%d p0 %s\n%d p0\n" % (frame, move, frame + 4)
+            frame += 8
+            if move in ("up", "down"):
+                cursor = (cursor + (1 if move == "down" else -1)) % 8
+            elif move == "left":
+                kind[cursor] = max(kind[cursor] - 1, 0)
+            elif move == "right" and cursor and kind[cursor] < 2:
+                kind[cursor] += 1
+            elif move == "fire" and cursor:
+                kind[cursor], level[cursor] = 3, kind[cursor] == 3 and not level[cursor]
+        j, shot, _ = run(tmp, "%s-%s" % (name, part), what, tv,
+                         "adc=" + ",".join(map(str, READINGS)), script=script, count=frame + 40)
+        v = j["variables"]
+        assert (v["vcsromChoice"], v["vcsromTvStandard"]) == (PINS, standard[1]), v
+        frames(j, standard, least=frame - 60)
+        rows = []
+        for i, gpio in enumerate(PIN_GPIOS):
+            says = ("%d mV" % (READINGS[gpio - 40] * 3300 // 4095) if kind[i] == 2
+                    else "high" if kind[i] == 1 or level[i] and kind[i] == 3 else "low")
+            rows.append("%s %d GPIO%d %-12s%s" % (">" if cursor == i else " ", i + 1, gpio, kinds[kind[i]], says))
+        screen = ["THE EXPANSION PINS", "Left, right: what a pin is"] + rows \
+            + ["Fire: drive it, low or high", "Pin 1 is only read here"]
+        assert png(shot) == written(tmp, "%s-%s-rom" % (name, part), tv, standard, 32, screen,
+                                    shades + bytes([TEXT_COLOURS[tv][-1]]), drawn_last(j))[1], \
+            "not the pins' screen: %s" % part
+
+
+def check_pins(standard):
+    return lambda tmp: pinned(tmp, "pins-" + standard[0], APP, standard)
+
+
+def check_one_reading(standard):
+    return must_fail(lambda tmp: pinned(tmp, "one-reading-" + standard[0], ONE_READING, standard),
+                     "^not the pins' screen: all$")
+
+
 def sampled(tmp, name, what, standard):
     """The samples' drum pad, reached by the hand-over: the level of every line, the
     other channel's sound, and the picture."""
@@ -1872,6 +1932,16 @@ CHECKS = common.CHECKS + [
          lambda s: check_one_up("net-text", TO_NET_TEXT, s, "console")),
         ("back to Booster, ", lambda s: check_back_from("net-text", TO_NET_TEXT, s)))
 ] + [
+    ("the expansion pins: " + what + standard[0].upper(), check(standard))
+    for standard in (PAL, NTSC)
+    for what, check in (
+        ("what each is and reads, ", check_pins),
+        ("the build that reads only one, ", check_one_reading),
+        ("SELECT, to the menu, ", lambda s: check_one_up("pins", TO_PINS, s)),
+        ("the console's SELECT, to the menu, ",
+         lambda s: check_one_up("pins", TO_PINS, s, "console")),
+        ("back to Booster, ", lambda s: check_back_from("pins", TO_PINS, s)))
+] + [
     ("the time budget: " + what + standard[0].upper(), check(standard))
     for standard in (PAL, NTSC)
     for what, check in (
@@ -2004,6 +2074,7 @@ FAULTS = [
     ("rp/src/wifi.c", "emu/blocking_wifi.c", BLOCKING_WIFI),
     ("rp/src/netdemo.c", "emu/local_net.c", LOCAL_NET),
     ("rp/src/netdemo.c", "emu/blocking_fetch.c", BLOCKING_FETCH),
+    ("rp/src/pmod.c", "emu/one_reading.c", ONE_READING),
 ]
 
 if __name__ == "__main__":
