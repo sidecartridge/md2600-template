@@ -47,6 +47,7 @@ It takes the demos out and leaves a game of 130 lines in their place, with its c
 | `budget.h` | How long a frame's work takes, and how much time is left | [The RP2350](docs/rp2350.md) |
 | `sdcard.h`, and FatFs | Files on the microSD card, pulled and put back | [The microSD card](docs/microsd.md) |
 | `wifi.h`, and lwIP | The network that Booster was set up with | [The radio](docs/radio.md) |
+| `fetch.h` | A file from a web server, over http or https | [From the network to the TV](docs/network.md) |
 | `effect.h` | A game's sound effects, from small tables | [Sound effects](docs/sound.md) |
 | `sample.h` | Recorded sounds, from WAV files, four at once over the picture | [Samples](docs/samples.md) |
 | `bitmap.h` | A picture 128 pixels across, drawn by the app or from a PNG | [The bitmap](docs/bitmap.md) |
@@ -97,7 +98,9 @@ This template builds on other people's work. What each does here:
   [fork](https://github.com/DirtyHairy/UnoCart-2600).
 - **Raspberry Pi**: the [Pico SDK](https://github.com/raspberrypi/pico-sdk) (BSD-3-Clause), and **Damien George**'s
   [driver for the radio](https://github.com/georgerobotics/cyw43-driver), which Raspberry Pi licenses for its chips.
-- **Adam Dunkels** and the lwIP developers: [lwIP](https://savannah.nongnu.org/projects/lwip/) (BSD-3-Clause), the network's code.
+- **Adam Dunkels** and the lwIP developers: [lwIP](https://savannah.nongnu.org/projects/lwip/) (BSD-3-Clause), the network's code, with
+  **Simon Goldschmidt**'s http client and its way to the encryption.
+- **The [Mbed TLS](https://github.com/Mbed-TLS/mbedtls) contributors** (Apache-2.0 or GPL-2.0-or-later): the encryption of https.
 - **Carl John Kugler III** (carlk3): the
   [microSD card's driver](https://github.com/carlk3/no-OS-FatFS-SD-SDIO-SPI-RPi-Pico) (Apache-2.0), around **ChaN**'s
   [FatFs](http://elm-chan.org/fsw/ff/).

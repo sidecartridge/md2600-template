@@ -39,6 +39,21 @@ static const char* setting(const char* key) {
 
 const char* wifi_name(void) { return setting("WIFI_SSID"); }
 
+const char* wifi_says(WifiState state) {
+  static const char* const states[] = {
+      [WIFI_OFF] = "Starting the radio",
+      [WIFI_NO_FIRMWARE] = "No firmware: install Booster",
+      [WIFI_NO_RADIO] = "The radio does not start",
+      [WIFI_NOT_SET_UP] = "No network: set it up in Booster",
+      [WIFI_JOINING] = "Joining",
+      [WIFI_JOINED] = "Joined",
+      [WIFI_NOT_FOUND] = "Not found: trying again",
+      [WIFI_BAD_PASSWORD] = "Wrong password: trying again",
+      [WIFI_FAILED] = "It failed: trying again",
+      [WIFI_NO_ANSWER] = "No answer: trying again"};
+  return states[state];
+}
+
 // Booster's WIFI_AUTH: 0 open, 1-2 WPA, 3-5 WPA2, 6-8 WPA2 mixed.
 static uint32_t authentication(void) {
   static const uint32_t codes[] = {

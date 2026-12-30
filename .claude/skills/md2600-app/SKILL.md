@@ -30,6 +30,9 @@ The page is `docs/your-game.md`; read it whole before the first line of code.
 - [ ] The network: `wifi.h` (`docs/radio.md`): `wifi_start()` once from `.poll`, under a screen that core 1 keeps, and `wifi_poll()` on every
       turn, where lwIP's callbacks run. The game goes on with no network, and says why there is none. Never a wait for a join, a
       password printed or a network of the app's own: Booster has them.
+- [ ] A file from the network: `fetch.h` (`docs/network.md`), after `wifi_poll()` says joined, from `.poll` under a screen that core 1 keeps,
+      never in a game: an https connection may take the processor for a second. Every end that is not `FETCH_DONE` told to the player. https here
+      encrypts and does not check who answers: no secrets sent, nothing of the file trusted before its lengths are checked.
 - [ ] A score or a clock: `digits_draw()` in every frame (`digits.h`, `docs/digits.md`), on rows of its own: they take
       its colour.
 - [ ] A best score or a choice that stays: `appsettings.h` (`docs/settings.md`), started in the entry's `start` and saved

@@ -24,7 +24,7 @@
 # tools/dev/tidy.sh --build debug-txt txtgen.c`.
 #
 # From vcs-rom-emulator (github.com/sidecartridge/vcs-rom-emulator)
-# tools/dev/tidy.sh at commit e8574f6. Changed: Booster's settings library is one
+# tools/dev/tidy.sh at commit e8574f6. Changed: Booster's files are some
 # of the SIBLING_COPIES, and enums take the board's sizes.
 
 set -euo pipefail
@@ -42,7 +42,7 @@ if [ ! -f "$COMMANDS/compile_commands.json" ]; then
     echo "no $COMMANDS/compile_commands.json: run tools/dev/flash.sh $BUILD --build-only" >&2
     exit 2
 fi
-SIBLING_COPIES='^(sdcard|hw_config|network|network_parse|wificonf_parse|dhcpserver/dhcpserver|dnsserver/dnsserver|settings/settings)\.c$'
+SIBLING_COPIES='^(sdcard|hw_config|network|network_parse|wificonf_parse|dhcpserver/dhcpserver|dnsserver/dnsserver|settings/settings|urlparse|httphdr|mbedtls_ms_time)\.c$'
 if [ ${#FILES[@]} -eq 0 ]; then
     FILES=()
     while IFS= read -r f; do

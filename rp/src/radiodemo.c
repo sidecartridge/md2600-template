@@ -32,18 +32,6 @@ static struct {
   uint32_t second;
 } radio;
 
-static const char* const states[] = {
-    [WIFI_OFF] = "Starting the radio",
-    [WIFI_NO_FIRMWARE] = "No firmware: install Booster",
-    [WIFI_NO_RADIO] = "The radio does not start",
-    [WIFI_NOT_SET_UP] = "No network: set it up in Booster",
-    [WIFI_JOINING] = "Joining",
-    [WIFI_JOINED] = "Joined",
-    [WIFI_NOT_FOUND] = "Not found: trying again",
-    [WIFI_BAD_PASSWORD] = "Wrong password: trying again",
-    [WIFI_FAILED] = "It failed: trying again",
-    [WIFI_NO_ANSWER] = "No answer: trying again"};
-
 // A network's name may have any byte: the TV has letters for ASCII.
 static void nameLine(char line[WIDE + 1]) {
   (void)snprintf(line, WIDE + 1, "%s", wifi_name());
@@ -77,7 +65,7 @@ static void show(void) {
   (void)snprintf(time, sizeof(time), "The app goes on: %lu s",
                  (unsigned long)radio.second);
   TextScreen screen = {.lines = {"THE NETWORK SET UP IN BOOSTER", "", name,
-                                 states[radio.state], address, signal, took,
+                                 wifi_says(radio.state), address, signal, took,
                                  tries, time, "", "", "SELECT: one level up"},
                        .background = backgrounds[radio.standard],
                        .columns = WIDE};

@@ -61,7 +61,7 @@ It is cropped to 4:3 and scaled, and the header has it for PAL and NTSC, each wi
 So the name cannot be a word of C, nor a header that is there and that this tool did not make. `--rows 192` makes the
 one over two frames, `--background RRGGBB` the colour behind it, and under what is
 transparent, black if you say nothing. `--preview` is what the TV
-shows.
+shows. With a name that ends in `.bin` it makes two files in place of the header, for [the network](network.md#a-picture-for-it) or the card.
 
 What suits it: colours that change **down** the picture, not across, on a plain background, with nothing thin on the
 three columns. A photo of many colours comes out in stripes.

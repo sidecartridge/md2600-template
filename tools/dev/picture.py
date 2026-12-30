@@ -4,12 +4,17 @@ PNG to the header that holds it, for PAL and for NTSC.
 
     python3 tools/dev/picture.py convert IMAGE.png OUT.h [--rows 96|192]
                                  [--background RRGGBB] [--preview OUT.png]
+    python3 tools/dev/picture.py convert IMAGE.png OUT.bin ...
     python3 tools/dev/picture.py selftest
 
 OUT.h holds a BitmapPicture for each standard, by the header's name: sunset.h
 has `sunset[TV_STANDARDS]`, and `bitmap_show(&sunset[standard])` shows it. 96
 rows are the steady picture, 192 the one over two frames. NTSC shows 95 and
 190, so the last ones are lost there.
+
+OUT.bin makes two files in place of the header, for an app to read from the
+network or the card: OUT-pal.bin and OUT-ntsc.bin, each the background's byte,
+the pixels and the colours, as BitmapPicture has them.
 
 The image, a PNG of up to 8 bits a channel (RGB, grey or a palette) with no
 interlace, is put over the background, cropped to 4:3 at its centre and scaled to
@@ -273,6 +278,11 @@ def header(name, source, pictures, rows):
                            + "".join(entries) + "};\n// clang-format on\n")
 
 
+def binary(picture):
+    pixels, colours, background = picture
+    return bytes([background]) + b"".join(pixels) + b"".join(colours)
+
+
 def write_png(path, rows, depth=8, kind=2, extra=()):
     """Rows of pixels to a PNG: RGB, or the samples of another `kind`, one byte
     each; `extra` are its chunks before the picture. Each row is filtered in
@@ -368,6 +378,8 @@ def check_files(tmp):
         lit = [(y, x) for y, row in enumerate(preview(picture, "PAL"))
                for x, p in enumerate(row) if p != rgb(PALETTES["PAL"][0])]
         same(f"the preview, {rows} rows", lit, [(0, 0), (0, 1)])
+        same(f"the file, {rows} rows", binary(picture),
+             b"\0\x80" + bytes(rows * 16 - 1) + bytes([14]) * (rows * 4))
     # As compared with Stella's source, each of the 128.
     same("the palettes", [zlib.crc32(struct.pack(">128I", *PALETTES[tv])) for tv in STANDARDS],
          PALETTE_SUMS)
@@ -406,7 +418,7 @@ def main():
     sub = ap.add_subparsers(dest="cmd", required=True)
     c = sub.add_parser("convert")
     c.add_argument("image")
-    c.add_argument("header")
+    c.add_argument("header", metavar="OUT.h or OUT.bin")
     c.add_argument("--rows", type=int, choices=(96, 192), default=96)
     c.add_argument("--background", default="000000", metavar="RRGGBB")
     c.add_argument("--preview", metavar="PNG")
@@ -414,10 +426,15 @@ def main():
     args = ap.parse_args()
     if args.cmd == "selftest":
         return selftest()
-    name = os.path.splitext(os.path.basename(args.header))[0]
-    if not re.fullmatch(r"[a-z]\w*", name, re.ASCII) or name in TAKEN:
+    whole, kind = os.path.splitext(args.header)
+    name = os.path.basename(whole)
+    if kind == ".bin":
+        for path in (f"{whole}-{tv.lower()}.bin" for tv in STANDARDS):
+            if os.path.exists(path) and os.path.getsize(path) not in (1 + 96 * 20, 1 + 192 * 20):
+                ap.error(f"{path} is there, and is no picture's: choose another name")
+    elif not re.fullmatch(r"[a-z]\w*", name, re.ASCII) or name in TAKEN:
         ap.error(f"{name}: the header's name is the picture's in C: lower case, and not a word of C's")
-    if os.path.exists(args.header):
+    elif os.path.exists(args.header):
         with open(args.header, errors="replace") as f:
             if not f.read().startswith(MADE):
                 ap.error(f"{args.header} is there, and is no picture's: choose another name")
@@ -426,12 +443,20 @@ def main():
     background = rgb(int(args.background, 16))
     image = scaled(args.image, args.rows, background)
     pictures = {tv: convert(image, tv, background) for tv in STANDARDS}
-    with open(args.header, "w") as f:
-        f.write(header(name, os.path.basename(args.image), pictures, args.rows))
+    if kind == ".bin":
+        wrote = []
+        for tv, picture in pictures.items():
+            wrote.append(f"{whole}-{tv.lower()}.bin")
+            with open(wrote[-1], "wb") as f:
+                f.write(binary(picture))
+    else:
+        wrote = [f"{args.header}: {name}[TV_STANDARDS]"]
+        with open(args.header, "w") as f:
+            f.write(header(name, os.path.basename(args.image), pictures, args.rows))
     if args.preview:
         os.makedirs(os.path.dirname(os.path.abspath(args.preview)), exist_ok=True)
         write_png(args.preview, preview(pictures["PAL"], "PAL"))
-    print(f"wrote {args.header}: {name}[TV_STANDARDS], {args.rows} rows")
+    print(f"wrote {' and '.join(wrote)}, {args.rows} rows")
     return 0
 
 

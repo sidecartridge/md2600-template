@@ -1,0 +1,10 @@
+Hello from the network!
+
+This text is a file on a web
+server. Your board asked for it
+over an encrypted connection,
+and core 1 kept the picture on
+the TV all the time.
+
+A news page, the level of the
+day or a table of scores?

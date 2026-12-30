@@ -28,7 +28,7 @@ when there are more than eight lines, fire starts. The last line of the list goe
 | In the menu | Booster |
 
 The console's works where the program sends [the inputs](input-windows.md): the menu, the input windows,
-the text, the framebuffer, the command channel, Snake, the sound effects, the samples, the input test, the digits, the settings, the LEDs, the time budget, the microSD card and the radio. The others leave with [the board's](buttons.md).
+the text, the framebuffer, the command channel, Snake, the sound effects, the samples, the input test, the digits, the settings, the LEDs, the time budget, the microSD card, the radio and the text from the network. The others leave with [the board's](buttons.md).
 
 With no board, from the repository's root, the third demo chosen with the joystick:
 
@@ -60,7 +60,7 @@ With a window, and the keyboard as the joystick, the last line is
 | --- | --- |
 | `start(rom, image, standard)` | Be there for a banked ROM: copy the other banks and start the switching, as `banksdemo_start()` or `text_start()`; or for [a streamed one](text.md#twelve-lines-streamed). False blinks [error 3](booster.md#the-start-on-the-emul-led) |
 | `frame(rom, standard)` | Put in the next frame, in [the time there is](frame.md) |
-| `poll()` | End in [0.5 ms](rp2350.md#where-work-goes). Only a screen that core 1 keeps lets it take longer: [the card](microsd.md#the-rules), [the radio](radio.md#the-rules) |
+| `poll()` | End in [0.5 ms](rp2350.md#where-work-goes). Only a screen that core 1 keeps lets it take longer: [the card](microsd.md#the-rules), [the radio](radio.md#the-rules), [the network](network.md#the-rules) |
 | `command(...)` | Be safe to do twice, and never block: [the command channel](command-channel.md) |
 
 - `demos_goTo(number)`: another entry, by its place in the table; the menu is 0. For a game that ends and

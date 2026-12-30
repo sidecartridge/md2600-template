@@ -126,6 +126,11 @@ add_executable(${PROJECT_NAME}
         carddemo.c
         wifi.c
         radiodemo.c
+        fetch.c
+        urlparse.c
+        httphdr.c
+        mbedtls_ms_time.c
+        netdemo.c
 )
 # The hand-over (handover.h): the bench's pulses for it (benchtest.c) are a
 # PWM slice's; the change of image is a reboot through the watchdog.
@@ -133,8 +138,14 @@ target_compile_definitions(${PROJECT_NAME} PRIVATE VCSROM_HANDOVER=1 VCSROM_CHAN
         VCSROM_INPUT=1 VCSROM_PAGEWORK=1)
 # SELECT held this long is a factory reset (select.h), as on the Atari ST.
 target_compile_definitions(${PROJECT_NAME} PRIVATE BUTTONS_LONG_MS=10000)
-# Each core's stack has its whole 4 KB of scratch RAM: FatFs needs about 2 KB.
-target_compile_definitions(${PROJECT_NAME} PRIVATE PICO_STACK_SIZE=0x1000)
+# Core 0's stack: 16 KB at the top of the main RAM, as an encrypted connection
+# goes past the SDK's 4 KB of scratch RAM (docs/network.md). Core 1's keeps its
+# own 4 KB there. The heap ends where core 0's stack begins.
+pico_set_linker_script_var(${PROJECT_NAME} RAM_LENGTH 496k)
+pico_set_linker_script_var(${PROJECT_NAME} SCRATCH_Y_ORIGIN 0x2007C000)
+pico_set_linker_script_var(${PROJECT_NAME} SCRATCH_Y_LENGTH 16k)
+target_compile_definitions(${PROJECT_NAME} PRIVATE PICO_STACK_SIZE=0x4000
+        PICO_CORE1_STACK_SIZE=0x1000)
 pico_generate_pio_header(${PROJECT_NAME} ${CMAKE_CURRENT_LIST_DIR}/romemul.pio)
 if(_BOOT_TRACE)
     target_sources(${PROJECT_NAME} PRIVATE boottrace.c)
@@ -196,6 +207,15 @@ target_compile_definitions(${PROJECT_NAME} PRIVATE
         CYW43_CHIPSET_FIRMWARE_INCLUDE_FILE="cyw43_shared_firmware.h")
 target_link_libraries(${PROJECT_NAME} PRIVATE
         pico_cyw43_arch_lwip_poll)
+
+# The network's files (docs/network.md): lwIP's http client, and mbedTLS for
+# https, with mbedtls_config.h beside this file. Its tables stay in flash: 8 KB
+# less to clear before the app serves.
+target_compile_definitions(${PROJECT_NAME} PRIVATE MBEDTLS_AES_ROM_TABLES)
+target_link_libraries(${PROJECT_NAME} PRIVATE
+        pico_lwip_http
+        pico_lwip_mbedtls
+        pico_mbedtls)
 
 target_link_libraries(${PROJECT_NAME} PRIVATE
         pico_stdlib

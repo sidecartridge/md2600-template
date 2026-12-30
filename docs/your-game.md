@@ -142,7 +142,8 @@ working.** Change it to say what your game must do now, and the picture in `test
 | To see what the app does with no TV | [The LEDs](leds.md) |
 | Heavy work: many things that move, a picture calculated | [The RP2350](rp2350.md): how much fits in a frame |
 | Files: levels, pictures, what the player brings | [The microSD card](microsd.md) |
-| The network: scores, levels, other players | [The radio](radio.md) |
+| A file from the network: news, levels, scores | [From the network to the TV](network.md) |
+| Another player, a server of your own | [The radio](radio.md), and lwIP |
 | A coin, a shot, a crash | [The sound effects](sound.md), with the framebuffer |
 | A drum, a voice, any recorded sound | [The samples](samples.md), with the framebuffer |
 | Words, a list, a table of scores | [Text](text.md), as another entry of the table |
