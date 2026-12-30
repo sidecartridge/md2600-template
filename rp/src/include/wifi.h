@@ -52,6 +52,9 @@ void wifi_start(void);
 // and the signal, wait some milliseconds for the chip.
 WifiState wifi_poll(void);
 
+// The state in a few words, for the TV.
+const char* wifi_says(WifiState state);
+
 // The network's name in Booster's settings, "" with none.
 const char* wifi_name(void);
 

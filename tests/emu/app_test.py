@@ -5,7 +5,7 @@ standard's ROM, hands the console over and refuses to start as it should.
     make emu-check
 
 builds mdfw.ini's .mdfw and runs it in emuMD2600's Stella with no window, for
-PAL and NTSC, then thirty builds with one fault each, which must fail:
+PAL and NTSC, then thirty-one builds with one fault each, which must fail:
 emu/always_pal.c the NTSC check, emu/blocking_loop.c the frames' one,
 emu/stray_byte.c the capture's, emu/crossing_index.c the inputs', emu/held_is_pressed.c the input test's,
 emu/bare_reboot.c SELECT's, emu/written_hotspot.c and emu/slow_page_work.c the
@@ -17,9 +17,9 @@ samples', emu/wrong_entry.c the
 menu's, emu/late_copy.c the framebuffer's, emu/counts_twice.c the command channel's, emu/mirrored_digits.c the digits', emu/no_go_word.c SELECT's too,
 emu/wrong_sector.c and emu/saves_every_change.c the settings', emu/waiting_led.c the LEDs',
 emu/unbounded_balls.c the time budget's,
-emu/forgotten_card.c the microSD card's, emu/blocking_wifi.c the radio's, emu/pal_speed.c and
-emu/hidden_score.c Snake's. Two more,
-emu/slow_start.c and emu/timed_balls.c, must pass. Exit 0 when every check passes. A pass says nothing
+emu/forgotten_card.c the microSD card's, emu/blocking_wifi.c the radio's, emu/blocking_fetch.c the network's, emu/pal_speed.c and
+emu/hidden_score.c Snake's. Three more,
+emu/slow_start.c, emu/timed_balls.c and emu/local_net.c, must pass. Exit 0 when every check passes. A pass says nothing
 about timing, nor about the bus engine, which is emuMD2600's model
 (docs/verification.md).
 
@@ -36,6 +36,7 @@ import balls
 import common
 import digits
 import effects
+import netserver
 import samples
 import snake
 from common import (APP, FB_ROWS, FLAG, JUMPED_TO_BOOSTER, NO_SETTINGS, NTSC, OUT, PAL, REPO, SECTORS_OFFSET,
@@ -79,14 +80,18 @@ TIMED = os.path.join(OUT, "timed-balls.mdfw")
 UNBOUNDED = os.path.join(OUT, "unbounded-balls.mdfw")
 FORGOTTEN_CARD = os.path.join(OUT, "forgotten-card.mdfw")
 BLOCKING_WIFI = os.path.join(OUT, "blocking-wifi.mdfw")
+LOCAL_NET = os.path.join(OUT, "local-net.mdfw")
+BLOCKING_FETCH = os.path.join(OUT, "blocking-fetch.mdfw")
 # The menu's list (demos.c, menu.c), and its colours, as the text's below.
 DEMOS = ["The hand-over", "The capture", "The input windows", "Bank switching", "Text",
          "The framebuffer", "The command channel", "Snake", "Text on one page",
          "Streamed text", "The bitmap", "Sound effects", "Samples", "Input test",
          "Digits", "Settings", "The LEDs", "The time budget",
-         "The microSD card", "The radio"]
+         "The microSD card", "The radio", "A text from the network",
+         "A picture from the network"]
 MENU, HAND, CAPTURE, INPUT, BANKED, TEXT, FRAMEBUFFER, COMMANDS, SNAKE, PAGED, STREAMED, \
-    BITMAP, EFFECTS, SAMPLES, INPUT_TEST, DIGITS, SETTINGS, LEDS, BUDGET, CARD, RADIO = range(21)
+    BITMAP, EFFECTS, SAMPLES, INPUT_TEST, DIGITS, SETTINGS, LEDS, BUDGET, CARD, RADIO, \
+    NET_TEXT, NET_PICTURE = range(23)
 MENU_ROWS = 8  # of a page
 MENU_COLOURS = {"pal": bytes.fromhex("2c0e 0e0e 0e9c d0"),
                 "ntsc": bytes.fromhex("1c0e 0e0e 0eac 80")}
@@ -166,6 +171,8 @@ TO_LEDS = "60 set vcsromNextChoice 17\n60 set vcsromHandoverAsk 1\n"
 TO_BUDGET = "60 set vcsromNextChoice 18\n60 set vcsromHandoverAsk 1\n"
 TO_CARD = "60 set vcsromNextChoice 19\n60 set vcsromHandoverAsk 1\n"
 TO_RADIO = "60 set vcsromNextChoice 20\n60 set vcsromHandoverAsk 1\n"
+TO_NET_TEXT = "60 set vcsromNextChoice 21\n60 set vcsromHandoverAsk 1\n"
+TO_NET_PICTURE = "60 set vcsromNextChoice 22\n60 set vcsromHandoverAsk 1\n"
 TO_DIGITS = "60 set vcsromNextChoice 15\n60 set vcsromHandoverAsk 1\n"
 TO_INPUT_TEST = "60 set vcsromNextChoice 14\n60 set vcsromHandoverAsk 1\n"
 TO_SAMPLES = "60 set vcsromNextChoice 13\n60 set vcsromHandoverAsk 1\n"
@@ -1356,6 +1363,151 @@ def check_blocking_radio(standard):
                      r"^the main loop was away for \d\d frames$")
 
 
+# fetch.h's states.
+GOING, DONE, BAD_URL, NO_HOST, NO_ANSWER, REFUSED, TOO_BIG, CUT, FAILED = range(1, 10)
+
+
+def network(tmp, name, what, standard, demo, url, room=4096, count=300, script=""):
+    """One of the network's demos with its file at `url`: the run, and that the main
+    loop was never away."""
+    tv, script = standard[0], (TO_NET_PICTURE if demo == NET_PICTURE else TO_NET_TEXT) + script
+    image = flash(os.path.join(tmp, name + ".flash"), [
+        ("BOOT_FEATURE", UUID), ("TV_STANDARD", tv.upper()), ("WIFI_SSID", "net")],
+        booster=True, radio=True)
+    j, shot, _ = run(tmp, name, what, tv, image, "url=" + url, "room=%d" % room, script=script,
+                     count=count)
+    v = j["variables"]
+    assert (v["vcsromChoice"], v["vcsromTvStandard"]) == (demo, standard[1]), v
+    away = (j["ram"][2] | j["ram"][3] << 8) - v["vcsromFrameMarks"]
+    assert away == 0, "the main loop was away for %d frames" % away
+    frames(j, standard, least=count - 100)
+    return j, shot
+
+
+def fetched(v):
+    return tuple(v["vcsromFetch." + name] for name in ("state", "status", "bytes", "redirects"))
+
+
+def net_texted(tmp, name, standard, url, says, lines=(), **more):
+    """The text's demo, and all its screen: what it `says` of the file, and the file."""
+    tv = standard[0]
+    j, shot = network(tmp, name, LOCAL_NET, standard, NET_TEXT, url, **more)
+    shades = {"pal": b"\x2C\x0E\x0E\x0E\x0E\x9C", "ntsc": b"\x1C\x0E\x0E\x0E\x0E\xAC"}[tv]
+    screen = [says] + (list(lines) + [""] * 10)[:10] + ["FIRE: again  SELECT: up a level"]
+    assert png(shot) == written(tmp, name + "-rom", tv, standard, 32, screen,
+                                shades + bytes([TEXT_COLOURS[tv][-1]]), drawn_last(j))[1], \
+        "not the text's screen: %s" % says
+    return j["variables"]
+
+
+def check_net_text(standard):
+    """The file over http, and over https with each kind of certificate."""
+    def check(tmp):
+        with open(os.path.join(netserver.FILES, "hello.txt")) as f:
+            text = f.read()
+        for kind in ("http", "https", "ecdsa", "sha384"):
+            v = net_texted(tmp, "net-%s-%s" % (kind, standard[0]), standard, netserver.url(kind),
+                       "Here it is", text.splitlines())
+            assert fetched(v) == (DONE, 200, len(text), 0), v
+        # Again: by itself ten seconds after a failure, and with fire.
+        route = "once-%s-" % standard[0]
+        v = net_texted(tmp, "net-again-" + standard[0], standard, netserver.url("https", route),
+                   "Here it is", text.splitlines(), count=760)
+        assert netserver.asked.count("/" + route + "hello.txt") == 2, netserver.asked
+        route = "open-%s?" % standard[0]
+        v = net_texted(tmp, "net-fire-" + standard[0], standard, netserver.url("http", "hello.txt?" + route),
+               "Here it is", text.splitlines(), count=360, script="250 p0 fire\n256 p0\n")
+        assert netserver.asked.count("/hello.txt?" + route + "hello.txt") == 2, netserver.asked
+        assert fetched(v) == (DONE, 200, len(text), 0), v
+    return check
+
+
+def check_net_ways(tmp):
+    """Every other way that a server may answer, and what the player reads: the redirects,
+    and each failure with its reason."""
+    big, url = 0x20000, netserver.url
+    target = b"relative-redirect-target-payload\n" * 64
+    hello = os.path.getsize(os.path.join(netserver.FILES, "hello.txt"))
+    for name, where, room, count, right in (
+            ("moved", url("http", "302?"), big, 300, (DONE, 200, 65536, 1)),
+            ("whole-address", url("https", "301?"), big, 300, (DONE, 200, 65536, 1)),
+            ("beside", url("http", "rel?"), 4096, 300, (DONE, 200, len(target), 1)),
+            ("to-https", url("http", "tohttps?"), big, 300, (DONE, 200, 65536, 1)),
+            ("release", url("https", "o/r/releases/latest/download/"), 4096, 300,
+             (DONE, 200, hello, 2)),
+            ("query", url("https", "to-query-"), 4096, 300, (DONE, 200, hello, 1)),
+            ("same-kind", url("https", "to-same-"), 4096, 300, (DONE, 200, hello, 1)),
+            ("kept", url("https", "kept-"), 4096, 300, (DONE, 200, hello, 0)),
+            ("kept-moved", url("http", "to-kept-"), 4096, 300, (DONE, 200, hello, 1)),
+            ("empty", url("http", "empty-"), 4096, 300, (DONE, 200, 0, 0)),
+            ("just-fits", url("https", "file.bin?"), 65536, 300, (DONE, 200, 65536, 0)),
+            ("no-length", url("http", "open-"), 4096, 300, (DONE, 200, hello, 0)),
+            ("no-length-big", url("https", "open-"), hello - 1, 300, (TOO_BIG, 200, 0, 0))):
+        v = network(tmp, "net-" + name, LOCAL_NET, PAL, NET_TEXT, where, room, count)[0]["variables"]
+        assert fetched(v) == right, (name, v)
+    for name, where, room, count, says, right in (
+            ("404", url("http", "fail-404-"), 4096, 300, "The server says no: 404", (REFUSED, 404, 0, 0)),
+            ("500", url("https", "fail-500-"), 4096, 300, "The server says no: 500", (REFUSED, 500, 0, 0)),
+            ("big", url("https", "file.bin?"), 65535, 300, "Too big", (TOO_BIG, 200, 0, 0)),
+            ("cut", url("http", "fail-truncated-"), big, 300, "It ended half way", (CUT, 200, 10000, 0)),
+            ("cut-https", url("https", "fail-truncated-"), big, 300, "It ended half way",
+             (CUT, 200, 10000, 0)),
+            ("cut-small", url("http", "small-"), 4096, 300, "It ended half way", (CUT, 200, 100, 0)),
+            ("cut-small-https", url("https", "small-"), 4096, 300, "It ended half way",
+             (CUT, 200, 100, 0)),
+            ("loop", url("https", "fail-loop-"), 4096, 300, "It failed", (FAILED, 302, 0, 5)),
+            ("chunked", url("http", "chunked-"), 4096, 300, "It failed", (FAILED, 200, 0, 0)),
+            ("stalled", url("http", "fail-stall-"), big, 940, "It ended half way", (CUT, 200, 1000, 0)),
+            ("silent", url("https", "silent-"), 4096, 940, "No answer", (NO_ANSWER, 0, 0, 0)),
+            ("nobody", "http://10.0.2.2:9/", 4096, 300, "No answer", (NO_ANSWER, 0, 0, 0)),
+            ("not-https", url("http").replace("http", "https"), 4096, 300, "No answer",
+             (NO_ANSWER, 0, 0, 0)),
+            ("no-host", "http://nobody.invalid/", 4096, 700, "Nobody has that name", (NO_HOST, 0, 0, 0)),
+            ("not-http", "ftp://10.0.2.2/", 4096, 300, "Not an address", (BAD_URL, 0, 0, 0)),
+            ("not-one", "", 4096, 300, "Not an address", (BAD_URL, 0, 0, 0)),
+            ("going", url("https", "late-1-"), 4096, 130, "On its way", (GOING, 0, 0, 0))):
+        assert fetched(net_texted(tmp, "net-" + name, PAL, where, says, room=room, count=count)) \
+            == right, name
+    # Every encrypted connection says which host it wants.
+    assert netserver.names and set(netserver.names) == {"10.0.2.2"}, netserver.names
+
+
+def check_net_picture(standard):
+    """The picture, pixel by pixel; and its bar: half of it there, and in red with none."""
+    def check(tmp):
+        tv = standard[0].upper()
+        planet = picture.convert(picture.scaled(os.path.join(netserver.FILES, "planet.png"), 96), tv)
+        size = os.path.getsize(os.path.join(netserver.FILES, "planet-pal.bin"))
+
+        def bar(columns, colour):
+            rows = [bytes(16)] * 96
+            for row in range(44, 52):
+                lit = 128 if row in (44, 51) else columns
+                rows[row] = ((1 << lit) - 1 << 128 - lit).to_bytes(16, "big")
+            return rows, [bytes([colour] * 4)] * 96, 0
+
+        for name, where, right, (pixels, colours, ground) in (
+                ("https", netserver.url("https"), (DONE, 200, size, 0), planet),
+                ("half", netserver.url("http", "half-"), (GOING, 200, size // 2, 0),
+                 bar(size // 2 * 128 // size, 0x0E)),
+                ("404", netserver.url("http", "fail-404-"), (REFUSED, 404, 0, 0),
+                 bar(0, {"PAL": 0x66, "NTSC": 0x46}[tv])),
+                ("other", netserver.url("http", "hello.txt?"),
+                 (DONE, 200, os.path.getsize(os.path.join(netserver.FILES, "hello.txt")), 0),
+                 bar(128, {"PAL": 0x66, "NTSC": 0x46}[tv]))):
+            j, shot = network(tmp, "net-picture-%s-%s" % (name, tv), LOCAL_NET, standard, NET_PICTURE, where)
+            assert fetched(j["variables"]) == right, (name, j["variables"])
+            bad = bitmap_check.wrong(shot, tv, bitmap_check.lines_of(pixels, colours, tv, 0, False), ground)
+            assert bad == 0, "not the picture, %s: %d pixels" % (name, bad)
+    return check
+
+
+def check_blocking_fetch(standard):
+    return must_fail(lambda tmp: network(tmp, "blocking-fetch-" + standard[0], BLOCKING_FETCH, standard,
+                                         NET_TEXT, netserver.url("http", "late-1-")),
+                     r"^the main loop was away for \d\d frames$")
+
+
 def sampled(tmp, name, what, standard):
     """The samples' drum pad, reached by the hand-over: the level of every line, the
     other channel's sound, and the picture."""
@@ -1705,6 +1857,21 @@ CHECKS = common.CHECKS + [
          lambda s: check_one_up("radio", TO_RADIO, s, "console")),
         ("back to Booster, ", lambda s: check_back_from("radio", TO_RADIO, s)))
 ] + [
+    ("the network: every way to answer, PAL", check_net_ways)
+] + [
+    ("the network: " + what + standard[0].upper(), check(standard))
+    for standard in (PAL, NTSC)
+    for what, check in (
+        ("a text, http and https, ", check_net_text),
+        ("a picture, and its bar, ", check_net_picture),
+        ("the build that waits for the file, ", check_blocking_fetch),
+        ("SELECT in the text, to the menu, ", lambda s: check_one_up("net-text", TO_NET_TEXT, s)),
+        ("SELECT in the picture, to the menu, ",
+         lambda s: check_one_up("net-picture", TO_NET_PICTURE, s)),
+        ("the console's SELECT, to the menu, ",
+         lambda s: check_one_up("net-text", TO_NET_TEXT, s, "console")),
+        ("back to Booster, ", lambda s: check_back_from("net-text", TO_NET_TEXT, s)))
+] + [
     ("the time budget: " + what + standard[0].upper(), check(standard))
     for standard in (PAL, NTSC)
     for what, check in (
@@ -1835,6 +2002,8 @@ FAULTS = [
     ("rp/src/budgetdemo.c", "emu/unbounded_balls.c", UNBOUNDED),
     ("rp/src/carddemo.c", "emu/forgotten_card.c", FORGOTTEN_CARD),
     ("rp/src/wifi.c", "emu/blocking_wifi.c", BLOCKING_WIFI),
+    ("rp/src/netdemo.c", "emu/local_net.c", LOCAL_NET),
+    ("rp/src/netdemo.c", "emu/blocking_fetch.c", BLOCKING_FETCH),
 ]
 
 if __name__ == "__main__":

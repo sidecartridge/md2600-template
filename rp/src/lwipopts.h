@@ -1,7 +1,9 @@
 // From vcs-rom-emulator (github.com/sidecartridge/vcs-rom-emulator)
 // rp/src/lwipopts.h at commit a420931. Added, at the end: lwIP's pools in RAM
 // that crt0 does not clear, as nothing large may be cleared before the app
-// serves. Its own origin:
+// serves. Changed for https, to what rp2350-booster-bootloader's
+// booster/src/lwipopts.h has at commit 4746234: TCP_WND, PBUF_POOL_SIZE,
+// MEM_SIZE and the ALTCP options. Its own origin:
 //
 // From md-devops rp/src/lwipopts.h (24c80aa), unchanged.
 #ifndef _LWIPOPTS_H
@@ -36,7 +38,7 @@
 #endif
 
 #define MEM_ALIGNMENT 4
-#define MEM_SIZE 4096
+#define MEM_SIZE 16384
 
 #define MEM_SANITY_CHECK 0
 #define MEM_OVERFLOW_CHECK 0
@@ -57,11 +59,10 @@
 // is 8 per connection, so 16 is what two senders can queue; left as is.
 #define MEMP_NUM_TCP_SEG 16
 #define MEMP_NUM_ARP_QUEUE 2
-// Peaked at 2 of 12 even during 4 MB transfers: in poll mode a received pbuf
-// is handled and freed before the driver allocates the next one, so the pool
-// is only really used for out-of-order segments. Kept at 12 anyway -- this is
-// the receive path, and a pool that runs dry drops packets off the air.
-#define PBUF_POOL_SIZE 12
+// lwIP's sanity check sets the floor: TCP_WND (20*MSS = 29,200) must fit in
+// PBUF_POOL_SIZE * (PBUF_POOL_BUFSIZE - headers), so 21 is the minimum. An
+// encrypted record waits here until its 16 KB are whole.
+#define PBUF_POOL_SIZE 24
 #define LWIP_ARP 1
 #define LWIP_ETHERNET 1
 #define LWIP_ICMP 1
@@ -76,9 +77,12 @@
 // on a new one with the same port pair -- needs a reused ephemeral port within
 // the window, which a LAN client does not do.
 #define TCP_MSL 10000UL
-// Peak lwIP heap use (PBUF_RAM, from libc malloc here) was 12,920 bytes across
-// the same scenarios; the 4 x MSS window costs nothing extra in .bss.
-#define TCP_WND (4 * TCP_MSS)
+// TLS peers send records up to 16KB, and altcp_tls only acks a record's bytes
+// once the whole record has arrived, so the receive window must exceed a full
+// record plus lwIP's window-update thresholds. With 12*MSS the sender stalls a
+// few hundred bytes short of completing a 16KB record and the transfer dies in
+// zero-window probes; 20*MSS leaves ~12KB of margin.
+#define TCP_WND (20 * TCP_MSS)
 #define TCP_SND_BUF (4 * TCP_MSS)
 #define TCP_SND_QUEUELEN ((2 * (TCP_SND_BUF) + (TCP_MSS - 1)) / (TCP_MSS))
 #define LWIP_NETIF_STATUS_CALLBACK 1
@@ -173,11 +177,13 @@
 // reliably.
 #define MEMP_NUM_SYS_TIMEOUT 32
 
-// Only plain HTTP client: keep ALTCP/TLS disabled to save memory.
-#define LWIP_ALTCP 0
-#define MEMP_NUM_ALTCP_PCB 0
-#define LWIP_ALTCP_TLS 0
-#define LWIP_ALTCP_TLS_MBEDTLS 0
+// The encryption, and nobody's certificate checked: there is no list of
+// authorities here, and no date.
+#define LWIP_ALTCP 1
+#define MEMP_NUM_ALTCP_PCB 10
+#define LWIP_ALTCP_TLS 1
+#define LWIP_ALTCP_TLS_MBEDTLS 1
+#define ALTCP_MBEDTLS_AUTHMODE MBEDTLS_SSL_VERIFY_NONE
 
 // Note bug in lwip with LWIP_ALTCP and LWIP_DEBUG
 // https://savannah.nongnu.org/bugs/index.php?62159

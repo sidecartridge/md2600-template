@@ -15,7 +15,7 @@ rp-<type>-<build id>.elf), and Booster is known at its own flash origin, so
 `program` writes the app and Booster in one run and `build-id` finds either;
 `build-id` with no ELF passes when one of the two matches. Added from
 rp2350-booster-bootloader (github.com/sidecartridge/rp2350-booster-bootloader)
-tools/dev/swd.py at commit 417a118: `bootsel`. The vcsrom* symbols and
+tools/dev/swd.py at commit 417a118: `bootsel`. Added here: `stack`. The vcsrom* symbols and
 gdb/vcsrom.gdb are kept: this firmware keeps those names. `state`, `bench`,
 `trigger`, `handover` and `margin` read the bus engine's symbols, so they work
 once the firmware serves a ROM.
@@ -33,6 +33,7 @@ Usage:
     python3 tools/dev/swd.py board
     python3 tools/dev/swd.py crash [--elf ELF]
     python3 tools/dev/swd.py heap [--elf ELF] [--watch SECONDS] [--csv FILE]
+    python3 tools/dev/swd.py stack [--elf ELF] [--mark]
     python3 tools/dev/swd.py postmortem [--elf ELF] [--leave-halted]
     python3 tools/dev/swd.py pio
     python3 tools/dev/swd.py clock
@@ -56,7 +57,9 @@ reads one 32-bit word, at an address or at a symbol of the running build.
 which build runs, and its build ID. `crash` explains the last reset: the
 power manager's reset causes, the watchdog's reason and its scratch
 registers (scratch 4-7 the SDK's reboot vector), resolving code addresses to
-source lines. `heap` reads newlib's malloc state. `postmortem` halts the RP,
+source lines. `heap` reads newlib's malloc state. `stack --mark`
+writes a mark in the lowest three quarters of core 0's stack, which the main loop
+does not reach by itself (never while the app fetches a file), and `stack` says later how deep it was used. `postmortem` halts the RP,
 prints both cores' backtraces, registers and the firmware's state variables
 through GDB, then resumes it. Halting stops the cores, not the cartridge
 bus: PIO and DMA keep serving the ROM. `pio` lists the running state
@@ -660,6 +663,36 @@ def cmd_heap(args: argparse.Namespace) -> int:
     finally:
         if csv:
             csv.close()
+
+
+STACK_MARK = 0x5AFE5AFE
+
+
+def stack_used(marked: bytes, size: int) -> int | None:
+    """The deepest use of a stack of `size` bytes whose lowest part was marked, by
+    its first word that is no mark any more; None when none is."""
+    for i, (word,) in enumerate(struct.iter_unpack("<I", marked)):
+        if word != STACK_MARK:
+            return size - 4 * i
+    return None
+
+
+def cmd_stack(args: argparse.Namespace) -> int:
+    """How deep core 0's stack went since `--mark`. No halt with --elf."""
+    elf = running_elf(args.elf)
+    sym = elf_symbols(elf, "__StackBottom", "__StackTop")
+    bottom, size = sym["__StackBottom"][0], sym["__StackTop"][0] - sym["__StackBottom"][0]
+    part = size * 3 // 4
+    if args.mark:
+        openocd(f"mww 0x{bottom:08x} 0x{STACK_MARK:08x} {part // 4}")
+    marked = read_memory(bottom, part)
+    used = stack_used(marked, size)
+    if used == size:
+        print(f"core 0's stack: full, {size} bytes, or never marked (--mark)")
+        return 1
+    print(f"core 0's stack: {'under ' if used is None else ''}{used or size - part} "
+          f"of {size} bytes used since the mark")
+    return 0
 
 
 def gdb_command() -> str:
@@ -2122,6 +2155,12 @@ def build_parser() -> argparse.ArgumentParser:
     hp.add_argument("--watch", type=float, metavar="SECONDS")
     hp.add_argument("--csv", metavar="FILE")
     hp.set_defaults(func=cmd_heap)
+
+    sk = sub.add_parser("stack", help="how deep core 0's stack went")
+    sk.add_argument("--elf")
+    sk.add_argument("--mark", action="store_true",
+                    help="start again: mark what is free, no halt")
+    sk.set_defaults(func=cmd_stack)
 
     pm = sub.add_parser("postmortem", help="halt, dump backtraces, resume")
     pm.add_argument("--elf")

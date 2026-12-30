@@ -39,6 +39,7 @@ RP2350B, launched by Booster. These pages say how to set up, build, flash and ch
 - [The RP2350](rp2350.md): where your work goes, how much fits in a frame, and what the app holds of the chip; its demo.
 - [The microSD card](microsd.md): files, where their calls may run and what the TV does meanwhile; its demo.
 - [The radio](radio.md): the network that Booster was set up with, joined while the app goes on; its demo.
+- [From the network to the TV](network.md): a file from a web server, over http or https, and what https is here; its two demos.
 - [Sound effects](sound.md): a table for each, how long it lasts on any standard, and which one is heard when two
   want to be; their demo.
 - [Samples](samples.md): recorded sounds over the framebuffer, a value on every line of the TV; a WAV of your own; their

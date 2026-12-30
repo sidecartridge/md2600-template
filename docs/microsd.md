@@ -48,7 +48,7 @@ if (f_open(&file, "/LEVEL.DAT", FA_READ) == FR_OK) {
   keeps the last picture, and frames are lost: load between two screens, never in a game.
 - **Never on core 1, in the page work or in an interrupt**: those have a deadline.
 - **Not before the app serves.** The 6507 does not wait for a card.
-- **`FATFS`, `FIL`, `DIR` and `FILINFO` are `static`**, and so are your buffers: the driver and FatFs need about 2 KB of core 0's 4 KB of
+- **`FATFS`, `FIL`, `DIR` and `FILINFO` are `static`**, and so are your buffers: the driver and FatFs need about 2 KB of core 0's
   stack for themselves.
 - **The board may lose its power in a write.** Close the file as soon as it is written. For something precious write another file, close
   it, and then `f_rename()` it.
@@ -73,8 +73,8 @@ board's does not open it again: the host test shows that. A script pulls the car
 - **The image**, release builds on 2026-12-29, with the demo, against the same app before it: `.text` 41,628 to 81,808 bytes,
   `.rodata` 421,792 to 457,940, `.data` 11,048 to 13,512, `.bss` 13,392 to 17,800. An app that never calls the card has under 0.7 KB of it.
 - **The chip**: spi1 and its four pins, two DMA channels, from the first call on.
-- **Core 0's stack**: about 2 KB at the deepest, by the compiler's own figures (`stackdepth.py`) and the calls that it does not follow. Both
-  cores' stacks are 4 KB for it, their whole scratch RAM.
+- **Core 0's stack**: about 2 KB at the deepest, by the compiler's own figures (`stackdepth.py`) and the calls that it does not follow. It is
+  [16 KB](rp2350.md#what-the-app-holds-of-the-chip).
 - **Time**, measured with the same driver in
   [vcs-rom-emulator](https://github.com/sidecartridge/vcs-rom-emulator/blob/ac5a887/docs/peripherals.md#the-microsd): some 1.2 MB a second at the
   12 MHz it uses, and up to 167 ms for each try with no card in. In this app it is measured before the release.

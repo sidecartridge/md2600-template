@@ -40,6 +40,7 @@ changed or "unchanged".
 | `clip.py`, `sample_check.py` | this repository, after vcs-rom-emulator's converter and its samples' check | `40a5401` | WAVs of every kind with no Mac's tool, a header; the cycles between two samples |
 | `../uf2_check.py` | written here, from rp2350-booster-bootloader's account of its copy into the app slot | | |
 | `../../build.sh`, `../../desc/app.json` | md-framebuffer-template | `35c7ef0` | the shape: its arguments, `dist/`, the MD5, the descriptor's placeholders |
+| `testserver.py` | rp2350-booster-bootloader `tools/dev/` | `4746234` | unchanged; `tests/emu/netserver.py` adds more ways to answer |
 | `make deploy` (`../../Makefile`) | rp2350-booster-bootloader `docs/DEPLOY-API.md` | `8918a56` | the DEV APP's build in `dist/` |
 | `../../tests/host/` (`Makefile`, `test.h`) | rp2350-booster-bootloader `tests/host/` | `417a118` | the firmware is `rp/src`; the Python tests' rule from md-console |
 | `../../target/atari2600/` (`Makefile`, `firmware.py`, `src/handrom.asm`, `src/handover.inc`) | vcs-rom-emulator `target/atari2600/` | `e8574f6` | the Makefile holds the hand-over test ROM and the demos', which are written here |
@@ -152,6 +153,7 @@ python3 tools/dev/swd.py clock                  # clk_sys, core voltage, flash i
 python3 tools/dev/swd.py pio                    # the running state machines
 python3 tools/dev/swd.py crash                  # why the RP last reset
 python3 tools/dev/swd.py heap                   # newlib's heap
+python3 tools/dev/swd.py stack --mark           # mark core 0's stack; later, with no --mark, how deep it went
 python3 tools/dev/swd.py postmortem             # halt, backtraces and state, resume
 python3 tools/dev/swd.py reset                  # watchdog-style reset
 python3 tools/dev/swd.py bootsel                # reset into BOOTSEL, for picotool
@@ -186,8 +188,8 @@ names the running build.
 | Command | Halts |
 | --- | --- |
 | `word SYMBOL --elf ELF` for a symbol in SRAM; `word ADDRESS` in SRAM or a register; `read` of SRAM | nothing |
-| `state`, `crash`, `heap` with `--elf ELF`; `running ELF`, `pio`, `clock`, `resume`; `console.py` | nothing |
-| `word SYMBOL` without `--elf`; `state`, `crash`, `heap` without `--elf`; `board`; `build-id` | core 0, once for each cached ELF tried |
+| `state`, `crash`, `heap`, `stack` with `--elf ELF`; `running ELF`, `pio`, `clock`, `resume`; `console.py` | nothing |
+| `word SYMBOL` without `--elf`; `state`, `crash`, `heap`, `stack` without `--elf`; `board`; `build-id` | core 0, once for each cached ELF tried |
 | `word` or `read` of a flash address (`release_build_id` included) | core 0, for the read |
 | `verify` | core 0, for the whole comparison |
 | `postmortem`, `gdb` | core 0 to find the ELF (unless `--elf`), then both cores while they read or GDB holds them |

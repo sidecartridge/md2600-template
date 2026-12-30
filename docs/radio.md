@@ -20,7 +20,7 @@ In [the menu](menu.md) it is "The radio", demo 20.
 wifi_start();                          // once: the radio takes a second to start
 
 if (wifi_poll() == WIFI_JOINED) {      // on every turn from then on
-  // lwIP is yours
+  // lwIP is yours; for a file there is docs/network.md
 }
 ```
 

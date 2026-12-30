@@ -21,9 +21,9 @@
 #include "include/budgetdemo.h"
 #include "include/capture_firmware.h"
 #include "include/capture_ntsc_firmware.h"
+#include "include/carddemo.h"
 #include "include/command_firmware.h"
 #include "include/command_ntsc_firmware.h"
-#include "include/carddemo.h"
 #include "include/commanddemo.h"
 #include "include/digitsdemo.h"
 #include "include/effectdemo.h"
@@ -40,6 +40,7 @@
 #include "include/inputtest.h"
 #include "include/ledsdemo.h"
 #include "include/menu.h"
+#include "include/netdemo.h"
 #include "include/radiodemo.h"
 #include "include/sampledemo.h"
 #include "include/settingsdemo.h"
@@ -217,5 +218,17 @@ const Demo demos[] = {
      .sends = true,
      .start = radiodemo_start,
      .poll = radiodemo_poll},
+    // docs/network.md: the text's ROM, and the bitmap's
+    {.name = "A text from the network",
+     .rom = {[TV_PAL] = text_rom, [TV_NTSC] = text_ntsc_rom},
+     .banks = BANKS_F4_COUNT,
+     .sends = true,
+     .start = nettext_start,
+     .poll = nettext_poll},
+    {.name = "A picture from the network",
+     .rom = {[TV_PAL] = bitmap_rom, [TV_NTSC] = bitmap_ntsc_rom},
+     .banks = 1,
+     .start = netpicture_start,
+     .poll = netpicture_poll},
 };
 const uint32_t demosCount = sizeof(demos) / sizeof(demos[0]);

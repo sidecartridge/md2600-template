@@ -1,3 +1,4 @@
+emu/blocking_fetch.c
 emu/blocking_wifi.c
 emu/counts_twice.c
 emu/crossing_index.c
@@ -9,6 +10,7 @@ emu/late_bitmap.c
 emu/late_copy.c
 emu/late_page.c
 emu/late_piece.c
+emu/local_net.c
 emu/mirrored_digits.c
 emu/no_go_word.c
 emu/no_priority.c
@@ -27,6 +29,10 @@ emu/waiting_led.c
 emu/written_hotspot.c
 emu/wrong_entry.c
 emu/wrong_sector.c
+examples/network/hello.txt
+examples/network/planet-ntsc.bin
+examples/network/planet-pal.bin
+examples/network/planet.png
 rp/src/balls.c
 rp/src/banksdemo.c
 rp/src/bitmapdemo.c
@@ -63,6 +69,7 @@ rp/src/include/landscape.h
 rp/src/include/ledsdemo.h
 rp/src/include/menu.h
 rp/src/include/music.h
+rp/src/include/netdemo.h
 rp/src/include/radiodemo.h
 rp/src/include/sampledemo.h
 rp/src/include/settingsdemo.h
@@ -76,6 +83,7 @@ rp/src/inputdemo.c
 rp/src/inputtest.c
 rp/src/ledsdemo.c
 rp/src/menu.c
+rp/src/netdemo.c
 rp/src/radiodemo.c
 rp/src/sampledemo.c
 rp/src/settingsdemo.c
@@ -94,6 +102,7 @@ target/atari2600/src/inputrom.asm
 tests/emu/balls.py
 tests/emu/digits.py
 tests/emu/effects.py
+tests/emu/netserver.py
 tests/emu/samples.py
 tests/emu/snake.py
 tests/host/test_balls.c
