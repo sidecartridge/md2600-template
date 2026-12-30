@@ -144,6 +144,7 @@ working.** Change it to say what your game must do now, and the picture in `test
 | Files: levels, pictures, what the player brings | [The microSD card](microsd.md) |
 | A file from the network: news, levels, scores | [From the network to the TV](network.md) |
 | Another player, a server of your own | [The radio](radio.md), and lwIP |
+| Hardware of your own: a switch, a LED, a paddle | [The expansion pins](pmod.md) |
 | A coin, a shot, a crash | [The sound effects](sound.md), with the framebuffer |
 | A drum, a voice, any recorded sound | [The samples](samples.md), with the framebuffer |
 | Words, a list, a table of scores | [Text](text.md), as another entry of the table |

@@ -41,6 +41,7 @@
 #include "include/ledsdemo.h"
 #include "include/menu.h"
 #include "include/netdemo.h"
+#include "include/pmoddemo.h"
 #include "include/radiodemo.h"
 #include "include/sampledemo.h"
 #include "include/settingsdemo.h"
@@ -230,5 +231,12 @@ const Demo demos[] = {
      .banks = 1,
      .start = netpicture_start,
      .poll = netpicture_poll},
+    // docs/pmod.md: the text's ROM
+    {.name = "The expansion pins",
+     .rom = {[TV_PAL] = text_rom, [TV_NTSC] = text_ntsc_rom},
+     .banks = BANKS_F4_COUNT,
+     .sends = true,
+     .start = pmoddemo_start,
+     .poll = pmoddemo_poll},
 };
 const uint32_t demosCount = sizeof(demos) / sizeof(demos[0]);

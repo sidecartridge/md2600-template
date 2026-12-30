@@ -131,6 +131,8 @@ add_executable(${PROJECT_NAME}
         httphdr.c
         mbedtls_ms_time.c
         netdemo.c
+        pmod.c
+        pmoddemo.c
 )
 # The hand-over (handover.h): the bench's pulses for it (benchtest.c) are a
 # PWM slice's; the change of image is a reboot through the watchdog.
@@ -225,6 +227,7 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
         hardware_pio
         hardware_dma
         hardware_pwm
+        hardware_adc
 )
 
 pico_add_extra_outputs(${PROJECT_NAME})

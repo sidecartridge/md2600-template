@@ -33,6 +33,8 @@ The page is `docs/your-game.md`; read it whole before the first line of code.
 - [ ] A file from the network: `fetch.h` (`docs/network.md`), after `wifi_poll()` says joined, from `.poll` under a screen that core 1 keeps,
       never in a game: an https connection may take the processor for a second. Every end that is not `FETCH_DONE` told to the player. https here
       encrypts and does not check who answers: no secrets sent, nothing of the file trusted before its lengths are checked.
+- [ ] Hardware on the board's PMOD connector: `pmod.h` (`docs/pmod.md`), a pin by its number there, 1 to 8, from `.poll` or `.frame`, never in
+      the start. Before `pmod_output()` ask what is connected: nothing else may drive that pin, and 3.3 V is the most on any.
 - [ ] A score or a clock: `digits_draw()` in every frame (`digits.h`, `docs/digits.md`), on rows of its own: they take
       its colour.
 - [ ] A best score or a choice that stays: `appsettings.h` (`docs/settings.md`), started in the entry's `start` and saved

@@ -28,7 +28,7 @@ when there are more than eight lines, fire starts. The last line of the list goe
 | In the menu | Booster |
 
 The console's works where the program sends [the inputs](input-windows.md): the menu, the input windows,
-the text, the framebuffer, the command channel, Snake, the sound effects, the samples, the input test, the digits, the settings, the LEDs, the time budget, the microSD card, the radio and the text from the network. The others leave with [the board's](buttons.md).
+the text, the framebuffer, the command channel, Snake, the sound effects, the samples, the input test, the digits, the settings, the LEDs, the time budget, the microSD card, the radio, the text from the network and the expansion pins. The others leave with [the board's](buttons.md).
 
 With no board, from the repository's root, the third demo chosen with the joystick:
 
