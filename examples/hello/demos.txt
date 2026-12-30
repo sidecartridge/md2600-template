@@ -1,3 +1,4 @@
+emu/blocking_wifi.c
 emu/counts_twice.c
 emu/crossing_index.c
 emu/effect_in_frames.c
@@ -62,6 +63,7 @@ rp/src/include/landscape.h
 rp/src/include/ledsdemo.h
 rp/src/include/menu.h
 rp/src/include/music.h
+rp/src/include/radiodemo.h
 rp/src/include/sampledemo.h
 rp/src/include/settingsdemo.h
 rp/src/include/snake.h
@@ -74,6 +76,7 @@ rp/src/inputdemo.c
 rp/src/inputtest.c
 rp/src/ledsdemo.c
 rp/src/menu.c
+rp/src/radiodemo.c
 rp/src/sampledemo.c
 rp/src/settingsdemo.c
 rp/src/snake.c

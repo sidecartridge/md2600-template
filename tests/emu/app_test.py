@@ -5,7 +5,7 @@ standard's ROM, hands the console over and refuses to start as it should.
     make emu-check
 
 builds mdfw.ini's .mdfw and runs it in emuMD2600's Stella with no window, for
-PAL and NTSC, then twenty-nine builds with one fault each, which must fail:
+PAL and NTSC, then thirty builds with one fault each, which must fail:
 emu/always_pal.c the NTSC check, emu/blocking_loop.c the frames' one,
 emu/stray_byte.c the capture's, emu/crossing_index.c the inputs', emu/held_is_pressed.c the input test's,
 emu/bare_reboot.c SELECT's, emu/written_hotspot.c and emu/slow_page_work.c the
@@ -17,7 +17,7 @@ samples', emu/wrong_entry.c the
 menu's, emu/late_copy.c the framebuffer's, emu/counts_twice.c the command channel's, emu/mirrored_digits.c the digits', emu/no_go_word.c SELECT's too,
 emu/wrong_sector.c and emu/saves_every_change.c the settings', emu/waiting_led.c the LEDs',
 emu/unbounded_balls.c the time budget's,
-emu/forgotten_card.c the microSD card's, emu/pal_speed.c and
+emu/forgotten_card.c the microSD card's, emu/blocking_wifi.c the radio's, emu/pal_speed.c and
 emu/hidden_score.c Snake's. Two more,
 emu/slow_start.c and emu/timed_balls.c, must pass. Exit 0 when every check passes. A pass says nothing
 about timing, nor about the bus engine, which is emuMD2600's model
@@ -78,14 +78,15 @@ WAITING_LED = os.path.join(OUT, "waiting-led.mdfw")
 TIMED = os.path.join(OUT, "timed-balls.mdfw")
 UNBOUNDED = os.path.join(OUT, "unbounded-balls.mdfw")
 FORGOTTEN_CARD = os.path.join(OUT, "forgotten-card.mdfw")
+BLOCKING_WIFI = os.path.join(OUT, "blocking-wifi.mdfw")
 # The menu's list (demos.c, menu.c), and its colours, as the text's below.
 DEMOS = ["The hand-over", "The capture", "The input windows", "Bank switching", "Text",
          "The framebuffer", "The command channel", "Snake", "Text on one page",
          "Streamed text", "The bitmap", "Sound effects", "Samples", "Input test",
          "Digits", "Settings", "The LEDs", "The time budget",
-         "The microSD card"]
+         "The microSD card", "The radio"]
 MENU, HAND, CAPTURE, INPUT, BANKED, TEXT, FRAMEBUFFER, COMMANDS, SNAKE, PAGED, STREAMED, \
-    BITMAP, EFFECTS, SAMPLES, INPUT_TEST, DIGITS, SETTINGS, LEDS, BUDGET, CARD = range(20)
+    BITMAP, EFFECTS, SAMPLES, INPUT_TEST, DIGITS, SETTINGS, LEDS, BUDGET, CARD, RADIO = range(21)
 MENU_ROWS = 8  # of a page
 MENU_COLOURS = {"pal": bytes.fromhex("2c0e 0e0e 0e9c d0"),
                 "ntsc": bytes.fromhex("1c0e 0e0e 0eac 80")}
@@ -164,6 +165,7 @@ TO_SETTINGS = "60 set vcsromNextChoice 16\n60 set vcsromHandoverAsk 1\n"
 TO_LEDS = "60 set vcsromNextChoice 17\n60 set vcsromHandoverAsk 1\n"
 TO_BUDGET = "60 set vcsromNextChoice 18\n60 set vcsromHandoverAsk 1\n"
 TO_CARD = "60 set vcsromNextChoice 19\n60 set vcsromHandoverAsk 1\n"
+TO_RADIO = "60 set vcsromNextChoice 20\n60 set vcsromHandoverAsk 1\n"
 TO_DIGITS = "60 set vcsromNextChoice 15\n60 set vcsromHandoverAsk 1\n"
 TO_INPUT_TEST = "60 set vcsromNextChoice 14\n60 set vcsromHandoverAsk 1\n"
 TO_SAMPLES = "60 set vcsromNextChoice 13\n60 set vcsromHandoverAsk 1\n"
@@ -1292,6 +1294,68 @@ def check_forgotten_card(standard):
                                         standard), "^not the card's screen: pulled$")
 
 
+NETWORK = "Café, a name of thirty-two byte"  # as long as one may be
+SECRET = "never on the screen"
+
+
+def radioed(tmp, name, what, standard, says, *options, count=200, joins=1, radio=True,
+            network=NETWORK, settings=(), address="10.0.2.15"):
+    """The radio's demo with one network, and what it `says` of it: the screen from the
+    run's own figures, the state and the address from here."""
+    tv = standard[0]
+    shades = {"pal": b"\x2C\x0E\x0E\x0E\x9C\x2C", "ntsc": b"\x1C\x0E\x0E\x0E\xAC\x1C"}[tv]
+    image = flash(os.path.join(tmp, name + ".flash"), [
+        ("BOOT_FEATURE", UUID), ("TV_STANDARD", tv.upper()), ("WIFI_SSID", network),
+        ("WIFI_PASSWORD", SECRET), ("WIFI_AUTH", "5")] + list(settings), booster=True, radio=radio)
+    j, shot, said = run(tmp, name, what, tv, image, *options, script=TO_RADIO, count=count)
+    v = j["variables"]
+    assert (v["vcsromChoice"], v["vcsromTvStandard"]) == (RADIO, standard[1]), v
+    away = (j["ram"][2] | j["ram"][3] << 8) - v["vcsromFrameMarks"]
+    assert away == 0, "the main loop was away for %d frames" % away
+    frames(j, standard, least=count - 100)
+    assert SECRET not in said, "the password in the log"
+    assert v["vcsromWifi.joins"] == joins, v
+    seconds = v["vcsromFrameMarks"] // (50 if tv == "pal" else 60)
+    assert v["radio.second"] == seconds >= (count - 100) // 60, v
+    joined = says == "Joined"
+    lines = ["THE NETWORK SET UP IN BOOSTER", "", "".join(chr(b) if 32 <= b < 127 else "?" for b in network.encode()), says,
+             "Address: " + address if joined else "", "Signal: -61 dBm" if joined else "",
+             "Joined in %d ms" % v["vcsromWifi.joinMs"] if joined else "",
+             "Joins tried: %d" % joins, "The app goes on: %d s" % seconds, "", "",
+             "SELECT: one level up"]
+    assert png(shot) == written(tmp, name + "-rom", tv, standard, 32, lines,
+                                shades + bytes([TEXT_COLOURS[tv][-1]]), drawn_last(j))[1], \
+        "not the radio's screen: %s" % says
+    return v
+
+
+def check_radio(standard):
+    def check(tmp):
+        name = "radio-" + standard[0]
+        v = radioed(tmp, name, APP, standard, "Joined", "wifi_rssi=-61", "wifi_join_ms=400")
+        assert 400 <= v["vcsromWifi.joinMs"] < 2000, v
+        radioed(tmp, name + "-fixed", APP, standard, "Joined", "wifi_rssi=-61", settings=[
+            ("WIFI_DHCP", "false"), ("WIFI_IP", "10.0.2.77"), ("WIFI_NETMASK", "255.255.255.0"),
+            ("WIFI_GATEWAY", "10.0.2.2")], address="10.0.2.77")
+        radioed(tmp, name + "-joining", APP, standard, "Joining", "wifi_join_ms=20000")
+        radioed(tmp, name + "-none", APP, standard, "No network: set it up in Booster", network="",
+                joins=0)
+        radioed(tmp, name + "-firmware", APP, standard, "No firmware: install Booster",
+                radio=False, joins=0)
+        radioed(tmp, name + "-nonet", APP, standard, "Not found: trying again", "wifi=nonet")
+        radioed(tmp, name + "-fail", APP, standard, "It failed: trying again", "wifi=fail")
+        # Ten seconds after the join that failed, another one.
+        radioed(tmp, name + "-again", APP, standard, "Wrong password: trying again",
+                "wifi=badauth", count=780, joins=2)
+    return check
+
+
+def check_blocking_radio(standard):
+    return must_fail(lambda tmp: radioed(tmp, "blocking-wifi-" + standard[0], BLOCKING_WIFI,
+                                         standard, "Joined", "wifi_rssi=-61", "wifi_join_ms=1500"),
+                     r"^the main loop was away for \d\d frames$")
+
+
 def sampled(tmp, name, what, standard):
     """The samples' drum pad, reached by the hand-over: the level of every line, the
     other channel's sound, and the picture."""
@@ -1631,6 +1695,16 @@ CHECKS = common.CHECKS + [
          lambda s: check_one_up("card", TO_CARD, s, "console")),
         ("back to Booster, ", lambda s: check_back_from("card", TO_CARD, s)))
 ] + [
+    ("the radio: " + what + standard[0].upper(), check(standard))
+    for standard in (PAL, NTSC)
+    for what, check in (
+        ("its join, and what may stop it, ", check_radio),
+        ("the build that waits for the join, ", check_blocking_radio),
+        ("SELECT, to the menu, ", lambda s: check_one_up("radio", TO_RADIO, s)),
+        ("the console's SELECT, to the menu, ",
+         lambda s: check_one_up("radio", TO_RADIO, s, "console")),
+        ("back to Booster, ", lambda s: check_back_from("radio", TO_RADIO, s)))
+] + [
     ("the time budget: " + what + standard[0].upper(), check(standard))
     for standard in (PAL, NTSC)
     for what, check in (
@@ -1760,6 +1834,7 @@ FAULTS = [
     ("rp/src/budgetdemo.c", "emu/timed_balls.c", TIMED),
     ("rp/src/budgetdemo.c", "emu/unbounded_balls.c", UNBOUNDED),
     ("rp/src/carddemo.c", "emu/forgotten_card.c", FORGOTTEN_CARD),
+    ("rp/src/wifi.c", "emu/blocking_wifi.c", BLOCKING_WIFI),
 ]
 
 if __name__ == "__main__":

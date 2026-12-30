@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
 """sram_check: the code timed against the bus runs from SRAM, in every ELF.
 
-    sram_check.py --in-sram NAMES --no-flash NAMES --data NAMES --elf ELF...
+    sram_check.py --in-sram NAMES --no-flash NAMES --data NAMES
+                  --not-cleared NAMES --elf ELF...
 
 - --in-sram: functions that must be in SRAM: a flash fetch can stall them for
   microseconds;
 - --no-flash: functions that must be in SRAM and also call and read nothing in
   flash. Core 1's go on while a factory reset erases it;
 - --data: the tables those read, which must be in SRAM. A table reached through
-  a pointer does not show in the code that reads it, so it is named here.
+  a pointer does not show in the code that reads it, so it is named here;
+- --not-cleared: large RAM that must not be in .bss, which is cleared before the
+  app serves.
 
 A name that was compiled and is not in the ELF is code this app does not use,
 which the linker left out: it is said, and is no problem. One that was not
@@ -28,8 +31,9 @@ from pathlib import Path
 SRAM = 0x2  # an address's top digit
 USES_FLASH = re.compile(r"\.word\s+0x1[0-9a-f]{7}\b|_veneer>")
 # In flash or using it, whatever the build: main(), the table of demos, and
-# the bench's run(), which is in SRAM and calls into flash.
-KNOWN = (("in_sram", "main"), ("no_flash", "run"), ("data", "demos"))
+# the bench's run(), which is in SRAM and calls into flash. In .bss: a counter.
+KNOWN = (("in_sram", "main"), ("no_flash", "run"), ("data", "demos"),
+         ("not_cleared", "vcsromFrameMarks"))
 
 
 def symbols(*files: str) -> dict[str, int]:
@@ -45,7 +49,7 @@ def symbols(*files: str) -> dict[str, int]:
 
 def unused(elf: str, table: dict[str, int], names: list[str]) -> list[str]:
     """Those of `names` in the build's objects and not in its ELF."""
-    objects = map(str, (Path(elf).parent / "CMakeFiles/rp.dir").glob("*.o"))
+    objects = map(str, (Path(elf).parent / "CMakeFiles/rp.dir").rglob("*.o"))
     compiled = symbols(*objects)
     return [name for name in names if name not in table and name in compiled]
 
@@ -55,6 +59,9 @@ def problems(elf: str, table: dict[str, int], kind: str, name: str) -> list[str]
         return [f"{name} is not in {elf}"]
     if table[name] >> 28 != SRAM:
         return [f"{name} is not in SRAM in {elf} ({table[name]:08x})"]
+    if kind == "not_cleared":
+        cleared = table["__bss_start__"] <= table[name] < table["__bss_end__"]
+        return [f"{name} is in .bss in {elf}"] if cleared else []
     if kind != "no_flash":
         return []
     code = subprocess.run(["arm-none-eabi-objdump", "-d", f"--disassemble={name}",
@@ -67,12 +74,12 @@ def problems(elf: str, table: dict[str, int], kind: str, name: str) -> list[str]
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    for option in ("--in-sram", "--no-flash", "--data"):
+    for option in ("--in-sram", "--no-flash", "--data", "--not-cleared"):
         ap.add_argument(option, nargs="+", default=[])
     ap.add_argument("--elf", nargs="+", required=True)
     args = ap.parse_args()
     found = []
-    names = args.in_sram + args.no_flash + args.data
+    names = args.in_sram + args.no_flash + args.data + args.not_cleared
     left_out = set()
     for elf in args.elf:
         table = symbols(elf)
@@ -83,7 +90,7 @@ def main() -> int:
                   for _, name in KNOWN if name not in table]
         found += [f"self-test: {name} was not refused in {elf}"
                   for kind, name in KNOWN if not problems(elf, table, kind, name)]
-        for kind in ("in_sram", "no_flash", "data"):
+        for kind in ("in_sram", "no_flash", "data", "not_cleared"):
             for name in getattr(args, kind):
                 if name not in dropped:
                     found += problems(elf, table, kind, name)

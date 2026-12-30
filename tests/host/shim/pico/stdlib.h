@@ -22,6 +22,7 @@ static inline absolute_time_t make_timeout_time_us(uint64_t us) {
 static inline absolute_time_t make_timeout_time_ms(uint32_t ms) {
   return time_us_64() + (ms * 1000ULL);
 }
+static inline bool time_reached(absolute_time_t t) { return time_us_64() >= t; }
 static inline int64_t absolute_time_diff_us(absolute_time_t from,
                                             absolute_time_t to) {
   return (int64_t)(to - from);

@@ -40,6 +40,7 @@
 #include "include/inputtest.h"
 #include "include/ledsdemo.h"
 #include "include/menu.h"
+#include "include/radiodemo.h"
 #include "include/sampledemo.h"
 #include "include/settingsdemo.h"
 #include "include/snake.h"
@@ -209,5 +210,12 @@ const Demo demos[] = {
      .sends = true,
      .start = carddemo_start,
      .poll = carddemo_poll},
+    // docs/radio.md: the text's ROM
+    {.name = "The radio",
+     .rom = {[TV_PAL] = text_rom, [TV_NTSC] = text_ntsc_rom},
+     .banks = BANKS_F4_COUNT,
+     .sends = true,
+     .start = radiodemo_start,
+     .poll = radiodemo_poll},
 };
 const uint32_t demosCount = sizeof(demos) / sizeof(demos[0]);
