@@ -3,7 +3,8 @@
 
 From vcs-rom-emulator (github.com/sidecartridge/vcs-rom-emulator)
 tools/dev/stackdepth.py at commit e8574f6. Changed: a depth is kept only for a
-function in no cycle of calls, and the calls are walked in sorted order.
+function in no cycle of calls, the calls are walked in sorted order, and the
+largest size counts for a function compiled twice.
 
 Static call edges only. Indirect calls (IRQ handlers, callbacks) are not
 followed, so stitch them by hand. From sidecartos's tools/dev/stackdepth.py.
@@ -38,7 +39,8 @@ for root, _, files in os.walk(bdir):
         for t, label in node_re.findall(txt):
             m = re.search(r'\\n(\d+) bytes', label)
             if m:
-                frames[t] = int(m.group(1))
+                # compiled twice (an app and its libraries): the largest counts
+                frames[t] = max(frames.get(t, 0), int(m.group(1)))
                 sources[t] = label.split('\\n')[1].rsplit(':', 2)[0]
                 name = t.split(':')[-1]
                 defs_by_name[name].append(t)
