@@ -40,6 +40,8 @@ SRAM_FUNCTIONS = captureFirstAddresses waitByte waitReleased run \
 # it reads.
 SRAM_ONLY = switchLoop pageWorkLoop channel_captureStay moveBands copyPages streamLoop streamPage streamBitmap
 SRAM_DATA = hues sets codeSets
+# Large RAM that nothing clears before the app serves: lwIP's buffers.
+SRAM_NOT_CLEARED = memp_memory_PBUF_POOL_base
 
 check: host-tests target-checks emu-check firmware sram-check lint docs example-check
 	@echo "check: everything this computer can check passes"
@@ -67,6 +69,7 @@ firmware:
 sram-check: firmware
 	python3 tools/dev/sram_check.py --in-sram $(SRAM_FUNCTIONS) \
 	  --no-flash $(SRAM_ONLY) --data $(SRAM_DATA) \
+	  --not-cleared $(SRAM_NOT_CLEARED) \
 	  --elf tools/dev/builds/release/rp.elf tools/dev/builds/debug/rp.elf
 	python3 tools/dev/ledger_check.py \
 	  --elf tools/dev/builds/release/rp.elf tools/dev/builds/debug/rp.elf

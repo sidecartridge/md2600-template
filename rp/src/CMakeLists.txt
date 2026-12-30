@@ -124,6 +124,8 @@ add_executable(${PROJECT_NAME}
         hw_config.c
         cardtext.c
         carddemo.c
+        wifi.c
+        radiodemo.c
 )
 # The hand-over (handover.h): the bench's pulses for it (benchtest.c) are a
 # PWM slice's; the change of image is a reboot through the watchdog.
@@ -186,6 +188,14 @@ target_include_directories(${PROJECT_NAME} PRIVATE
         ${CMAKE_CURRENT_LIST_DIR}/include)
 target_link_libraries(${PROJECT_NAME} PRIVATE
         no-OS-FatFS-SD-SDIO-SPI-RPi-Pico)
+
+# The radio (docs/radio.md): the SDK's driver and lwIP, which run only from
+# wifi_poll(), with lwipopts.h beside this file. The driver reads the radio's
+# firmware from Booster's copy in flash, and the image carries none.
+target_compile_definitions(${PROJECT_NAME} PRIVATE
+        CYW43_CHIPSET_FIRMWARE_INCLUDE_FILE="cyw43_shared_firmware.h")
+target_link_libraries(${PROJECT_NAME} PRIVATE
+        pico_cyw43_arch_lwip_poll)
 
 target_link_libraries(${PROJECT_NAME} PRIVATE
         pico_stdlib

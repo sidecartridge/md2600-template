@@ -27,6 +27,9 @@ The page is `docs/your-game.md`; read it whole before the first line of code.
 - [ ] Files: `sdcard.h` and FatFs (`docs/microsd.md`), from `.poll`, never in `.frame`, on core 1 or before the app serves; the text on
       the TV meanwhile. `FATFS`, `FIL`, `DIR` and buffers `static`. `sdcard_initFilesystem()` once, `sdcard_pollRemount()` on every turn,
       and a screen for no card.
+- [ ] The network: `wifi.h` (`docs/radio.md`): `wifi_start()` once from `.poll`, under a screen that core 1 keeps, and `wifi_poll()` on every
+      turn, where lwIP's callbacks run. The game goes on with no network, and says why there is none. Never a wait for a join, a
+      password printed or a network of the app's own: Booster has them.
 - [ ] A score or a clock: `digits_draw()` in every frame (`digits.h`, `docs/digits.md`), on rows of its own: they take
       its colour.
 - [ ] A best score or a choice that stays: `appsettings.h` (`docs/settings.md`), started in the entry's `start` and saved

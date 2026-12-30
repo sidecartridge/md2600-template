@@ -52,12 +52,20 @@ SECTORS_OFFSET, LOOKUP_OFFSET = 0xC00000, 0xFF5000  # the apps' own settings, an
 BOOSTER_VECTORS = (0x20082000).to_bytes(4, "little") + (0x108001F5).to_bytes(4, "little")
 
 
-def flash(path, settings=None, booster=False, sectors=()):
+# The radio's firmware, Booster's (cyw43_shared_firmware.h): its header, which is all
+# that the app reads here: magic, version, two lengths, where they are.
+RADIO_OFFSET = 0xBC0000
+RADIO = b"CY43FIRM" + b"".join(n.to_bytes(4, "little") for n in (1, 230321, 984, 32))
+
+
+def flash(path, settings=None, booster=False, sectors=(), radio=False):
     """A flash image: Booster's first two vectors, its settings, and the apps'
     `sectors`, each a UUID and a number."""
     image = bytearray(b"\xff" * 0x1000000)
     if booster:
         image[BOOSTER_OFFSET:BOOSTER_OFFSET + 8] = BOOSTER_VECTORS
+    if radio:
+        image[RADIO_OFFSET:RADIO_OFFSET + len(RADIO)] = RADIO
     if sectors:
         table = b"".join(u.encode() + n.to_bytes(2, "little") for u, n in sectors)
         image[LOOKUP_OFFSET:LOOKUP_OFFSET + 0x1000] = table.ljust(0x1000, b"\0")
