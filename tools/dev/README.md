@@ -18,7 +18,8 @@ changed or "unchanged".
 | `console.py` | vcs-rom-emulator `tools/dev/` | `154da13` | the boot banner |
 | `harnesslib.py` | vcs-rom-emulator `tools/dev/` | `e8574f6` | the boot banner |
 | `tools_harness.py`, `boot_harness.py` | vcs-rom-emulator `tools/dev/` | `e8574f6` | the app's name and the boot banner |
-| `stackdepth.py`, `gdb/vcsrom.gdb` | vcs-rom-emulator `tools/dev/` | `e8574f6` | unchanged |
+| `stackdepth.py` | vcs-rom-emulator `tools/dev/` | `e8574f6` | a depth is kept only for a function in no cycle of calls, and the calls are walked in sorted order |
+| `gdb/vcsrom.gdb` | vcs-rom-emulator `tools/dev/` | `e8574f6` | unchanged |
 | `tidy.sh` | vcs-rom-emulator `tools/dev/` | `e8574f6` | leaves out Booster's settings library; the board's size of an enum |
 | `measure_builds.sh` | vcs-rom-emulator `tools/dev/` | `e8574f6` | measures `rp.elf` |
 | `emu_check.py` | vcs-rom-emulator `tools/dev/` | `3ad0d6d` | unchanged |
